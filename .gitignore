@@ -12,6 +12,11 @@ music sample/
 
 # Modèles de transcription whisper.cpp (plusieurs centaines de Mo), téléchargés à part
 config/models/ggml-*.bin
+# Modèle de langue des sous-titres choisis (llama.cpp, GGUF) et modèle des voix du chat (WeSpeaker), téléchargés à part
+config/models/*.gguf
+config/models/wespeaker-*.onnx
+# Programme llama-completion de llama.cpp (facultatif, téléchargé à part)
+config/llama/
 # Programme whisper-cli de whisper.cpp (facultatif, téléchargé à part)
 config/whisper/
 

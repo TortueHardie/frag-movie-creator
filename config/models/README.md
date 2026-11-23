@@ -11,3 +11,10 @@ Sous-titres (whisper.cpp, téléchargés à part, ignorés par git) : `ggml-larg
 `ggml-large-v3-q5_0.bin` (~1,1 Go, plus juste sur les noms, pris en premier par le profil VALORANT) depuis
 `https://huggingface.co/ggerganov/whisper.cpp` ; `ggml-silero-v5.1.2.bin` (~1 Mo, détection de la voix pour
 `whisper-cli`) depuis `https://huggingface.co/ggml-org/whisper-vad`.
+
+Sous-titres choisis et colorés (téléchargés à part, ignorés par git, hors installeur) :
+`Qwen2.5-7B-Instruct-Q4_K_M.gguf` (~4,7 Go, Qwen 2.5 7B Instruct, licence Apache 2.0) depuis
+`https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF`, lu par `llama-completion` de llama.cpp (licence MIT) pour
+choisir les répliques ; `wespeaker-voxceleb-resnet34-LM.onnx` (~26 Mo, WeSpeaker ResNet34 VoxCeleb, licence CC BY 4.0)
+depuis `https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM` (`voxceleb_resnet34_LM.onnx` renommé), empreinte
+des voix pour une couleur par ami.

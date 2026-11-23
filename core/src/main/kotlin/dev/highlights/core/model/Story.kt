@@ -6,6 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Manière de monter les meilleurs moments. */
@@ -245,7 +246,19 @@ data class CaptionSettings(
      * chat de SteelSeries Sonar…), dans la couleur [friendColor].
      */
     val friends: Boolean = true,
+    /** Couleur d'un coéquipier dont la voix n'est pas reconnue (sans modèle de voix, ou une seule voix entendue). */
     val friendColor: String = "0x7FD8FF",
+    /** Une couleur par coéquipier, reconnu à sa voix sur la piste du chat (une seule piste pour tous les amis). */
+    val speakers: SpeakerSettings = SpeakerSettings(),
+    /**
+     * Sous-titres mot à mot (montage story) : chaque phrase gardée apparaît mot après mot, au moment où il est dit,
+     * jamais coupée en morceaux de quelques caractères ni en répliques à tirets de plusieurs personnes. Les mots sont
+     * datés par `whisper-cli` (JSON complet, un instant par mot) ; avec le filtre de FFmpeg, répartis sur la phrase.
+     * Faux : l'ancien affichage par morceaux de [maxChars] caractères (montage des réactions).
+     */
+    val wordByWord: Boolean = true,
+    /** Choix des répliques à sous-titrer par un modèle de langue local (mot à mot seulement). */
+    val pick: CaptionPick = CaptionPick(),
     /**
      * Mots que whisper doit s'attendre à entendre : agents, cartes, armes, annonces du jeu (« Cypher » et pas
      * « Seyfer »). Donnés à `whisper-cli` en amorce (`--prompt`), avec les pseudos des amis (`whisper.names` d'app.yaml).
@@ -289,6 +302,57 @@ data class CaptionSettings(
             "gg", "ace", "clutch", "one tap", "headshot", "let's go", "go go", "oh", "ah", "non", "quoi", "wow", "incroyable",
             "putain", "merde", "bordel", "mort", "tué", "kill", "double", "triple", "spike", "ult", "ulti", "ez", "nice",
         )
+    }
+}
+
+/**
+ * Répliques à sous-titrer : seulement celles qui font rire ou qui comptent (blague, réaction, annonce qui paie, phrase
+ * liée à l'action), comme les montages YouTube de VALORANT, pas toute la conversation. Un modèle de langue lit la
+ * transcription (micro et chat, avec les kills et les morts) sur la machine, avec llama.cpp : rien n'est envoyé en ligne.
+ * Sans programme ou sans modèle, une règle simple choisit (cris, mots forts, phrases dites près d'un kill) ; le choix est
+ * gardé en cache, et un modèle en échec n'empêche jamais l'export.
+ */
+@Serializable
+data class CaptionPick(
+    val enabled: Boolean = true,
+    /** Modèle de langue (GGUF) ; chemin relatif au dossier de configuration. Absent : la règle simple. */
+    val model: String? = "models/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+    /** Au plus une réplique sous-titrée par tranche de cette durée de vidéo, en moyenne. */
+    val every: SerialDuration = 12.seconds,
+    /** Couches du modèle sur la carte graphique (99 = toutes) ; refait sur le processeur seul si ça échoue. */
+    val gpuLayers: Int = 99,
+    /** Temps laissé au modèle ; au-delà, la règle simple choisit. */
+    val timeout: SerialDuration = 3.minutes,
+    /** Programme `llama-completion` trouvé par le pipeline (`llama.cli` d'app.yaml, dossier `llama/`, PATH) ; null = absent. */
+    @Transient val cli: String? = null,
+) {
+    init {
+        require(every.isPositive()) { "story.captions.pick.every doit être positif" }
+        require(gpuLayers >= 0) { "story.captions.pick.gpuLayers doit être positif ou nul" }
+    }
+}
+
+/**
+ * Reconnaissance des voix du chat : chaque phrase d'un coéquipier reçoit l'empreinte de sa voix (modèle ONNX
+ * WeSpeaker), les phrases sont regroupées par voix sur toute la vidéo, et chaque ami garde sa couleur du début à la fin
+ * (le plus bavard prend la première). Sans modèle : tous les amis dans [CaptionSettings.friendColor].
+ */
+@Serializable
+data class SpeakerSettings(
+    val enabled: Boolean = true,
+    /** Modèle d'empreinte de la voix (ONNX) ; chemin relatif au dossier de configuration. */
+    val model: String? = "models/wespeaker-voxceleb-resnet34-LM.onnx",
+    /** Couleurs des amis, du plus bavard au moins bavard. */
+    val colors: List<String> = listOf("0x7FD8FF", "0x8CFF7A", "0xFF9BE0", "0xB89CFF"),
+    /** Ressemblance (cosinus) en dessous de laquelle deux groupes de phrases sont deux personnes. */
+    val threshold: Double = 0.5,
+    /** Au plus tant d'amis différents (une équipe de VALORANT : quatre coéquipiers). */
+    val maxFriends: Int = 4,
+) {
+    init {
+        require(colors.isNotEmpty()) { "story.captions.speakers.colors ne doit pas être vide" }
+        require(threshold in -1.0..1.0) { "story.captions.speakers.threshold doit être entre -1 et 1" }
+        require(maxFriends >= 1) { "story.captions.speakers.maxFriends doit être au moins 1" }
     }
 }
 

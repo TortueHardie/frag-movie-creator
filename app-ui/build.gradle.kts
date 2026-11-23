@@ -167,6 +167,9 @@ val prepareBundledResources by tasks.registering(Sync::class) {
         into("common/config")
         // Modèles de transcription whisper (plusieurs centaines de Mo) : téléchargés à part, pas livrés dans l'installeur.
         exclude("models/ggml-*.bin")
+        // Modèle de langue qui choisit les répliques (~4,7 Go) et modèle des voix du chat : téléchargés à part aussi.
+        exclude("models/*.gguf")
+        exclude("models/wespeaker-*.onnx")
         // Identifiant OAuth YouTube personnel, déposé à côté d'app.yaml : jamais livré à d'autres.
         exclude("client_secret*.json")
         // Installée, l'application écrit dans le dossier Vidéos de l'utilisateur plutôt qu'à côté de la config.

@@ -19,7 +19,25 @@ data class ExportReport(
     val totalDurationSeconds: Double,
     val highlights: List<ReportHighlight>,
     val skippedHighlights: List<ReportHighlight>,
+    /** Répliques candidates au sous-titre et celles gardées (montage story mot à mot) ; null sinon. */
+    val captions: ReportCaptions? = null,
 )
+
+/** Choix des répliques sous-titrées : qui a choisi (`model:<fichier>`, `rule`), en combien de temps, parmi quoi. */
+@Serializable
+data class ReportCaptions(
+    val source: String,
+    val seconds: Double,
+    /** Amis distingués à la voix sur la piste du chat (0 : une seule couleur). */
+    val friends: Int,
+    /** Nombre maximal de répliques demandé. */
+    val max: Int,
+    val lines: List<ReportCaption>,
+)
+
+/** Une phrase candidate : instant dans la vidéo, qui parle (ME, FRIEND n), texte, gardée ou non, et pourquoi. */
+@Serializable
+data class ReportCaption(val atSeconds: Double, val who: String, val text: String, val kept: Boolean, val why: String? = null)
 
 @Serializable
 data class ReportOutput(val format: String, val path: String)
