@@ -393,6 +393,22 @@ meilleurs moments ne sont plus posés bout à bout : chacun est remonté comme l
   une phrase dite pendant une phrase du joueur s'affiche au-dessus d'elle. Cette piste ne porte que des voix : la
   parole y est lue à son niveau (au-dessus de −45 dBFS, trous de moins de 400 ms comblés), ce qui écarte ce que whisper
   inventerait sur le silence. `story.captions.friends: false` les coupe.
+  **Façon YouTube (montage story)** : plus toute la conversation, seulement les répliques qui font rire ou qui comptent
+  (blagues, réactions, annonces qui paient, phrases liées à un kill ou une mort), chacune **mot à mot**, au moment où le
+  mot est dit, jamais coupée en morceaux ni mélangée avec la phrase d'un autre (fini « - Bien joué. - Mort. - Bien
+  joué les »). Le choix est fait **sur la machine** par un modèle de langue (llama.cpp, `llama-completion.exe` déposé
+  dans `config/llama/` ou `llama.cli` d'`app.yaml` ; modèle
+  [`Qwen2.5-7B-Instruct-Q4_K_M.gguf`](https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF), ~4,7 Go, dans
+  `config/models/`, `story.captions.pick`) qui lit la transcription avec les kills et les morts : rien n'est envoyé en
+  ligne. Au plus une réplique par 12 s de vidéo (`pick.every`), choix gardé en cache. Sans programme ou sans modèle, une
+  règle simple choisit (phrase criée, mot fort, phrase dite à moins de 4 s d'un kill). **Une couleur par ami** : les
+  phrases de la piste du chat sont reconnues à la voix ([`wespeaker-voxceleb-resnet34-LM.onnx`](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM),
+  ~26 Mo, `story.captions.speakers`), regroupées sur toute la vidéo, et chaque ami garde sa couleur (bleu clair, vert,
+  rose, violet ; le plus bavard d'abord) ; le joueur reste en blanc. Les mots sont datés par `whisper-cli` (JSON
+  complet), sans sa détection de la voix (ses instants par mot seraient décalés) : les phrases dites sur le silence
+  sont écartées par la parole détectée. Le rapport JSON de l'export liste les répliques candidates, celles gardées
+  et pourquoi (`captions`). `story.captions.wordByWord: false` rend l'ancien affichage par morceaux (toujours celui du
+  montage des réactions).
   Une capture **sans piste micro séparée** (une seule piste « tout le son », comme les vidéos VALORANT téléchargées)
   n'est sous-titrée que là où l'analyse a trouvé la voix du joueur : whisper y transcrit sinon l'annonceur et les
   personnages du jeu (« Enemies spotted », « Spike down », « One enemy remains »). Sans détecteur qui isole cette voix

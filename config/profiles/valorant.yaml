@@ -237,6 +237,8 @@ edit:
       # Pas « Sunsex » : c'est le surnom que les joueurs donnent à Sunset, le sous-titre l'écrit comme ils le disent.
       spelling:
         Cypher: [Seyfer, Sefer, Seifer, Saifer, Cyphère, Cyphers]
+        # Partie de 18 min du 22/11 : « Tero » 9 fois, « terreau » 4 fois pour Tejo (confirmé par le joueur le 23/11).
+        Tejo: [Tero, Terreau, Téro, Tégo]
     # Musique de fond facultative (chemin relatif au dossier de configuration), baissée sous la voix et coupée sur
     # le pic de chaque moment : music: { file: musique/fond.mp3, volume: 0.25 }
   order: chronological

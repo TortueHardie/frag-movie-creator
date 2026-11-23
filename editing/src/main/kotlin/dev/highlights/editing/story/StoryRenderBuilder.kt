@@ -391,7 +391,7 @@ object StoryRenderBuilder {
             shakes = shot.shakes.map(shot::toOutput),
             drops = shot.drops.map(shot::toOutput),
             voice = shot.voice.map(shot::toOutput),
-            captions = shot.captions.map { it.copy(range = shot.toOutput(it.range)) },
+            captions = shot.captions.map { it.mapTimes(shot::toOutput) },
             labels = shot.labels.map { (at, text) -> shot.toOutput(at) to text },
         )
     }

@@ -21,6 +21,12 @@ whisper:
   # Pseudos de tes amis, pour que whisper les écrive comme il faut dans leurs sous-titres :
   names: []
 
+# Sous-titres du montage story : un modèle de langue local choisit les répliques qui valent un sous-titre (blagues,
+# réactions, annonces qui paient). Programme llama-completion de llama.cpp (https://github.com/ggml-org/llama.cpp/releases,
+# llama-…-bin-win-vulkan-x64.zip) déposé dans llama/ à côté de ce fichier, ou chemin ici. Absent : règle simple.
+llama:
+  # cli: C:/llama/llama-completion.exe
+
 analysis:
   parallelism: 2
   continueOnDetectorError: true

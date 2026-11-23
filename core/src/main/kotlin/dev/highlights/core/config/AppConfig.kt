@@ -39,6 +39,17 @@ data class AppConfig(
     val exportPresets: String = "export-presets.yaml",
     /** Transcription des sous-titres par `whisper-cli` (whisper.cpp), commune à tous les jeux. */
     val whisper: WhisperSettings = WhisperSettings(),
+    /** Modèle de langue local (llama.cpp) qui choisit les répliques sous-titrées du montage story. */
+    val llama: LlamaSettings = LlamaSettings(),
+)
+
+@Serializable
+data class LlamaSettings(
+    /**
+     * Programme `llama-completion.exe` de llama.cpp ; chemin relatif au dossier de configuration. null = recherche
+     * automatique : `llama/llama-completion.exe` du dossier de configuration, puis le PATH. Introuvable : règle simple.
+     */
+    val cli: String? = null,
 )
 
 @Serializable

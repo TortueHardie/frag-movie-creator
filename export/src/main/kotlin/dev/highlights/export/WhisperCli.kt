@@ -9,6 +9,7 @@ import dev.highlights.core.serialization.Durations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,6 +20,7 @@ import java.io.IOException
 import java.nio.file.Path
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
+import kotlin.io.path.readBytes
 import kotlin.io.path.readText
 
 /**
@@ -73,7 +75,8 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
                 val tail = runCatching { log.readText().lines().filter { it.isNotBlank() }.takeLast(5).joinToString(" | ") }.getOrDefault("")
                 throw IOException("whisper-cli a échoué (code $code) : $tail")
             }
-            return segments(json.readText())
+            // Lu octet par octet : en JSON complet, un jeton peut ne porter que la moitié d'un « é » (UTF-8 coupé).
+            return segments(String(json.readBytes(), Charsets.ISO_8859_1), latin1 = true)
         } finally {
             wav.deleteIfExists()
             json.deleteIfExists()
@@ -92,11 +95,18 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
             addAll(listOf("-m", model.toString(), "-l", settings.language, "-f", wav.toString()))
             addAll(listOf("-t", threads().toString()))
             addAll(listOf("-bs", settings.beamSize.toString(), "-bo", settings.beamSize.toString()))
-            addAll(listOf("-ml", settings.maxChars.toString(), "-sow"))
-            addAll(listOf("-oj", "-of", base.toString(), "-np"))
+            // Mot à mot : segments entiers et un instant par jeton (JSON complet), sans la détection de la voix de
+            // whisper-cli, dont les instants par jeton restent ceux de l'audio raccourci (build 1.7.5 : « Ils » rendu à
+            // 2,15 s pour un segment qui commence à 3,01 s). Sinon : morceaux de maxChars caractères coupés entre deux mots.
+            if (settings.wordByWord) {
+                addAll(listOf("-ojf", "-of", base.toString(), "-np"))
+            } else {
+                addAll(listOf("-ml", settings.maxChars.toString(), "-sow"))
+                addAll(listOf("-oj", "-of", base.toString(), "-np"))
+            }
             if (!settings.useGpu) add("-ng")
             prompt(settings.vocabulary)?.let { addAll(listOf("--prompt", it)) }
-            if (vad != null) addAll(listOf("--vad", "-vm", vad.toString()))
+            if (vad != null && !settings.wordByWord) addAll(listOf("--vad", "-vm", vad.toString()))
         }
 
         /** Le processeur entier, sans dépasser 16 fils : au-delà, whisper.cpp ne va plus plus vite. */
@@ -118,15 +128,63 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
             return "$text."
         }
 
-        /** Segments du JSON de `whisper-cli -oj` (`transcription[].offsets.from/to`, en ms) au format du filtre de FFmpeg. */
-        fun segments(text: String): List<String> =
-            json.parseToJsonElement(text).jsonObject["transcription"]?.jsonArray.orEmpty().mapNotNull { seg ->
+        /**
+         * Segments du JSON de `whisper-cli -oj` (`transcription[].offsets.from/to`, en ms) au format du filtre de FFmpeg.
+         * Avec `-ojf`, chaque segment porte aussi ses mots datés (`words`), assemblés depuis les jetons ([words]).
+         * [latin1] : [text] a été lu octet par octet (un caractère par octet), les chaînes sont redécodées en UTF-8.
+         */
+        fun segments(text: String, latin1: Boolean = false): List<String> {
+            fun decode(s: String) = if (latin1) String(s.toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8) else s
+            return json.parseToJsonElement(text).jsonObject["transcription"]?.jsonArray.orEmpty().mapNotNull { seg ->
                 val obj = seg.jsonObject
                 val offsets = obj["offsets"]?.jsonObject ?: return@mapNotNull null
                 val from = offsets["from"]?.jsonPrimitive?.long ?: return@mapNotNull null
                 val to = offsets["to"]?.jsonPrimitive?.long ?: return@mapNotNull null
-                val words = obj["text"]?.jsonPrimitive?.content?.trim().orEmpty()
-                buildJsonObject { put("start", from); put("end", to); put("text", words) }.toString()
+                val words = decode(obj["text"]?.jsonPrimitive?.content.orEmpty()).trim()
+                val tokens = obj["tokens"]?.jsonArray?.mapNotNull { t ->
+                    val o = t.jsonObject
+                    val tt = o["text"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    val off = o["offsets"]?.jsonObject ?: return@mapNotNull null
+                    Token(if (latin1) tt.toByteArray(Charsets.ISO_8859_1) else tt.toByteArray(Charsets.UTF_8), off["from"]?.jsonPrimitive?.long ?: return@mapNotNull null, off["to"]?.jsonPrimitive?.long ?: return@mapNotNull null)
+                }
+                buildJsonObject {
+                    put("start", from); put("end", to); put("text", words)
+                    if (tokens != null) {
+                        put("words", JsonArray(words(tokens).map { w -> buildJsonObject { put("start", w.start); put("end", w.end); put("text", w.text) } }))
+                    }
+                }.toString()
             }
+        }
+
+        /** Jeton de whisper : ses octets (un caractère accentué peut tomber à cheval sur deux jetons) et ses instants, en ms. */
+        class Token(val bytes: ByteArray, val from: Long, val to: Long)
+
+        class TimedWord(val start: Long, val end: Long, val text: String)
+
+        /**
+         * Mots des jetons : un jeton qui commence par une espace ouvre un mot, les autres complètent le précédent
+         * (« jou » + « é »), la ponctuation seule (« ! », « , ») s'accroche au mot d'avant sans allonger sa durée. Les
+         * jetons spéciaux (« [_BEG_] », « [_TT_106] ») sautent. Le tiret seul que whisper met devant une autre voix est
+         * gardé comme mot « - » : les phrases s'y coupent ([dev.highlights.editing.story.CaptionWords.sentences]).
+         */
+        fun words(tokens: List<Token>): List<TimedWord> {
+            class Building(var bytes: ByteArray, val start: Long, var end: Long)
+            val out = mutableListOf<Building>()
+            for (t in tokens) {
+                val raw = String(t.bytes, Charsets.ISO_8859_1)
+                if (raw.startsWith("[_")) continue
+                val visible = raw.trim()
+                if (visible.isEmpty()) continue
+                val punctuation = visible.none { it.isLetterOrDigit() || it.code >= 0x80 } && visible != "-"
+                val last = out.lastOrNull()
+                if (raw.startsWith(" ") && !punctuation || last == null) {
+                    out += Building(t.bytes, t.from, maxOf(t.from, t.to))
+                } else {
+                    last.bytes += t.bytes
+                    if (!punctuation) last.end = maxOf(last.end, t.to)
+                }
+            }
+            return out.map { TimedWord(it.start, it.end, String(it.bytes, Charsets.UTF_8).trim()) }.filter { it.text.isNotEmpty() }
+        }
     }
 }

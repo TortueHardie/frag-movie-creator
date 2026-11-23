@@ -4,6 +4,8 @@ import dev.highlights.core.model.CaptionSettings
 import dev.highlights.core.model.SafeArea
 import dev.highlights.core.model.TimeRange
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -27,7 +29,26 @@ data class Caption(
     val speaker: Speaker = Speaker.PLAYER,
     /** Dit en même temps qu'une phrase du joueur : dessiné au-dessus d'elle plutôt que par-dessus ([Captions.stack]). */
     val raised: Boolean = false,
-)
+    /** Mots de la phrase et l'instant où chacun est dit (sous-titres mot à mot) ; vide = la phrase d'un bloc. */
+    val words: List<CaptionWord> = emptyList(),
+    /** Voix du coéquipier (0 = celui qui parle le plus), reconnue à l'empreinte de sa voix ; null = inconnue. */
+    val voice: Int? = null,
+) {
+    /** Même sous-titre décalé de [delta] (mots compris). */
+    fun shifted(delta: Duration): Caption = copy(
+        range = TimeRange(range.start + delta, range.end + delta),
+        words = words.map { it.copy(range = TimeRange(it.range.start + delta, it.range.end + delta)) },
+    )
+
+    /** Même sous-titre dont tous les instants passent par [map] (ralenti d'un plan). */
+    fun mapTimes(map: (Duration) -> Duration): Caption = copy(
+        range = TimeRange(map(range.start), map(range.end)),
+        words = words.map { it.copy(range = TimeRange(map(it.range.start), map(it.range.end))) },
+    )
+}
+
+/** Un mot d'un sous-titre et l'intervalle où il est dit. */
+data class CaptionWord(val range: TimeRange, val text: String)
 
 /** Qui parle dans un sous-titre. */
 enum class Speaker { PLAYER, FRIEND }
@@ -82,7 +103,15 @@ object Captions {
         val start = obj["start"]?.jsonPrimitive?.long ?: return@mapNotNull null
         val end = obj["end"]?.jsonPrimitive?.long ?: return@mapNotNull null
         val text = obj["text"]?.jsonPrimitive?.content?.trim().orEmpty()
-        if (text.isEmpty() || end < start) null else Caption(TimeRange(offset + start.milliseconds, offset + end.milliseconds), text)
+        // Mots datés (`whisper-cli` en JSON complet, sous-titres mot à mot) : absents des transcriptions par morceaux.
+        val words = (obj["words"] as? JsonArray).orEmpty().mapNotNull { w ->
+            val o = w as? JsonObject ?: return@mapNotNull null
+            val ws = o["start"]?.jsonPrimitive?.long ?: return@mapNotNull null
+            val we = o["end"]?.jsonPrimitive?.long ?: return@mapNotNull null
+            val wt = o["text"]?.jsonPrimitive?.content?.trim().orEmpty()
+            if (wt.isEmpty()) null else CaptionWord(TimeRange(offset + ws.milliseconds, offset + maxOf(ws, we).milliseconds), wt)
+        }
+        if (text.isEmpty() || end < start) null else Caption(TimeRange(offset + start.milliseconds, offset + end.milliseconds), text, words = words)
     }
 
     /** Fin de parole tolérée après la prise de parole détectée : la détection coupe parfois la dernière syllabe. */
@@ -95,7 +124,7 @@ object Captions {
     private val REPEAT_WINDOW = 10.seconds
 
     /** Descriptions de sons que whisper écrit entre astérisques, crochets ou parenthèses (« *Bruit de feu* », « [Musique] »). */
-    private val SOUND_TAG = Regex("""\*[^*]*\*|\[[^\]]*]|\([^)]*\)|♪""")
+    internal val SOUND_TAG = Regex("""\*[^*]*\*|\[[^\]]*]|\([^)]*\)|♪""")
 
     /**
      * Garde ce qui a vraiment été dit : pas d'hallucination connue, pas de description de son, pas de réplique du jeu
@@ -152,7 +181,7 @@ object Captions {
         return sentences.filter { indices -> indices.any { emphasized(sorted[it].text.split(' '), ignore).any { m -> m } } }.flatten().toSet()
     }
 
-    private val SENTENCE_END = setOf('.', '!', '?', '…')
+    internal val SENTENCE_END = setOf('.', '!', '?', '…')
 
     /** Pause au-delà de laquelle deux segments de whisper ne sont plus la même phrase. */
     private val SENTENCE_GAP = 300.milliseconds
@@ -183,9 +212,9 @@ object Captions {
         return captions.map { c -> c.copy(text = respell(c.text, rules)) }
     }
 
-    private val WORD = Regex("[\\p{L}\\p{N}]+")
+    internal val WORD = Regex("[\\p{L}\\p{N}]+")
 
-    private fun respell(text: String, rules: List<Pair<List<String>, String>>): String {
+    internal fun respell(text: String, rules: List<Pair<List<String>, String>>): String {
         val tokens = WORD.findAll(text).toList()
         val keys = tokens.map { normalize(it.value) }
         val out = StringBuilder()
@@ -305,11 +334,22 @@ object Captions {
     fun inShot(captions: List<Caption>, range: TimeRange): List<Caption> = captions.mapNotNull { c ->
         val from = maxOf(c.range.start - LEAD, range.start)
         val to = minOf(c.range.end, range.end)
-        if (to - from < MIN_VISIBLE) null else c.copy(range = TimeRange(from - range.start, to - range.start))
+        if (to - from < MIN_VISIBLE) {
+            null
+        } else {
+            // Mots relatifs au plan ; ceux dits avant lui (début coupé par un jump cut) sont là dès qu'il commence.
+            val words = c.words.filter { it.range.start < to }.map { w ->
+                val ws = w.range.start.coerceIn(from, to) - range.start
+                CaptionWord(TimeRange(ws, maxOf(ws, w.range.end.coerceIn(from, to) - range.start)), w.text)
+            }
+            c.copy(range = TimeRange(from - range.start, to - range.start), words = words)
+        }
     }.let { list ->
-        // Deux sous-titres ne se chevauchent jamais à l'écran : le précédent s'efface quand le suivant arrive.
+        // Deux sous-titres ne se chevauchent jamais à l'écran : le précédent s'efface quand le suivant arrive sur la
+        // même ligne. Un coéquipier relevé ([Caption.raised]) a sa ligne à lui : « Oh putain... » du joueur et « Ah oui,
+        // d'accord. » d'un ami dits au même instant restent tous les deux (partie du 22/11).
         list.mapIndexed { i, c ->
-            val next = list.getOrNull(i + 1)
+            val next = list.drop(i + 1).firstOrNull { it.raised == c.raised }
             if (next != null && next.range.start < c.range.end) c.copy(range = TimeRange(c.range.start, maxOf(c.range.start, next.range.start))) else c
         }.filter { it.range.length >= MIN_VISIBLE }
     }
@@ -336,7 +376,9 @@ object Captions {
     private const val LINE_HEIGHT = 1.2
 
     fun drawText(caption: Caption, settings: CaptionSettings, width: Int, height: Int, y: Double, safe: SafeArea = SafeArea.NONE): List<String> {
-        val words = sanitize(caption.text, settings.uppercase).split(' ').filter { it.isNotEmpty() }
+        // Mot à mot : un mot affiché par mot daté (le texte sûr pour FFmpeg ne doit pas en couper un en deux).
+        val timed = if (settings.wordByWord) caption.words.mapNotNull { w -> sanitize(w.text, settings.uppercase).replace(" ", "").takeIf { it.isNotEmpty() }?.let { it to w } } else emptyList()
+        val words = if (timed.isNotEmpty()) timed.map { it.first } else sanitize(caption.text, settings.uppercase).split(' ').filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val nominal = settings.size * height * (if (caption.loud) settings.shoutScale else 1.0)
         // Police qui a tous les caractères de la phrase (sous-titre japonais avec Impact configuré : Yu Gothic).
@@ -348,14 +390,63 @@ object Captions {
         // Coéquipier qui parle en même temps que le joueur : deux lignes plus haut, la phrase du joueur garde sa place.
         val shownY = if (caption.raised) y - 2 * LINE_HEIGHT * settings.size else y
         val center = safe.centerY(shownY, lineHeight * lines.size)
-        val color = if (caption.speaker == Speaker.FRIEND) settings.friendColor else "white"
+        val color = colorOf(caption, settings)
         val marked = if (caption.loud) List(words.size) { false } else emphasized(words, settings.emphasis)
+        if (timed.isNotEmpty()) {
+            return drawWords(caption.copy(words = timed.map { it.second }), words, lines, marked, font, base, height, center, lineHeight, settings, color, safe)
+        }
         var first = 0
         return lines.flatMapIndexed { i, line ->
             val style = TextStyle(font, base, height, center + (i - (lines.size - 1) / 2.0) * lineHeight, caption.range.start, caption.range.end, settings.pop, safe = safe)
             val lineMarks = marked.subList(first, first + line.size)
             first += line.size
             drawLine(line, lineMarks, style, settings, caption.loud, color)
+        }
+    }
+
+    /**
+     * Couleur de qui parle : blanc pour le joueur, la couleur de sa voix pour un coéquipier reconnu
+     * ([Caption.voice], [dev.highlights.core.model.SpeakerSettings.colors]), sinon la couleur commune des amis.
+     */
+    internal fun colorOf(caption: Caption, settings: CaptionSettings): String = when {
+        caption.speaker == Speaker.PLAYER -> "white"
+        caption.voice != null && settings.speakers.colors.isNotEmpty() -> settings.speakers.colors[caption.voice % settings.speakers.colors.size]
+        else -> settings.friendColor
+    }
+
+    /** Avance d'un mot sur l'instant où il est dit : il est lu pendant qu'on l'entend. */
+    private val WORD_LEAD = 60.milliseconds
+
+    /**
+     * Phrase mot à mot, façon karaoké : la phrase entière est mise en page d'avance (une ou deux lignes, jamais coupée
+     * ailleurs), puis chaque mot apparaît à sa place quand il est dit, d'un petit « pop » autour de son centre, et reste
+     * jusqu'à la fin de la phrase. Les mots déjà affichés ne bougent pas quand les suivants arrivent.
+     */
+    private fun drawWords(
+        caption: Caption, words: List<String>, lines: List<List<String>>, marked: List<Boolean>, font: String, size: Double, height: Int,
+        center: Double, lineHeight: Double, settings: CaptionSettings, color: String, safe: SafeArea,
+    ): List<String> {
+        val space = TextMeasure.width(font, size, " ") ?: (size * 0.25)
+        var first = 0
+        return lines.flatMapIndexed { li, line ->
+            val widths = line.map { TextMeasure.width(font, size, it) ?: (size * 0.55 * it.length) }
+            val total = widths.sum() + space * (line.size - 1)
+            var offset = 0.0
+            val y = center + (li - (lines.size - 1) / 2.0) * lineHeight
+            line.mapIndexed { k, word ->
+                val i = first + k
+                val at = maxOf(caption.range.start, caption.words[i].range.start - WORD_LEAD).coerceAtMost(caption.range.end)
+                val style = TextStyle(font, size, height, y, at, caption.range.end, settings.pop, safe = safe)
+                val left = style.centered(num(total))
+                val x = "$left+${num(offset)}+${num(widths[k])}*(1-${style.scale})/2"
+                offset += widths[k] + space
+                val shown = when {
+                    caption.loud -> settings.shoutColor
+                    marked[i] -> settings.emphasisColor
+                    else -> color
+                }
+                style.draw(word, shown, x)
+            }.also { first += line.size }
         }
     }
 
@@ -428,7 +519,7 @@ object Captions {
     }
 
     /** Pour chaque mot, vrai s'il appartient à une expression de [emphasis] (comparaison sans casse ni accents). */
-    internal fun emphasized(words: List<String>, emphasis: List<String>): List<Boolean> {
+    fun emphasized(words: List<String>, emphasis: List<String>): List<Boolean> {
         val normalized = words.map(::normalize)
         val phrases = emphasis.map { e -> e.split(' ').map(::normalize).filter { it.isNotEmpty() } }.filter { it.isNotEmpty() }
         val marked = BooleanArray(words.size)
@@ -441,7 +532,7 @@ object Captions {
     }
 
     /** Mot comparable : minuscules, sans accents, apostrophe droite, sans ponctuation autour. */
-    private fun normalize(word: String): String =
+    internal fun normalize(word: String): String =
         Normalizer.normalize(word.lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
             .replace('’', '\'').trim { !it.isLetterOrDigit() }
 

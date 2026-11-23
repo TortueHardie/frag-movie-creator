@@ -12,6 +12,7 @@ import dev.highlights.core.ffmpeg.FfmpegService
 import dev.highlights.core.ffmpeg.StdoutHandler
 import dev.highlights.core.model.AudioLayout
 import dev.highlights.core.model.AudioTracks
+import dev.highlights.core.model.CaptionSettings
 import dev.highlights.core.model.EditSettings
 import dev.highlights.core.model.EditStyle
 import dev.highlights.core.model.MediaInfo
@@ -31,6 +32,8 @@ import dev.highlights.editing.RenderRequest
 import dev.highlights.editing.SourceCutter
 import dev.highlights.editing.story.Caption
 import dev.highlights.editing.story.Captions
+import dev.highlights.editing.story.ShotRole
+import dev.highlights.editing.story.Speaker
 import dev.highlights.editing.story.SfxBank
 import dev.highlights.editing.story.StoryPlan
 import dev.highlights.editing.story.StoryPlanner
@@ -112,9 +115,17 @@ class Exporter(
             log.warn { "Modèle de transcription introuvable (${settings.story.captions.model}) : montage sans sous-titres" }
         }
         val captionWeight = if (captionModel != null) CAPTION_WEIGHT else 0.0
+        // Répliques candidates au sous-titre et celles gardées, pour le rapport (montage story mot à mot).
+        var captionReport: ReportCaptions? = null
         val story: StoryPlan? = if (settings.style == EditStyle.STORY) {
             val shots = StoryPlanner.plan(plan, sessions)
-            if (captionModel == null) shots else StoryPlanner.withCaptions(shots, transcribe(plan, sessions, captionModel, request, progress.child(tr("progress.captions"), captionWeight)))
+            if (captionModel == null) {
+                shots
+            } else {
+                val (captions, report) = transcribe(plan, shots, sessions, captionModel, request, progress.child(tr("progress.captions"), captionWeight))
+                captionReport = report
+                StoryPlanner.withCaptions(shots, captions)
+            }
         } else {
             null
         }
@@ -220,6 +231,7 @@ class Exporter(
             totalDurationSeconds = duration.inWholeMilliseconds / 1000.0,
             highlights = plan.clips.mapIndexed { i, c -> ReportHighlight.of(c.highlight, i + 1, multiple) },
             skippedHighlights = sessions.flatMap { s -> s.highlights.filterNot { it.enabled } }.map { ReportHighlight.of(it, null, multiple) },
+            captions = captionReport,
         )
         paths.report.writeText(reportJson.encodeToString(ExportReport.serializer(), report))
         log.info { "Export terminé : ${done.joinToString()} + ${paths.report}" }
@@ -228,6 +240,67 @@ class Exporter(
 
     /** Sous-titres de la voix de chaque moment monté, par capture (instants dans la source). */
     private suspend fun transcribe(
+        plan: EditPlan,
+        story: StoryPlan,
+        sessions: List<Session>,
+        model: Path,
+        request: ExportRequest,
+        progress: ProgressReporter,
+    ): Pair<Map<Path, List<Caption>>, ReportCaptions?> {
+        val all = transcribeAll(plan, sessions, model, request, progress.child(tr("progress.captions"), 0.85))
+        val settings = plan.settings.story.captions
+        if (!settings.wordByWord) return (all to null).also { progress.complete() }
+        val medias = plan.clips.associate { it.media.path to it.media }
+        val voiced = FriendVoices(ffmpeg).assign(all, medias, request.audioLayout, settings.speakers).captions
+        val picked = pickLines(voiced, story, sessions, settings, request)
+        progress.complete()
+        return picked
+    }
+
+    /**
+     * Ne garde que les répliques qui valent un sous-titre ([CaptionPicker]) : le modèle voit les phrases visibles dans
+     * le montage, à l'instant où elles passent à l'écran, avec les kills et les morts montrés au même endroit.
+     */
+    private suspend fun pickLines(
+        captions: Map<Path, List<Caption>>, story: StoryPlan, sessions: List<Session>, settings: CaptionSettings, request: ExportRequest,
+    ): Pair<Map<Path, List<Caption>>, ReportCaptions> {
+        val offsets = story.offsets()
+        // Instant à l'écran : le premier plan qui la montre, hors accroche (qui redit un moment plus loin).
+        val order = story.shots.indices.sortedBy { if (story.shots[it].role == ShotRole.COLD_OPEN) 1 else 0 }
+        fun onScreen(path: Path, at: Duration): Duration? = order.firstNotNullOfOrNull { i ->
+            val shot = story.shots[i]
+            if (shot.media.path == path && at >= shot.range.start && at < shot.range.end) offsets[i] + shot.toOutput(at - shot.range.start) else null
+        }
+        val candidates = captions.flatMap { (path, list) -> list.mapNotNull { c -> onScreen(path, c.range.start)?.let { Triple(path, c, it) } } }
+            .sortedBy { it.third }
+        val lines = candidates.mapIndexed { i, (_, c, at) ->
+            val who = if (c.speaker == Speaker.PLAYER) "ME" else c.voice?.let { "FRIEND ${it + 1}" } ?: "FRIEND"
+            PickLine(i + 1, at, who, c.text, c.loud)
+        }
+        val events = sessions.flatMap { s -> s.timeline.events.mapNotNull { e -> onScreen(s.media.path, e.at)?.let { PickEvent(it, e.kind) } } }
+        val max = CaptionPicker.maxLines(story.outputDuration, settings.pick.every)
+        val result = CaptionPicker().pick(lines, events, max, settings.pick, settings.emphasis, request.workDir.resolve("captions"), request.captionCache)
+        val kept = result.kept.toSet()
+        val friends = candidates.mapNotNull { it.second.voice }.distinct().size
+        val report = ReportCaptions(
+            source = result.source,
+            seconds = result.seconds,
+            friends = friends,
+            max = max,
+            lines = lines.map { l -> ReportCaption(l.at.inWholeMilliseconds / 1000.0, l.who, l.text, l.id in kept, result.reasons[l.id]) },
+        )
+        log.info { "Répliques sous-titrées (${result.source}, ${"%.1f".format(result.seconds)} s) : ${kept.size} sur ${lines.size}, au plus $max ; $friends ami(s) reconnus à la voix" }
+        lines.filter { it.id in kept }.forEach { l -> log.info { "  ${l.at.toTimecode()} ${l.who} : ${l.text} (${result.reasons[l.id].orEmpty()})" } }
+        val keep = candidates.filterIndexed { i, _ -> lines[i].id in kept }.map { it.second }.toSet()
+        // Relevé seulement au-dessus d'une phrase du joueur gardée elle aussi.
+        return captions.mapValues { (_, list) ->
+            val kept = list.filter { it in keep }
+            Captions.stack(kept.filter { it.speaker == Speaker.PLAYER }, kept.filter { it.speaker == Speaker.FRIEND }.map { it.copy(raised = false) })
+        } to report
+    }
+
+    /** Transcription brute de chaque passage monté, par capture (instants dans la source). */
+    private suspend fun transcribeAll(
         plan: EditPlan,
         sessions: List<Session>,
         model: Path,

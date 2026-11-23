@@ -739,6 +739,10 @@ class HighlightPipeline(
     private val whisperCli: Path?
         get() = WhisperLocator.locate(config.app.whisper.cli?.let { config.resolve(it) }, config.baseDir)
 
+    /** `llama-completion` qui choisit les répliques sous-titrées, cherché à chaque export comme `whisper-cli`. */
+    private val llamaCli: Path?
+        get() = LlamaLocator.locate(config.app.llama.cli?.let { config.resolve(it) }, config.baseDir)
+
     private fun GameProfile.gradedEdit(): EditSettings {
         val story = edit.story
         return edit.copy(
@@ -752,6 +756,11 @@ class HighlightPipeline(
                     vadModel = story.captions.vadModel?.let { config.resolve(it).toString() },
                     vocabulary = config.app.whisper.names + story.captions.vocabulary,
                     cli = whisperCli?.toString(),
+                    pick = story.captions.pick.copy(
+                        model = story.captions.pick.model?.let { config.resolve(it).toString() },
+                        cli = llamaCli?.toString(),
+                    ),
+                    speakers = story.captions.speakers.copy(model = story.captions.speakers.model?.let { config.resolve(it).toString() }),
                 ),
                 sfx = story.sfx.copy(
                     whooshFile = story.sfx.whooshFile?.let { config.resolve(it).toString() },

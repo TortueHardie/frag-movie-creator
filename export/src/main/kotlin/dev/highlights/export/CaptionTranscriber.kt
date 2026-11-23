@@ -12,6 +12,7 @@ import dev.highlights.core.model.ScoredTimeline
 import dev.highlights.core.model.TimeRange
 import dev.highlights.core.serialization.Durations
 import dev.highlights.editing.story.Caption
+import dev.highlights.editing.story.CaptionWords
 import dev.highlights.editing.story.Captions
 import dev.highlights.editing.story.Speaker
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -99,6 +100,9 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
         // Sur le son complet passent aussi les répliques du jeu ; sur le micro, le joueur a le droit de dire « spike ».
         val ignore = if (withoutMic(media, settings, layout)) settings.ignore else emptyList()
         val raw = safely(media, range) { rawTranscript(media, padded, audio, settings, model, workDir, cacheDir) } ?: return emptyList()
+        if (settings.wordByWord) {
+            return lines(raw, padded, segments, ignore, settings).map { c -> if (shouts.any { it.isWithin(c.range) }) c.copy(loud = true) else c }
+        }
         // Une phrase criée (elle recouvre un cri détecté) s'affiche plus grosse, en couleur.
         return Captions.readable(Captions.clean(Captions.respell(Captions.parse(raw, padded.start), settings.spelling), segments, ignore), segments).map { c ->
             if (shouts.any { it.isWithin(c.range) }) c.copy(loud = true) else c
@@ -124,8 +128,18 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
         val speech = safely(media, padded) { ChatVoice(ffmpeg).spans(media, padded, chat) } ?: return emptyList()
         if (speech.isEmpty()) return emptyList()
         val raw = safely(media, padded) { rawTranscript(media, padded, chat, settings, model, workDir, cacheDir) } ?: return emptyList()
+        if (settings.wordByWord) return lines(raw, padded, speech, emptyList(), settings).map { it.copy(speaker = Speaker.FRIEND) }
         return Captions.readable(Captions.clean(Captions.respell(Captions.parse(raw, padded.start), settings.spelling), speech, emptyList()), speech)
             .map { it.copy(speaker = Speaker.FRIEND) }
+    }
+
+    /**
+     * Phrases entières, datées mot par mot ([CaptionWords]) : jamais de morceaux de quelques caractères ni de répliques
+     * à tirets de plusieurs personnes. [speech] : prises de parole détectées, qui écartent ce que whisper invente.
+     */
+    private fun lines(raw: List<String>, padded: TimeRange, speech: List<TimeRange>, ignore: List<String>, settings: CaptionSettings): List<Caption> {
+        val sentences = CaptionWords.respell(CaptionWords.sentences(Captions.parse(raw, padded.start)), settings.spelling)
+        return CaptionWords.timed(CaptionWords.retimed(CaptionWords.clean(sentences, speech, ignore), speech))
     }
 
     /** Une transcription en échec n'empêche jamais le montage : il sort sans ces sous-titres. */
@@ -173,7 +187,8 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
         cacheDir: Path?,
     ): List<String> {
         val program = program(settings)
-        val vad = if (program != null) settings.vadModel?.let { Path.of(it) }?.takeIf { it.exists() } else null
+        // Mot à mot : sans la détection de la voix de whisper-cli (voir WhisperCli.arguments).
+        val vad = if (program != null && !settings.wordByWord) settings.vadModel?.let { Path.of(it) }?.takeIf { it.exists() } else null
         val key = cacheKey(media, range, audio, settings, model, program, vad)
         val cached = cacheDir?.resolve("$key.jsonl")
         if (cached != null && cached.exists()) return cached.readLines()
@@ -237,7 +252,7 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
         )
         val engine = if (program == null) listOf(settings.queue.inWholeMilliseconds)
         else listOf(
-            "cli", CLI_VERSION, settings.beamSize, WhisperCli.prompt(settings.vocabulary).orEmpty(), settings.useGpu,
+            "cli", CLI_VERSION, settings.wordByWord, settings.beamSize, WhisperCli.prompt(settings.vocabulary).orEmpty(), settings.useGpu,
             vad?.name.orEmpty(), vad?.let { runCatching { it.fileSize() }.getOrDefault(0L) } ?: 0L,
         )
         val text = (common + engine).joinToString("|")
@@ -246,6 +261,6 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
 
     companion object {
         /** À incrémenter si les arguments de `whisper-cli` changent : les transcriptions en cache sont alors refaites. */
-        const val CLI_VERSION = 1
+        const val CLI_VERSION = 2
     }
 }

@@ -67,7 +67,8 @@ object ReactionRender {
         progress: ProgressReporter,
     ): List<List<Caption>> {
         val r = plan.settings.reactionMontage
-        val captions = edit.story.captions
+        // Le montage des réactions garde ses sous-titres par morceaux : le mot à mot est celui du montage story.
+        val captions = edit.story.captions.copy(wordByWord = false)
         val model = captions.model?.let { Path.of(it) }
         if (!r.enabled || !r.captions || !captions.enabled) return emptyList()
         if (model == null || !model.exists()) {
