@@ -27,7 +27,8 @@ dependencies {
 }
 
 // Ressources livrées avec l'application (dossier « resources » de l'installation) :
-// common/config = config par défaut (recopiée dans %APPDATA%\Highlights au premier lancement), windows/ffmpeg = FFmpeg.
+// common/config = config par défaut (recopiée dans %APPDATA%\Highlights au premier lancement), windows/ffmpeg = FFmpeg,
+// windows/whisper = whisper-cli (sous-titres justes).
 val appResources = layout.buildDirectory.dir("appResources")
 
 /** Build FFmpeg téléchargé quand la machine n'en fournit pas : archive Windows 64 bits, GPL (libx264, AMF, NVENC, QSV). */
@@ -99,6 +100,58 @@ val downloadFfmpeg by tasks.registering {
 }
 
 /**
+ * whisper.cpp livré pour des sous-titres justes : build CPU (OpenBLAS) de la release b5454, celle mesurée dans
+ * `output/revue/sous-titres-precis/` (pas de build Vulkan pour Windows). Version figée par son empreinte : une autre
+ * version change les instants des mots (`-ojf`), à remesurer avant de la changer. Les modèles se téléchargent dans
+ * l'application. -PwhisperZip=<archive déjà téléchargée> évite le téléchargement.
+ */
+val whisperUrl = "https://github.com/ggml-org/whisper.cpp/releases/download/b5454/whisper-blas-bin-x64.zip"
+val whisperSha256 = "b1158bd10edf92c9799149a6fc5d3e58da3f495241d6fb3423088130e88ffbf3"
+val downloadedWhisper = layout.buildDirectory.dir("whisper")
+
+/** Ce qu'il faut de l'archive pour `whisper-cli` : le programme et ses bibliothèques (ni outils ni tests, ni SDL2). */
+val whisperFiles = listOf(
+    "whisper-cli.exe", "whisper.dll", "ggml.dll", "ggml-base.dll", "ggml-blas.dll", "libopenblas.dll", "ggml-cpu-*.dll",
+)
+
+val downloadWhisper by tasks.registering {
+    description = "Télécharge whisper.cpp (whisper-cli) pour Windows, version figée."
+    val target = downloadedWhisper
+    val local = findProperty("whisperZip") as String?
+    outputs.dir(target)
+    doLast {
+        val dir = target.get().asFile
+        if (File(dir, "Release/whisper-cli.exe").isFile) return@doLast
+        dir.deleteRecursively()
+        dir.mkdirs()
+        val archive = File(dir, "whisper.zip")
+        if (local != null) {
+            file(local).copyTo(archive, overwrite = true)
+        } else {
+            logger.lifecycle("Téléchargement de whisper.cpp : $whisperUrl")
+            uri(whisperUrl).toURL().openStream().use { input -> archive.outputStream().use { input.copyTo(it) } }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it) }
+        check(sha.equals(whisperSha256, ignoreCase = true)) { "whisper.cpp : empreinte $sha au lieu de $whisperSha256" }
+        copy {
+            from(zipTree(archive))
+            into(dir)
+        }
+        archive.delete()
+        check(File(dir, "Release/whisper-cli.exe").isFile) { "L'archive whisper.cpp ne contient pas Release/whisper-cli.exe" }
+    }
+}
+
+/**
  * `ffmpeg -version` du FFmpeg livré, écrit dans VERSION.txt à côté de lui : la GPL demande de pouvoir fournir les
  * sources exactes du binaire distribué, et c'est ce fichier qui dit lequel (révision Git et options de compilation).
  */
@@ -150,7 +203,7 @@ val checkThirdPartyNotices by tasks.registering {
 }
 
 val prepareBundledResources by tasks.registering(Sync::class) {
-    dependsOn(downloadFfmpeg, ffmpegVersion, checkThirdPartyNotices)
+    dependsOn(downloadFfmpeg, ffmpegVersion, downloadWhisper, checkThirdPartyNotices)
     into(appResources)
     // Licence de l'application et des composants livrés : obligatoires pour redistribuer (GPL, Apache, MIT).
     from(rootProject.projectDir) {
@@ -182,6 +235,11 @@ val prepareBundledResources by tasks.registering(Sync::class) {
         include("ffmpeg.exe", "ffprobe.exe")
         into("windows/ffmpeg")
     }
+    // whisper-cli et ses bibliothèques (MIT ; OpenBLAS : BSD), licences dans common/licenses.
+    from(downloadedWhisper.map { it.dir("Release") }) {
+        include(whisperFiles)
+        into("windows/whisper")
+    }
     // Licence GPL de FFmpeg : obligatoire pour le redistribuer.
     from({ ffmpegHome() }) {
         include("LICENSE", "LICENSE.txt", "README.txt")
@@ -194,6 +252,9 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(pr
 // L'installeur doit fonctionner sur un PC sans FFmpeg : refuser de l'assembler sans lui.
 tasks.matching { it.name == "createDistributable" || it.name.startsWith("package") }.configureEach {
     doFirst {
+        check(appResources.get().file("windows/whisper/whisper-cli.exe").asFile.isFile) {
+            "whisper-cli introuvable dans les ressources livrées (tâche downloadWhisper, -PwhisperZip=<archive>)"
+        }
         check(appResources.get().file("windows/ffmpeg/ffmpeg.exe").asFile.isFile) {
             "FFmpeg introuvable : il est téléchargé automatiquement (-PffmpegUrl pour changer d'archive), " +
                 "sinon passer -PffmpegDir=<dossier contenant bin/ffmpeg.exe> ou installer « winget install Gyan.FFmpeg »"

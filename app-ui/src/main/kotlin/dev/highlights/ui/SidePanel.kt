@@ -366,6 +366,8 @@ fun SettingsSection(state: UiState, actions: UiActions) {
 
         WebcamSection(state, actions)
 
+        ModelsSection(state, actions)
+
         // Sortie
         Spacer(Modifier.height(2.dp))
         Text(tr("ui.settings.outputDir"), style = MaterialTheme.typography.labelLarge)

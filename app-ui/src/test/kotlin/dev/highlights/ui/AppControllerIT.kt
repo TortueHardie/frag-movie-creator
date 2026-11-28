@@ -57,7 +57,7 @@ class AppControllerIT : FunSpec({
         )
         val platform = RecordingPlatform()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val controller = AppController(scope, platform, WatchPrefsStore(root.resolve("watch.json")), firstRunPrefs = FirstRunPrefsStore(root.resolve("first-run.json")), recorders = { RecorderDetector(RecorderEnvironment.fake(root)) }) {
+        val controller = AppController(scope, platform, WatchPrefsStore(root.resolve("watch.json")), firstRunPrefs = FirstRunPrefsStore(root.resolve("first-run.json")), modelsPrefs = ModelsPrefsStore(root.resolve("models.json")), recorders = { RecorderDetector(RecorderEnvironment.fake(root)) }) {
             Backend(Pipelines.create(config, TestMedia.requireFfmpeg()), Path("app.yaml"))
         }
         suspend fun await(what: String, predicate: (UiState) -> Boolean): UiState =
@@ -89,6 +89,13 @@ class AppControllerIT : FunSpec({
             await("décoche") { it.session!!.enabledCount == 1 }
 
             controller.export()
+            // Paquet de sous-titres absent (selon la machine : config/llama n'est pas dans le dépôt) : la question
+            // passe avant l'export ; « Exporter sans » le lance sans rien télécharger.
+            if (controller.state.value.modelsPrompt != null) {
+                controller.state.value.jobs.none { it.active } shouldBe true
+                controller.skipModelsPrompt()
+                controller.state.value.modelsPrompt shouldBe null
+            }
             val exported = await("export") { it.lastExport != null && it.job == null }
             val result = exported.lastExport.shouldNotBeNull()
             result.videos.keys shouldBe setOf(OutputFormat.SOURCE, OutputFormat.VERTICAL)

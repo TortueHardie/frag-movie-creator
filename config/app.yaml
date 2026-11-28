@@ -13,19 +13,19 @@ outputDir: ../output
 profilesDir: profiles
 # workDir: D:/tmp/highlights
 
-# Sous-titres : le programme whisper-cli de whisper.cpp (https://github.com/ggml-org/whisper.cpp/releases,
-# whisper-blas-bin-x64.zip) transcrit plus juste que le filtre de FFmpeg (vocabulaire du jeu, recherche en faisceau).
-# Déposer le contenu du dossier Release dans whisper/ à côté de ce fichier suffit ; sinon chemin ici. Absent : filtre de FFmpeg.
+# Sous-titres : le programme whisper-cli de whisper.cpp transcrit plus juste que le filtre de FFmpeg (vocabulaire du jeu,
+# recherche en faisceau). Il est livré avec l'application ; ses modèles se téléchargent dans les réglages (« Sous-titres »).
+# Une autre version : son dossier Release dans whisper/ à côté de ce fichier, ou chemin ici. Absent : filtre de FFmpeg.
 whisper:
   # cli: C:/whisper/whisper-cli.exe
   # Pseudos de tes amis, pour que whisper les écrive comme il faut dans leurs sous-titres :
   names: []
 
 # Sous-titres du montage story : un modèle de langue local choisit les répliques qui valent un sous-titre (blagues,
-# réactions, annonces qui paient). Programme llama-completion de llama.cpp (https://github.com/ggml-org/llama.cpp/releases,
-# llama-…-bin-win-vulkan-x64.zip) déposé dans llama/ à côté de ce fichier, ou chemin ici. Absent : règle simple.
-llama:
-  # cli: C:/llama/llama-completion.exe
+# réactions, annonces qui paient). Le programme llama-completion de llama.cpp et le modèle se téléchargent dans les réglages
+# (« Sous-titres », dans llama/ et models/ à côté de ce fichier) ; un autre programme : llama: { cli: C:/llama/llama-completion.exe }.
+# Absent : règle simple.
+llama: {}
 
 analysis:
   parallelism: 2

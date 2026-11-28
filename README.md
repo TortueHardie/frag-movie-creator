@@ -197,6 +197,10 @@ installation (le code de mise à niveau, `upgradeUuid` dans `app-ui/build.gradle
   construction, il est pris dans `-PffmpegDir=<dossier contenant bin\ffmpeg.exe>`, sinon dans l'installation winget
   `Gyan.FFmpeg`, sinon téléchargé (build Windows 64 bits GPL ; `-PffmpegUrl` pour changer d'archive et
   `-PffmpegSha256` pour figer son empreinte). Sa licence (GPL) est livrée à côté, dans `resources\ffmpeg`.
+- **whisper-cli** (sous-titres) : livré dans `resources\whisper` (whisper.cpp b5454 et ses bibliothèques, ~20 Mo
+  compressés). À la construction, l'archive est téléchargée depuis GitHub et refusée si son empreinte n'est pas celle
+  épinglée dans `app-ui/build.gradle.kts` ; `-PwhisperZip=<archive>` évite le téléchargement. Les modèles ne sont pas
+  dans l'installeur : l'application les télécharge à la demande (voir « Sous-titres de la voix »).
 - **Version** : `highlights.version` dans `gradle.properties`. À augmenter à chaque nouvel installeur, sinon Windows
   refuse la mise à jour ; l'ancienne version est remplacée automatiquement.
 - Pour qu'une application installée lise la config du projet : variable d'environnement `HIGHLIGHTS_CONFIG=D:\...\config\app.yaml`.
@@ -370,18 +374,25 @@ meilleurs moments ne sont plus posés bout à bout : chacun est remonté comme l
   quatre mots à la fois, en gros, qui apparaissent d'un coup de zoom. Les mots forts (« GG », « ACE », jurons…,
   `story.captions.emphasis`) passent en jaune, une phrase criée en rouge et plus grosse. Seul ce qui recouvre une prise de parole détectée
   est gardé (whisper invente du texte sur le silence). La transcription est mise en cache : un nouvel export des mêmes
-  moments ne la refait pas. Il faut le modèle, trop lourd pour le dépôt et l'installeur :
-  [`ggml-large-v3-turbo-q5_0.bin`](https://huggingface.co/ggerganov/whisper.cpp) (~574 Mo) dans `config/models/`
-  (`story.captions.model`). Sans lui, le montage sort sans sous-titres.
-  **Transcription plus juste avec `whisper-cli`** (facultatif, téléchargement à part comme le modèle) : le programme de
-  whisper.cpp ([releases](https://github.com/ggml-org/whisper.cpp/releases), `whisper-blas-bin-x64.zip`, contenu du
-  dossier `Release`) déposé dans `config/whisper/` (ou `whisper.cli` d'`app.yaml`, ou le PATH) remplace le filtre de
+  moments ne la refait pas.
+  **Installer les sous-titres** : `whisper-cli` (whisper.cpp b5454, build processeur) est livré avec l'application ; les
+  modèles, trop lourds pour l'installeur, se téléchargent d'un clic dans les réglages (section « Sous-titres »), ou quand
+  un export story en aurait besoin (la question propose de télécharger puis exporter, d'exporter sans, ou de ne plus
+  demander : `~/.highlights/models.json`). Deux paquets : **Sous-titres justes** (~1,1 Go :
+  [`ggml-large-v3-q5_0.bin`](https://huggingface.co/ggerganov/whisper.cpp), la détection de la voix
+  [`ggml-silero-v5.1.2.bin`](https://huggingface.co/ggml-org/whisper-vad) et les voix des amis, voir plus bas) et
+  **Que les meilleures répliques** (~4,7 Go : le modèle de langue et `llama-completion`, voir plus bas). Le téléchargement
+  passe par la file des traitements (annulable), reprend où il s'était arrêté, vérifie l'empreinte SHA-256 de chaque
+  fichier (épinglée dans `ModelPacks`) et écrit dans `config/models/` et `config/llama/` (installée :
+  `%APPDATA%\Highlights\config`). Sans modèle, le montage sort sans sous-titres. Des fichiers déposés à la main au même
+  endroit marchent toujours (par exemple [`ggml-large-v3-turbo-q5_0.bin`](https://huggingface.co/ggerganov/whisper.cpp),
+  ~574 Mo, que les profils prennent en premier s'il est là).
+  **Transcription avec `whisper-cli`** : un autre `whisper-cli` se dépose dans `config/whisper/` (ou `whisper.cli`
+  d'`app.yaml`) et passe devant celui livré ; le PATH vient après. Il remplace le filtre de
   FFmpeg. Il prend le vocabulaire du jeu en amorce (`story.captions.vocabulary` : agents, cartes, armes de VALORANT ;
   `whisper.names` d'`app.yaml` pour les pseudos de tes amis), cherche en faisceau (`beamSize`, 5) et ne lit que la voix
-  avec le modèle Silero ([`ggml-silero-v5.1.2.bin`](https://huggingface.co/ggml-org/whisper-vad), ~1 Mo, dans
-  `config/models/`, `story.captions.vadModel`). Le profil VALORANT prend
-  [`ggml-large-v3-q5_0.bin`](https://huggingface.co/ggerganov/whisper.cpp) (~1,1 Go) s'il est là, sinon turbo
-  (`fallbackModels`). Les moments proches d'une capture sont lus d'un bloc, avec 8 s de contexte de chaque côté
+  avec le modèle Silero (`story.captions.vadModel`). Les profils prennent turbo s'il est là, sinon large-v3 (VALORANT :
+  large-v3 d'abord ; `fallbackModels`). Les moments proches d'une capture sont lus d'un bloc, avec 8 s de contexte de chaque côté
   (`story.captions.context`). Mesuré sur une capture de 37 s (micro + Discord) : « Il y a Cypher » au lieu de
   « Il y a Sefer » (large-v3 avec l'amorce), 0,5 à 0,9 × la durée de l'audio sur le processeur
   (le filtre de FFmpeg passe par le GPU : 0,04 ×). Ce programme tourne sur le processeur : plus lent, d'où le cache.
@@ -396,8 +407,8 @@ meilleurs moments ne sont plus posés bout à bout : chacun est remonté comme l
   **Façon YouTube (montage story)** : plus toute la conversation, seulement les répliques qui font rire ou qui comptent
   (blagues, réactions, annonces qui paient, phrases liées à un kill ou une mort), chacune **mot à mot**, au moment où le
   mot est dit, jamais coupée en morceaux ni mélangée avec la phrase d'un autre (fini « - Bien joué. - Mort. - Bien
-  joué les »). Le choix est fait **sur la machine** par un modèle de langue (llama.cpp, `llama-completion.exe` déposé
-  dans `config/llama/` ou `llama.cli` d'`app.yaml` ; modèle
+  joué les »). Le choix est fait **sur la machine** par un modèle de langue (llama.cpp b12647, build Vulkan,
+  `llama-completion.exe` téléchargé avec le paquet dans `config/llama/`, ou `llama.cli` d'`app.yaml` ; modèle
   [`Qwen2.5-7B-Instruct-Q4_K_M.gguf`](https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF), ~4,7 Go, dans
   `config/models/`, `story.captions.pick`) qui lit la transcription avec les kills et les morts : rien n'est envoyé en
   ligne. Au plus une réplique par 12 s de vidéo (`pick.every`), choix gardé en cache. Sans programme ou sans modèle, une

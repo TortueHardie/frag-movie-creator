@@ -7,12 +7,13 @@ Le spectrogramme est calculé en Kotlin (`dev.highlights.ml.LogMelStream`), vali
 
 `yamnet_class_map.csv` : noms des 521 classes (index, identifiant AudioSet, nom).
 
-Sous-titres (whisper.cpp, téléchargés à part, ignorés par git) : `ggml-large-v3-turbo-q5_0.bin` (~574 Mo) et
+Sous-titres (whisper.cpp, ignorés par git ; l'application télécharge ceux des deux paquets, empreintes dans
+`pipeline/…/ModelPacks.kt`) : `ggml-large-v3-turbo-q5_0.bin` (~574 Mo) et
 `ggml-large-v3-q5_0.bin` (~1,1 Go, plus juste sur les noms, pris en premier par le profil VALORANT) depuis
 `https://huggingface.co/ggerganov/whisper.cpp` ; `ggml-silero-v5.1.2.bin` (~1 Mo, détection de la voix pour
 `whisper-cli`) depuis `https://huggingface.co/ggml-org/whisper-vad`.
 
-Sous-titres choisis et colorés (téléchargés à part, ignorés par git, hors installeur) :
+Sous-titres choisis et colorés (ignorés par git, hors installeur, téléchargés par l'application) :
 `Qwen2.5-7B-Instruct-Q4_K_M.gguf` (~4,7 Go, Qwen 2.5 7B Instruct, licence Apache 2.0) depuis
 `https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF`, lu par `llama-completion` de llama.cpp (licence MIT) pour
 choisir les répliques ; `wespeaker-voxceleb-resnet34-LM.onnx` (~26 Mo, WeSpeaker ResNet34 VoxCeleb, licence CC BY 4.0)

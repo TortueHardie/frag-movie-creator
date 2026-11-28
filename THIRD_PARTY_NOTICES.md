@@ -23,6 +23,14 @@ referenced here are in the [`licenses/`](licenses/) folder of the source code an
   corresponding source code of the FFmpeg build shipped with it, at no charge beyond the cost of providing it, by
   opening an issue at <https://github.com/TortueHardie/frag-movie-creator/issues>.
 
+### whisper.cpp (`whisper-cli.exe` and its libraries, in `app/resources/whisper`)
+
+- © The ggml authors. Licence: MIT ([`licenses/MIT-whisper.cpp.txt`](licenses/MIT-whisper.cpp.txt)). Unmodified
+  CPU build of release b5454: <https://github.com/ggml-org/whisper.cpp/releases/tag/b5454>.
+- Includes OpenBLAS (`libopenblas.dll`), © The OpenBLAS Project, licence BSD 3-Clause
+  ([`licenses/BSD-3-OpenBLAS.txt`](licenses/BSD-3-OpenBLAS.txt)).
+- Runs as a separate program for subtitles; the speech models are not shipped (see below).
+
 ### Java runtime (Eclipse Temurin, OpenJDK 21)
 
 - Licence: GNU GPL version 2 with the Classpath Exception. The runtime's own notices are shipped in
@@ -35,6 +43,27 @@ referenced here are in the [`licenses/`](licenses/) folder of the source code an
 - © Google LLC. Licence: Apache License 2.0 ([`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)).
 - Modified: the official TensorFlow weights (`yamnet.h5`, from the `tensorflow/models` repository, AudioSet YAMNet)
   were converted to ONNX for Highlights. Class names come from the same project.
+
+## Downloaded on request
+
+Not part of the installer: the app downloads these only when you click « Download » for a subtitle pack, from the
+addresses below, and checks each file's SHA-256 before using it. They are saved in the configuration folder
+(`%APPDATA%\Highlights\config`).
+
+- **Accurate subtitles pack**
+  - Whisper large-v3 (OpenAI, licence MIT), quantised for whisper.cpp (`ggml-large-v3-q5_0.bin`):
+    <https://huggingface.co/ggerganov/whisper.cpp>.
+  - Silero VAD v5.1.2 (Silero Team, licence MIT), converted for whisper.cpp (`ggml-silero-v5.1.2.bin`):
+    <https://huggingface.co/ggml-org/whisper-vad>.
+  - WeSpeaker ResNet34 VoxCeleb (WeNet community, licence **CC BY 4.0**, attribution required), used to tell your
+    friends' voices apart (`wespeaker-voxceleb-resnet34-LM.onnx`, renamed from `voxceleb_resnet34_LM.onnx`):
+    <https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM>.
+- **Best lines pack**
+  - Qwen 2.5 7B Instruct (Alibaba Cloud, licence Apache 2.0), GGUF Q4_K_M quantisation by bartowski
+    (`Qwen2.5-7B-Instruct-Q4_K_M.gguf`): <https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF>.
+  - llama.cpp (© The ggml authors, licence MIT), Vulkan build of release b12647, `llama-completion.exe` and its
+    libraries (includes the LLVM OpenMP runtime, licence Apache 2.0 with LLVM exceptions, its licence file is kept
+    next to it): <https://github.com/ggml-org/llama.cpp/releases/tag/b12647>.
 
 ## Libraries
 

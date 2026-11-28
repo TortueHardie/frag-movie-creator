@@ -1,6 +1,7 @@
 package dev.highlights.ui
 
 import dev.highlights.ffmpeg.FfmpegLocator
+import dev.highlights.pipeline.WhisperLocator
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -24,6 +25,7 @@ private val log = KotlinLogging.logger {}
  * (`compose.application.resources.dir`), en lecture seule.
  *
  * - `ffmpeg/` : ffmpeg.exe et ffprobe.exe, utilisés en priorité ;
+ * - `whisper/` : whisper-cli.exe et ses bibliothèques, pour des sous-titres justes (les modèles se téléchargent à part) ;
  * - `config/` : configuration par défaut, recopiée dans `%APPDATA%\Highlights\config` pour rester modifiable.
  *
  * Rien à faire quand la config est imposée (variable HIGHLIGHTS_CONFIG, ou `-Dhighlights.config` pendant le développement).
@@ -39,6 +41,10 @@ object Installation {
         val ffmpeg = resourcesDir.resolve("ffmpeg")
         if (ffmpeg.resolve("ffmpeg.exe").isRegularFile() && System.getProperty(FfmpegLocator.BUNDLED_DIR) == null) {
             System.setProperty(FfmpegLocator.BUNDLED_DIR, ffmpeg.toString())
+        }
+        val whisper = resourcesDir.resolve("whisper")
+        if (whisper.resolve(WhisperLocator.PROGRAM).isRegularFile() && System.getProperty(WhisperLocator.BUNDLED_DIR) == null) {
+            System.setProperty(WhisperLocator.BUNDLED_DIR, whisper.toString())
         }
         val bundledConfig = resourcesDir.resolve("config")
         if (!bundledConfig.isDirectory()) return
