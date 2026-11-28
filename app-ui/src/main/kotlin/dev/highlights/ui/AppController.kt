@@ -365,6 +365,17 @@ interface UiActions {
     fun previewWebcam() {}
     fun dismissWebcamPreview() {}
 
+    /** Paquets de sous-titres ([ModelsSection], [ModelsPromptDialog]). */
+    fun downloadModels(id: dev.highlights.pipeline.ModelPackId) {}
+    fun toggleModelsPack(id: dev.highlights.pipeline.ModelPackId) {}
+    fun setModelsDontAsk(value: Boolean) {}
+    /** Télécharge les paquets cochés, puis exporte. */
+    fun confirmModelsPrompt() {}
+    /** Exporte sans télécharger. */
+    fun skipModelsPrompt() {}
+    /** Ferme la question sans exporter. */
+    fun cancelModelsPrompt() {}
+
     /** Télécharge la nouvelle version, ferme l'application et l'installe par-dessus. */
     fun installUpdate()
     fun dismissUpdate()
@@ -460,6 +471,7 @@ class AppController(
     private val musicPrefs: MusicPrefsStore = MusicPrefsStore(MusicPrefsStore.DEFAULT_FILE),
     private val languagePrefs: LanguagePrefsStore = LanguagePrefsStore(LanguagePrefsStore.DEFAULT_FILE),
     private val introPrefs: IntroPrefsStore = IntroPrefsStore(IntroPrefsStore.DEFAULT_FILE),
+    private val modelsPrefs: ModelsPrefsStore = ModelsPrefsStore(ModelsPrefsStore.DEFAULT_FILE),
     private val firstRunPrefs: FirstRunPrefsStore = FirstRunPrefsStore(FirstRunPrefsStore.DEFAULT_FILE),
     /** Enregistreurs de la machine (lecture seule de leurs réglages) ; remplacé en test par une fausse machine. */
     private val recorders: () -> RecorderDetector = { RecorderDetector() },
@@ -574,6 +586,7 @@ class AppController(
     override fun confirmQuit() = _state.update { it.copy(quitConfirm = null, exitRequested = true) }
 
     override fun cancelQuit() = _state.update { it.copy(quitConfirm = null) }
+    private val models = ModelsController(_state, modelsPrefs, { backend?.pipeline }) { title, block -> enqueue(title, block = block) }
     private var thumbnailJob: Job? = null
     private var saveJob: Job? = null
     private var watchJob: Job? = null
@@ -619,6 +632,7 @@ class AppController(
                 }
                 refreshLibrary()
                 intro.load()
+                models.refresh()
                 val watched = watchPrefs.load()
                 if (watchJob == null) watched?.let { startWatching(it) }
                 firstRun.showIfNew(hasWatchFolder = watched != null)
@@ -847,6 +861,14 @@ class AppController(
     override fun export() {
         val s = state.value
         val current = s.session ?: return
+        // Story avec sous-titres et un paquet manque : la question d'abord, l'export suit la réponse.
+        if (models.ask(current.sessions, s.settings.style)) return
+        exportNow()
+    }
+
+    private fun exportNow() {
+        val s = state.value
+        val current = s.session ?: return
         val p = backend?.pipeline ?: return
         // Le titre nomme la partie : plusieurs exports peuvent attendre l'un derrière l'autre.
         val title = tr("ui.job.exportOf", "name" to (current.entries.firstOrNull()?.session?.media?.path?.name ?: ""))
@@ -868,6 +890,13 @@ class AppController(
             }
         }
     }
+
+    override fun downloadModels(id: dev.highlights.pipeline.ModelPackId) = models.download(id)
+    override fun toggleModelsPack(id: dev.highlights.pipeline.ModelPackId) = models.toggle(id)
+    override fun setModelsDontAsk(value: Boolean) = models.setDontAsk(value)
+    override fun confirmModelsPrompt() = models.confirm(::exportNow)
+    override fun skipModelsPrompt() = models.skip(::exportNow)
+    override fun cancelModelsPrompt() = models.cancel()
 
     override fun clipMoment(key: String) {
         val s = state.value

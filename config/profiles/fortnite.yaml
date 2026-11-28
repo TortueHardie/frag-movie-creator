@@ -103,7 +103,7 @@ edit:
     sfx: { enabled: true, whooshVolume: 0.35, impactVolume: 0.5 }
     labels: { enabled: true }
     slowMo: { enabled: true, factor: 0.5, onlyStrong: true }
-    captions: { model: models/ggml-large-v3-turbo-q5_0.bin, language: en, maxChars: 18 }
+    captions: { model: models/ggml-large-v3-turbo-q5_0.bin, fallbackModels: [models/ggml-large-v3-q5_0.bin], language: en, maxChars: 18 }
   order: chronological
   transition: { type: fade, duration: 250ms }
   loudnessLufs: -14

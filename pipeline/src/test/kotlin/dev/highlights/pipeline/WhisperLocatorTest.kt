@@ -7,13 +7,17 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
 
 class WhisperLocatorTest : FunSpec({
-    test("chemin configuré, puis dossier whisper de la configuration, puis PATH ; absent : null") {
+    test("chemin configuré, puis dossier whisper de la configuration, puis copie livrée, puis PATH ; absent : null") {
         val config = tempdir().toPath()
         val onPath = tempdir().toPath()
+        val bundled = tempdir().toPath()
         val env = mapOf("Path" to onPath.toString())
-        WhisperLocator.locate(null, config, env) shouldBe null
+        WhisperLocator.locate(null, config, env, bundled.toString()) shouldBe null
         val inPath = onPath.resolve(WhisperLocator.PROGRAM).also { it.writeText("x") }
-        WhisperLocator.locate(null, config, env) shouldBe inPath.toAbsolutePath()
+        WhisperLocator.locate(null, config, env, bundled.toString()) shouldBe inPath.toAbsolutePath()
+        // Livré avec l'application : passe devant le PATH (une vieille version installée à la main ailleurs).
+        val shipped = bundled.resolve(WhisperLocator.PROGRAM).also { it.writeText("x") }
+        WhisperLocator.locate(null, config, env, bundled.toString()) shouldBe shipped.toAbsolutePath()
         val inConfig = config.resolve("whisper").createDirectories().resolve(WhisperLocator.PROGRAM).also { it.writeText("x") }
         WhisperLocator.locate(null, config, env) shouldBe inConfig.toAbsolutePath()
         val configured = config.resolve("ailleurs.exe").also { it.writeText("x") }

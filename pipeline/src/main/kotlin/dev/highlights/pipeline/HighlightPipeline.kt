@@ -743,6 +743,27 @@ class HighlightPipeline(
     private val llamaCli: Path?
         get() = LlamaLocator.locate(config.app.llama.cli?.let { config.resolve(it) }, config.baseDir)
 
+    private val modelDownloader = ModelDownloader()
+
+    /** Paquets de sous-titres téléchargeables et ce qui en est déjà installé dans le dossier de configuration. */
+    fun modelPacks(): List<ModelPackStatus> = ModelPacks.status(config.baseDir)
+
+    /** Télécharge un paquet de sous-titres (reprend un téléchargement coupé ; les fichiers déjà là ne sont pas refaits). */
+    suspend fun downloadModels(id: ModelPackId, progress: ProgressReporter = ProgressReporter.NONE) =
+        modelDownloader.install(ModelPacks.of(id), config.baseDir, progress)
+
+    /**
+     * Paquets qu'un export de ces parties utiliserait et qui manquent : sous-titres d'un montage story (et choix des
+     * répliques s'il est demandé par le profil). Vide en style simple ou sous-titres éteints.
+     */
+    fun missingModelPacks(sessions: List<Session>, style: EditStyle? = null): List<ModelPackId> {
+        val profile = sessions.firstOrNull()?.let { profiles.byId(it.profileId) } ?: return emptyList()
+        val captions = profile.edit.story.captions
+        if ((style ?: profile.edit.style) != EditStyle.STORY || !captions.enabled) return emptyList()
+        val missing = modelPacks().filterNot { it.installed }.map { it.id }
+        return missing.filter { it == ModelPackId.SUBTITLES || (it == ModelPackId.LINES && captions.pick.enabled) }
+    }
+
     private fun GameProfile.gradedEdit(): EditSettings {
         val story = edit.story
         return edit.copy(

@@ -59,6 +59,9 @@ data class UiState(
     val introCustom: Boolean = false,
     /** Fenêtre de réglage des cartes (null = fermée). */
     val introDialog: IntroUiState? = null,
+    /** Paquets de sous-titres téléchargeables ([ModelsSection]) et question posée avant un export ([ModelsPromptDialog]). */
+    val models: List<ModelPackUi> = emptyList(),
+    val modelsPrompt: ModelsPrompt? = null,
     /** Fenêtre de publication sur YouTube (null = fermée). */
     val publish: PublishUiState? = null,
     /** Dernière vidéo mise en ligne. */

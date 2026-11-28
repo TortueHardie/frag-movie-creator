@@ -115,6 +115,7 @@ fun App(state: UiState, actions: UiActions) {
         }
         state.introDialog?.let { IntroDialog(it, state.introCards, actions) }
         state.quitConfirm?.let { QuitDialog(it, actions) }
+        state.modelsPrompt?.let { ModelsPromptDialog(it, state.models, actions) }
         state.variants?.let { VariantsWindow(it, state.job != null, actions) }
         state.player?.let { p -> actions.videoPlayer?.let { dev.highlights.ui.player.VideoPlayerWindow(p, it, actions) } }
         // Le parcours du montage, une seule fenêtre (l'éditeur sur la musique en est l'étape 3).
