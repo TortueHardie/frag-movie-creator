@@ -632,7 +632,7 @@ Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soir
 - Graphe de filtres toujours via fichier script (commande trop longue sinon) ; nombres formatés `Locale.ROOT`.
 - Hwaccel : toujours un repli logiciel en cas d'échec.
 - Avertissement « 0 % » du gate HUD vu dans la sortie de tests : il vient des tests (vidéos synthétiques), pas d'un bug en vraie capture.
-- `TODO.md` : feuille de route du montage kills (points 1–5 faits ; pistes ouvertes : whoosh sur whip, clutch réel, icône chargeur 16:9, perClip/min à valider).
+- `TODO.md` : pistes encore ouvertes seulement (à juger sur un rendu, à valider sur de vraies données, détection, idées) ; une piste faite en sort, sa description va dans `docs/`.
 
 ## 8. Conventions de travail
 - Commits en français, infinitif, une ligne (« Raccorder les coupes visée sur visée »). Une branche par fonctionnalité (noms FR en kebab, ex. `montage-arme-en-main`),
