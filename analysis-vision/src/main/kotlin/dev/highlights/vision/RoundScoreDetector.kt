@@ -65,6 +65,13 @@ data class RoundScoreParams(
     val stepCost: Double = 3.0,
     val resetCost: Double = 25.0,
     val missCost: Double = 1.0,
+    /**
+     * Coût d'un saut vers n'importe quel score ([ScoreDecoder]) : replay regardé après la partie (rounds choisis au hasard),
+     * partie d'un autre suivie. Sans lui, la partie du 29/11 (13-3, puis replay à 8-0 et 2-0) comptait un retour à 0-0 et
+     * 8 puis 2 rounds gagnés de plus, étalés sur l'écran de chargement. Sous [resetCost] + quelques rounds : un vrai
+     * changement d'un round reste un pas ; une lecture fausse devrait durer 10 s de suite pour coûter plus que deux sauts.
+     */
+    val jumpCost: Double = 20.0,
     /** Moins d'images lues que ça (part) : pas de score dans cette capture, rien n'est émis. */
     val minRead: Double = 0.3,
     val sampling: Sampling = Sampling.AUTO,
@@ -86,7 +93,7 @@ data class RoundScoreParams(
         require(referenceWidth > 0 && referenceHeight > 0 && fps > 0) { "round-score : tailles et cadence positives" }
         require(threshold in 0.0..1.0 && minRead in 0.0..1.0) { "round-score : threshold et minRead entre 0 et 1" }
         require(gap >= 0 && slack >= 0 && maxValue in 1..99) { "round-score : gap, slack ≥ 0, maxValue entre 1 et 99" }
-        require(stepCost >= 0 && resetCost >= 0 && missCost >= 0) { "round-score : coûts négatifs" }
+        require(stepCost >= 0 && resetCost >= 0 && missCost >= 0 && jumpCost >= 0) { "round-score : coûts négatifs" }
     }
 }
 
@@ -198,14 +205,17 @@ class ScoreReader(
 /**
  * Suite des scores la plus probable (Viterbi sur les couples), les deux côtés décodés ensemble : d'une image à l'autre le
  * score reste, ou un seul côté gagne un round (coût [stepCost]), ou tout repart de 0-0 ([resetCost], une nouvelle
- * partie dans la même capture). Chaque lecture d'un côté rapporte 1 si elle dit la valeur supposée, coûte [missCost]
- * sinon ; une image illisible ne compte pas. Décoder les deux côtés ensemble interdit qu'un round compte des deux côtés.
+ * partie dans la même capture), ou saute vers n'importe quel score ([jumpCost] : replay, partie d'un autre, aucun round
+ * compté ; vers 0-0, c'est un retour à 0-0). Chaque lecture d'un côté rapporte 1 si elle dit la valeur supposée, coûte
+ * [missCost] sinon ; une image illisible ne compte pas. Décoder les deux côtés ensemble interdit qu'un round compte des
+ * deux côtés.
  */
 class ScoreDecoder(
     private val maxValue: Int,
     private val stepCost: Double,
     private val resetCost: Double,
     private val missCost: Double,
+    private val jumpCost: Double = Double.POSITIVE_INFINITY,
 ) {
     fun decode(ally: List<Int?>, enemy: List<Int?>): List<Pair<Int, Int>> {
         require(ally.size == enemy.size) { "autant de lectures des deux côtés" }
@@ -228,7 +238,8 @@ class ScoreDecoder(
                 if (i > 0) {
                     if (a > 0 && score[k - s] - stepCost > v) { v = score[k - s] - stepCost; from = -2 }
                     if (b > 0 && score[k - 1] - stepCost > v) { v = score[k - 1] - stepCost; from = -3 }
-                    if (k == 0 && score[bestPrev] - resetCost > v) { v = score[bestPrev] - resetCost; from = bestPrev }
+                    val leap = if (k == 0) minOf(resetCost, jumpCost) else jumpCost
+                    if (bestPrev != k && score[bestPrev] - leap > v) { v = score[bestPrev] - leap; from = bestPrev }
                 }
                 var emit = 0.0
                 if (ra != null) emit += if (ra == a) 1.0 else -missCost
@@ -356,7 +367,7 @@ class RoundScoreDetector(override val id: String, private val params: RoundScore
             log.info { "$id : score lu sur ${(read * 100).roundToInt()} % des images seulement, pas de score dans cette capture" }
             return empty
         }
-        val path = ScoreDecoder(params.maxValue, params.stepCost, params.resetCost, params.missCost).decode(ally, enemy)
+        val path = ScoreDecoder(params.maxValue, params.stepCost, params.resetCost, params.missCost, params.jumpCost).decode(ally, enemy)
         val events = ScoreDecoder.events(path, times, params.wonKind, params.lostKind, params.resetKind)
         log.info {
             "$id : score lu sur ${(read * 100).roundToInt()} % des images, ${path.first().first}-${path.first().second} au début, " +

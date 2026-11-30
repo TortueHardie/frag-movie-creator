@@ -78,11 +78,23 @@ data class HudTemplateParams(
      * à cette capture (autre jeu, HUD déplacé, résolution) : le signal est ignoré plutôt que d'exclure toute la partie.
      */
     val minPresenceRatio: Double = 0.2,
+    /**
+     * Mode presence inversé : « en jeu » tant que l'élément n'est PAS vu (barre de lecture du replay de VALORANT). Jamais
+     * vu : rien n'est exclu, sans avertissement ([minPresenceRatio] ne s'applique pas : l'élément est rare par nature).
+     */
+    val invert: Boolean = false,
+    /**
+     * Mode presence : images de suite où l'élément doit être reconnu pour compter (1 = chaque image compte). Le replay de
+     * VALORANT reste à l'écran des minutes ; en 16:9 480p (« Valorant- 44 kills »), ses deux modèles passaient le seuil
+     * sur une image isolée ici et là (HUD des capacités, liste des armes) et écartaient 10 morts sur 69.
+     */
+    val minSeen: Int = 1,
 ) {
     init {
         require(templates.isNotEmpty()) { "au moins un modèle attendu dans templates" }
         require(fps > 0) { "fps doit être > 0" }
         require(matchScale > 0 && matchScale <= 1) { "matchScale doit être dans ]0, 1]" }
+        require(minSeen >= 1) { "minSeen doit être ≥ 1" }
     }
 }
 
@@ -322,9 +334,26 @@ class HudTemplateDetector(override val id: String, private val params: HudTempla
     }
 
     private fun presenceTrack(ctx: AnalysisContext, zones: List<Zone>, scores: List<List<Double>>, times: List<Duration>): SignalTrack {
-        val seen = times.indices.filter { i -> zones.indices.any { k -> scores[k][i] >= zones[k].spec.threshold } }.map { times[it] }
+        val hit = BooleanArray(times.size) { i -> zones.indices.any { k -> scores[k][i] >= zones[k].spec.threshold } }
+        // Seules les suites d'au moins minSeen images reconnues comptent.
+        val kept = hit.copyOf()
+        if (params.minSeen > 1) {
+            var i = 0
+            while (i < hit.size) {
+                if (!hit[i]) { i++; continue }
+                var j = i
+                while (j + 1 < hit.size && hit[j + 1]) j++
+                if (j - i + 1 < params.minSeen) for (x in i..j) kept[x] = false
+                i = j + 1
+            }
+        }
+        val seen = times.indices.filter { kept[it] }.map { times[it] }
         val ratio = seen.size.toDouble() / times.size
-        if (ratio < params.minPresenceRatio) {
+        if (params.invert && seen.isEmpty()) {
+            log.info { "$id : jamais vu sur ${times.size} images, rien d'exclu" }
+            return SignalTrack(id, DoubleArray(ctx.grid.count) { Double.NaN })
+        }
+        if (!params.invert && ratio < params.minPresenceRatio) {
             val note = Message("notice.hud.rare", "percent" to (ratio * 100).toInt())
             log.warn { "$id : $note" }
             return SignalTrack.missing(id, ctx.grid.count, note)
@@ -335,9 +364,10 @@ class HudTemplateDetector(override val id: String, private val params: HudTempla
         val raw = DoubleArray(grid.count) { w ->
             val r = grid.rangeOf(w)
             if (r.start > lastSample + hold) return@DoubleArray Double.NaN
-            if (seen.any { it >= r.start - hold && it <= r.end + hold }) 1.0 else 0.0
+            val near = seen.any { it >= r.start - hold && it <= r.end + hold }
+            if (near != params.invert) 1.0 else 0.0
         }
-        log.info { "$id : HUD visible sur ${seen.size}/${times.size} images" }
+        log.info { "$id : ${if (params.invert) "vu (fenêtres exclues)" else "HUD visible"} sur ${seen.size}/${times.size} images" }
         return SignalTrack(id, raw)
     }
 }

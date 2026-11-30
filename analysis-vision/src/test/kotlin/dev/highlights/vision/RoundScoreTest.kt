@@ -2,6 +2,7 @@ package dev.highlights.vision
 
 import dev.highlights.core.analysis.SignalEvent
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -40,6 +41,19 @@ class RoundScoreTest : FunSpec({
         val ally = List(10) { 13 } + List(20) { 0 } + List(10) { 1 }
         val enemy = List(10) { 10 } + List(20) { 0 } + List(10) { 0 }
         changes(decoder.decode(ally, enemy)) shouldBe listOf(0 to 0, 1 to 0)
+    }
+
+    test("décodage avec saut : le replay d'après la partie (13-3, chargement illisible, 8-0 puis 2-0) ne compte aucun round") {
+        // Partie du 29/11 en 3440x1440 : sans saut, retour à 0-0 puis 8 et 2 rounds gagnés étalés sur le chargement.
+        val jumping = ScoreDecoder(maxValue = 30, stepCost = 3.0, resetCost = 25.0, missCost = 1.0, jumpCost = 20.0)
+        val ally: List<Int?> = List(10) { 13 } + List(16) { null } + List(60) { 8 } + List(4) { null } + List(60) { 2 }
+        val enemy: List<Int?> = List(10) { 3 } + List(16) { null } + List(60) { 0 } + List(4) { null } + List(60) { 0 }
+        val path = jumping.decode(ally, enemy)
+        changes(path) shouldBe listOf(8 to 0, 2 to 0)
+        ScoreDecoder.events(path, List(path.size) { (it / 2.0).seconds }, "won", "lost", "reset").filter { it.at > 0.seconds }.shouldBeEmpty()
+        // Les cas de la vraie partie ne changent pas : un round à la fois, et le retour à 0-0 d'une nouvelle partie.
+        changes(jumping.decode(List(10) { 2 } + List(10) { 3 }, List(10) { 2 } + List(10) { 3 })).size shouldBe 2
+        changes(jumping.decode(List(10) { 13 } + List(20) { 0 } + List(10) { 1 }, List(10) { 10 } + List(20) { 0 } + List(10) { 0 })) shouldBe listOf(0 to 0, 1 to 0)
     }
 
     test("événements : score de départ à la première image, puis un par round entre les deux images qui l'encadrent, et la remise à zéro") {
