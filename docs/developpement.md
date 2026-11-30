@@ -1,0 +1,131 @@
+# Développement
+
+Construire, tester, publier une version, architecture du code. Retour au [README](../README.md).
+
+## Prérequis (développement)
+
+- JDK 21
+- FFmpeg : `winget install Gyan.FFmpeg`. Il est détecté automatiquement (PATH puis installation winget) ; sinon
+  renseigner `ffmpeg.ffmpegPath` dans `config/app.yaml`. FFmpeg 7 ou plus est conseillé ; une version plus ancienne
+  (6 et avant) marche aussi, le graphe de filtres lui est alors passé avec l'option qu'elle comprend.
+
+## Construire et tester
+
+```powershell
+.\gradlew.bat test                    # unitaires + intégration (vidéos synthétiques générées par FFmpeg)
+.\gradlew.bat :app-cli:installDist    # → app-cli\build\install\app\bin\app.bat
+```
+
+### Vérité terrain : prouver qu'un changement de détecteur n'a rien cassé
+
+`verite/<jeu>/*.yaml` liste, pour quelques vraies captures, les vrais kills et morts du joueur avec leurs temps, relevés
+image par image et validés par le joueur. Les vidéos ne sont pas dans le dépôt : une capture y est reconnue par son nom,
+sa taille et sa durée. `app verite` réanalyse chaque capture avec le code du moment et mesure chaque détecteur :
+
+```powershell
+.\gradlew.bat :app-cli:verite "-Pverite=--videos D:\Vidéo"          # réanalyse (longue : une analyse par capture)
+& $app verite verite --sessions D:\dev\editor\output\sessions        # mesure les analyses déjà enregistrées (immédiat)
+```
+
+Pour chaque capture et chaque détecteur : vrais (retrouvés dans la tolérance), faux (détections sans vrai événement),
+manqués, précision, rappel, avec l'instant de chaque faux et de chaque manqué. Une détection ne valide qu'un seul vrai
+événement (deux kills à 1 s d'écart demandent deux détections). Les seuils (`thresholds` du fichier) sont l'état mesuré
+au moment du relevé : la commande échoue (code 1) si un détecteur passe en dessous, et écrit `verite-rapport.json`.
+Les analyses refaites vont dans `-o` (défaut : `%TEMP%\highlights\verite`), avec leur propre mémoire d'analyses : la
+bibliothèque de l'utilisateur n'est pas touchée.
+
+Format d'un fichier :
+
+```yaml
+capture: { name: WARDOGS_09-23-2026_20-4-19-983.mp4, sizeBytes: 6911741815, duration: 2708.992s }
+profile: wardogs
+tolerance: 3s               # écart toléré entre l'instant relevé et l'instant détecté
+validated: joueur, 2026-11-18
+kinds: [kill, death]        # sortes relevées sans oubli ; les autres (réanimations…) ne comptent pas
+events:
+  - { at: "07:56", kind: kill, note: "ÉLIMINATION dans le journal" }
+thresholds:
+  game-events: { kill: { precision: 1.0, recall: 1.0 } }
+```
+
+## Construire l'installeur
+
+```powershell
+.\gradlew.bat :app-ui:packageMsi     # → app-ui\build\compose\binaries\main\msi\Highlights-<version>.msi
+.\gradlew.bat :app-ui:portableZip    # → app-ui\build\distributions\Highlights-<version>-portable.zip
+```
+
+Sur une machine neuve, il ne manque que [WiX 3](https://github.com/wixtoolset/wix3/releases) (utilisé par `jpackage`
+pour écrire un MSI) : FFmpeg est téléchargé par le build s'il n'est pas déjà là. Le MSI (≈ 340 Mo) contient tout :
+Java, FFmpeg, le modèle YAMNet, les profils et les modèles d'images.
+
+**Publier une version** : augmenter `highlights.version` dans `gradle.properties`, puis pousser un tag `v<version>`
+(`git tag v1.2.0 && git push origin v1.2.0`). Le workflow `.github/workflows/installeur.yml` construit le MSI et le ZIP
+portable sur une machine Windows neuve, lance les tests, installe puis désinstalle le MSI produit avant de le publier
+dans une release GitHub. En parallèle, `installeur-verif.yml` rejoue le cycle complet : installation, mise à jour vers
+une version plus récente, réinstallation de la même version, désinstallation.
+
+Le numéro de version doit augmenter d'une release à l'autre : c'est lui qui déclenche le remplacement de l'ancienne
+installation (le code de mise à niveau, `upgradeUuid` dans `app-ui/build.gradle.kts`, ne doit lui jamais changer).
+
+- **Configuration** : au premier lancement, la config livrée est copiée dans `%APPDATA%\Highlights\config`, où les
+  profils se modifient (puis « Recharger » dans l'application). Une mise à jour de l'application apporte les nouveaux
+  fichiers et remplace ceux qui n'ont pas été retouchés ; les profils modifiés sont conservés.
+- **Montages** : écrits dans `Vidéos\Highlights` (`outputDir` dans `app.yaml` ; `~/` désigne le dossier de l'utilisateur).
+- **FFmpeg** : celui de l'installeur est utilisé en priorité (sauf `ffmpeg.ffmpegPath` dans `app.yaml`). À la
+  construction, il est pris dans `-PffmpegDir=<dossier contenant bin\ffmpeg.exe>`, sinon dans l'installation winget
+  `Gyan.FFmpeg`, sinon téléchargé (build Windows 64 bits GPL ; `-PffmpegUrl` pour changer d'archive et
+  `-PffmpegSha256` pour figer son empreinte). Sa licence (GPL) est livrée à côté, dans `resources\ffmpeg`.
+- **whisper-cli** (sous-titres) : livré dans `resources\whisper` (whisper.cpp b5454 et ses bibliothèques, ~20 Mo
+  compressés). À la construction, l'archive est téléchargée depuis GitHub et refusée si son empreinte n'est pas celle
+  épinglée dans `app-ui/build.gradle.kts` ; `-PwhisperZip=<archive>` évite le téléchargement. Les modèles ne sont pas
+  dans l'installeur : l'application les télécharge à la demande (voir « Sous-titres de la voix »).
+- **Version** : `highlights.version` dans `gradle.properties`. À augmenter à chaque nouvel installeur, sinon Windows
+  refuse la mise à jour ; l'ancienne version est remplacée automatiquement.
+- Pour qu'une application installée lise la config du projet : variable d'environnement `HIGHLIGHTS_CONFIG=D:\...\config\app.yaml`.
+
+### Pont de pilotage (outils de développement)
+
+```powershell
+.\gradlew.bat :app-ui:run -Pbridge
+.\gradlew.bat :app-ui:run -Pbridge -PuserHome=D:/tmp/maison   # préférences isolées : pas de dossier surveillé repris
+```
+
+Démarre aussi un petit serveur HTTP local (127.0.0.1, port au hasard, jeton au hasard, tous deux dans
+`~/.highlights/control-bridge.json`) qui permet à un outil, par exemple une session Claude, de piloter l'application
+sans prendre la souris ni le clavier : état de l'interface en JSON (`/state`), actions du contrôleur (`/action`, les
+boîtes de dialogue de fichiers recevant des chemins), captures des fenêtres rendues par Skia même quand elles sont
+cachées (`/screenshot`), arbre d'accessibilité (`/tree`), clics et frappes remis directement à la fenêtre (`/click`,
+`/type`, `/key`, `/scroll`), fin du journal (`/logs`). Mode d'emploi : `.claude/skills/drive-app/SKILL.md`.
+
+Jamais actif sans `-Pbridge`, ni dans l'application installée : le pont refuse de démarrer sous le lanceur de l'installeur
+(MSI ou portable), et `createDistributable` échoue si ce lanceur active la propriété `highlights.bridge`.
+
+## Architecture
+
+| Module | Rôle |
+|---|---|
+| `core` | Modèle, interfaces (`SignalDetector`, `FfmpegService`, `EncoderSelector`…), config YAML, progression + ETA, session, décodage vidéo partagé (`FrameSampler`), FFT |
+| `ffmpeg` | Exécution FFmpeg/ffprobe via ProcessBuilder, détection des encodeurs |
+| `analysis` | Détecteurs audio et Outplayed (`audio-loudness`, `voice-activity`, `game-sounds`, `outplayed-events`), enregistrés par `ServiceLoader` |
+| `analysis-vision` | Détecteurs d'image (`hud-template`, `killfeed`, `ocr-log` via l'OCR de Windows) |
+| `analysis-ml` | Rires et exclamations (`audio-events`, YAMNet via ONNX Runtime) |
+| `scoring` | Normalisation par percentiles, fusion pondérée, sélection des moments |
+| `editing` | Plan de montage et graphe de filtres FFmpeg (une entrée par clip, xfade, loudnorm, recadrage) |
+| `montage` | Montage kills : analyse musicale (tempo, temps, sections, drop), grille de coupes, planification et rendu |
+| `export` | Nommage, rendu, rapport JSON |
+| `pipeline` | Orchestration par coroutines, indépendante de toute interface |
+| `app-cli` | Commandes Clikt |
+| `app-ui` | Application de bureau Compose, installeur MSI |
+
+Ajouter un détecteur : implémenter `SignalDetectorFactory`, déclarer la classe dans `META-INF/services/dev.highlights.core.analysis.SignalDetectorFactory`, puis la référencer par son `type` dans un profil.
+
+Un détecteur qui lit des images déclare ses zones dans `prepare()` auprès de `ctx.frames` (`FrameSampler`) plutôt que de lancer son propre FFmpeg : tous ceux qui demandent la même cadence se partagent alors un seul décodage de la capture, et deux zones identiques ne sont découpées qu'une fois.
+
+## Licences livrées
+
+Les composants livrés avec l'installeur (FFmpeg, le runtime Java, YAMNet, les bibliothèques) et leurs licences sont
+listés dans [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md), textes complets dans [`licenses/`](../licenses/).
+L'installeur et la version portable embarquent ces fichiers dans `app/resources`, ainsi que `ffmpeg/VERSION.txt` (la
+version exacte du FFmpeg livré, pour en fournir les sources). Une bibliothèque ajoutée sans sa ligne dans les notices
+fait échouer la construction de l'installeur (`checkThirdPartyNotices`).

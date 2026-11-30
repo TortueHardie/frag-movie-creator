@@ -44,7 +44,7 @@ encoder:
 # titre, description et tags préparés, page d'envoi de YouTube ouverte dans le navigateur. Envoi direct par l'API
 # (api: true) : il faut un identifiant OAuth « application de bureau » d'un projet Google Cloud où l'API YouTube Data v3
 # est activée ; déposer le fichier client_secret_….json téléchargé depuis la console dans ce dossier suffit (voir le
-# README, « Publier sur YouTube »). Tout le reste sert de valeur de départ, modifiable avant chaque envoi.
+# docs/partage.md, « Publier sur YouTube »). Tout le reste sert de valeur de départ, modifiable avant chaque envoi.
 publish:
   youtube:
     api: false

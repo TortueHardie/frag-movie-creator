@@ -765,7 +765,7 @@ object MusicAnalyzer {
      * - la noire (deux temps lus) est presque aussi nette que le temps lu (autocorrélation de l'enveloppe, au moins
      *   [HALVE_BEAT] × celle du temps lu).
      * Une vraie musique rapide a quelque chose entre ses temps (charleston, caisse claire, basse) ou une noire bien
-     * moins nette. Mesuré sur 19 musiques (D:\Musique et « music sample », tableau dans le README, « Tempo ») :
+     * moins nette. Mesuré sur 19 musiques (D:\Musique et « music sample », tableau dans docs/montage-kills.md, « Tempo ») :
      * « Lose Yourself » demi-temps −0,28, noire 0,97 ; gardées : « R2D2 » (161) 0,02 et 0,73, « Menace » (155) 0,12
      * et 1,12, « life kinda sucks » (188) 0,24, « Undercover Martyn » (160) 0,32, « GO2 - Spitfire » (157) 0,45 ; une
      * boucle synthétique à 170 BPM (grosse caisse à chaque temps, charleston entre) 0,81. Une seule musique ramenée :

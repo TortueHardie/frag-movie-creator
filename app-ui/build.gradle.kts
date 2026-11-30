@@ -313,7 +313,7 @@ compose.desktop {
         jvmArgs += listOf(
             "-Dkotlin-logging.logStartupMessage=false",
             "-Dfile.encoding=UTF-8",
-            // Mémoire (mesures et choix dans le README, « Configuration requise ») :
+            // Mémoire (mesures et choix dans docs/installation.md, « Configuration requise ») :
             // - tas de départ petit : par défaut la JVM engage 1/64 de la RAM dès le lancement, et c'est cet engagement
             //   (512 Mo sur 32 Go) qui a échoué quand la mémoire de Windows était pleine (« G1 failed to reserve ») ;
             // - plafond en part de la RAM plutôt qu'une taille fixe : 2 Go sur un PC de 8 Go, le reste pour Windows, le

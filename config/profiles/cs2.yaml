@@ -23,7 +23,7 @@ detectors:
     params: { role: mic, optional: true }
 
   # Kills et morts lus dans le killfeed (en haut à droite) : la ligne où le joueur tue est entourée d'un contour rouge,
-  # celle où il meurt est sur fond rouge plein, quels que soient l'équipe, l'arme ou le pseudo (outline, voir le README).
+  # celle où il meurt est sur fond rouge plein, quels que soient l'équipe, l'arme ou le pseudo (outline, voir docs/detection.md).
   # Le contour marque aussi les lignes où le joueur n'a qu'aidé (« coéquipier + joueur ») : elles sont écartées d'après
   # le premier nom de la ligne (outline.player). Mesuré sur « CS2- 33 Kills On Dust 2 » (854x480, 30 img/s,
   # verite/cs2/) : 30 kills sur 33, 4 en trop (2 assistances sur 6 restent), 13 morts sur 14, aucune en trop. Sans ce
