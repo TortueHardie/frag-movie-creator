@@ -42,12 +42,12 @@ import dev.highlights.core.i18n.tr
  * montage » hors de l'écran, à une hauteur de 0.
  */
 @Composable
-fun JobsCard(jobs: List<QueuedJob>, actions: UiActions, modifier: Modifier = Modifier) {
+fun JobsCard(jobs: List<QueuedJob>, actions: UiActions, modifier: Modifier = Modifier, framed: Boolean = true) {
     if (jobs.isEmpty()) return
     val running = jobs.filter { it.status == JobStatus.RUNNING }
     val waiting = jobs.filter { it.status == JobStatus.WAITING }
     val finished = jobs.filter { !it.active }.reversed()
-    Surface(modifier.heightIn(max = MAX_HEIGHT), shape = RoundedCornerShape(10.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline)) {
+    Surface(modifier.heightIn(max = MAX_HEIGHT), shape = RoundedCornerShape(10.dp), color = Palette.surface, border = if (framed) BorderStroke(1.dp, Palette.outline) else null) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("ui.jobs.title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

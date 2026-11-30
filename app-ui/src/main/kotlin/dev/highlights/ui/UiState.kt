@@ -103,6 +103,10 @@ data class UiState(
     val player: dev.highlights.ui.player.PlayerUiState? = null,
     /** Écran de premier lancement (FirstRunView), à la place de tout l'écran ; null : fermé. */
     val setup: SetupUiState? = null,
+    /** Écran « Réglages » du menu de gauche, à la place du contenu ([SettingsView]). */
+    val settingsOpen: Boolean = false,
+    /** Parcours « Meilleurs moments » ouvert à cette étape ([MomentsFlowWindow]) ; null : fermé. */
+    val moments: MomentsStep? = null,
 ) {
     /** Première capture : celle qui décide du profil détecté et du ratio d'origine. */
     val source: SourceInfo? get() = sources.firstOrNull()
@@ -430,6 +434,10 @@ data class MontageUiState(
     val plan: MontagePlanState? = null,
     /** « Montage sur la musique » ouvert ([MusicEditorUi], partage [plan]) ; null : fermé. */
     val editor: MusicEditorUi? = null,
+    /** Montage des réactions ([reactionMontage]) : étape de son parcours, réactions trouvées, et celles cochées ([withChosen]). */
+    val reactionStep: ReactionStep = ReactionStep.WHAT,
+    val found: ReactionsUi? = null,
+    val chosen: Set<String> = emptySet(),
 ) {
     val maxDuration: Duration? get() = I18n.parseDuration(maxDurationText)?.takeIf { it.isPositive() }
     /** Musique ou dossier de musiques passé au montage, selon le mode. */

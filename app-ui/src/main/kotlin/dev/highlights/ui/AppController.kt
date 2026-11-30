@@ -328,6 +328,18 @@ interface UiActions {
 
     /** Ferme l'analyse ouverte (elle reste enregistrée) et revient à la liste des analyses. */
     fun showLibrary()
+    /** Menu de gauche : « Parties » (ferme stats, recherche, goûts, réglages ; sinon revient à la liste), « Réglages ». */
+    fun showGames() {}
+    fun showSettings() {}
+    /** Montage des réactions au micro, son propre parcours ([ReactionStep]) ; cocher une réaction, toutes (« all », « none », « strongest ») ; l'écouter. */
+    fun openReactionMontage() {}
+    fun toggleReaction(key: String) {}
+    fun chooseReactions(mode: String) {}
+    fun playReaction(key: String) {}
+    /** Parcours « Meilleurs moments » ([MomentsStep]). */
+    fun openMoments() {}
+    fun closeMoments() {}
+    fun goMomentsStep(step: String) {}
     fun openLibraryItem(sessionFile: Path)
     fun toggleLibraryItem(sessionFile: Path)
     fun openLibrarySelection()
@@ -709,6 +721,7 @@ class AppController(
                     session = null,
                     lastExport = null,
                     settings = s.settings.withProfileDefaults(profile).copy(profileId = null).choosePreset(s.settings.preset, s.presets),
+                    settingsOpen = false, stats = null, search = null, taste = null, newGame = null,
                 )
             }
         }
@@ -730,6 +743,8 @@ class AppController(
                     session = opened.copy(selectedId = opened.segments.firstOrNull()?.key),
                     lastExport = null,
                     settings = s.settings.withProfileDefaults(profile).copy(profileId = profile.id).choosePreset(s.settings.preset, s.presets),
+                    // La partie ouverte prend l'écran (glissée dans la fenêtre pendant les réglages ou les stats).
+                    settingsOpen = false, stats = null, search = null, taste = null,
                 )
             }
             val openedFiles = files.map { it.toAbsolutePath().normalize() }.toSet()
@@ -1147,7 +1162,11 @@ class AppController(
         val p = backend?.pipeline ?: return
         planJob?.cancel()
         _state.update { it.copy(montage = null) }
-        val title = if (montage.useLibrary) tr("ui.job.montageFolder", "folder" to music.name) else tr("ui.job.montage", "track" to music.name)
+        val title = when {
+            montage.reactionMontage -> tr("ui.job.reactionMontage", "track" to music.name)
+            montage.useLibrary -> tr("ui.job.montageFolder", "folder" to music.name)
+            else -> tr("ui.job.montage", "track" to music.name)
+        }
         withMemory(title, MEMORY_MONTAGE) {
             enqueue(title) { progress ->
                 saveNow(session)
@@ -1370,7 +1389,39 @@ class AppController(
         placeClips = { musicEditor.placeClips() }, backToKills = { musicEditor.backToKills() },
     )
     override fun goMontageStep(step: String) {
-        runCatching { MontageStep.valueOf(step) }.getOrNull()?.let(flow::go)
+        if (state.value.montage?.reactionMontage == true) runCatching { ReactionStep.valueOf(step) }.getOrNull()?.let(flow::goReaction)
+        else runCatching { MontageStep.valueOf(step) }.getOrNull()?.let(flow::go)
+    }
+    override fun openReactionMontage() {
+        openMontage()
+        _state.update { s -> s.copy(montage = s.montage?.copy(reactionMontage = true, oneTaps = false)) }
+        flow.loadReactions()
+    }
+    override fun toggleReaction(key: String) = flow.toggleReaction(key)
+    override fun chooseReactions(mode: String) = flow.chooseReactions(mode)
+    override fun playReaction(key: String) {
+        val s = state.value
+        val r = s.montage?.visibleReactions()?.firstOrNull { it.key == key } ?: return
+        val entry = s.session?.entries?.indexOfFirst { it.session.media.path == r.media }?.takeIf { it >= 0 } ?: return
+        // Un peu avant l'éclat : on entend ce qui l'a provoqué.
+        scrubSource(entry, (r.reaction.range.start - REACTION_LEAD).coerceAtLeast(Duration.ZERO))
+        scrubSourceEnd(play = true)
+    }
+    override fun openMoments() = _state.update { it.copy(moments = MomentsStep.WHAT) }
+    override fun closeMoments() = _state.update { it.copy(moments = null) }
+    override fun goMomentsStep(step: String) {
+        runCatching { MomentsStep.valueOf(step) }.getOrNull()?.let { m -> _state.update { it.copy(moments = m) } }
+    }
+    override fun showSettings() {
+        newGame.close()
+        _state.update { it.copy(settingsOpen = true, stats = null, search = null, taste = null) }
+    }
+    override fun showGames() {
+        val s = state.value
+        val overlay = s.settingsOpen || s.stats != null || s.search != null || s.taste != null || s.newGame != null
+        newGame.close()
+        _state.update { it.copy(settingsOpen = false, stats = null, search = null, taste = null) }
+        if (!overlay && (s.session != null || s.sources.isNotEmpty())) showLibrary()
     }
     override fun nextMontageStep() = flow.next()
     override fun previousMontageStep() = flow.back()
@@ -1657,7 +1708,7 @@ class AppController(
 
     override fun showSearch() {
         val p = backend?.pipeline ?: return
-        _state.update { it.copy(search = SearchState(), stats = null, taste = null) }
+        _state.update { it.copy(search = SearchState(), stats = null, taste = null, settingsOpen = false) }
         scope.launch {
             try {
                 val moments = withContext(Dispatchers.IO) { p.search(dev.highlights.pipeline.MomentQuery()) }
@@ -1696,7 +1747,7 @@ class AppController(
 
     override fun showStats() {
         val p = backend?.pipeline ?: return
-        _state.update { it.copy(stats = StatsState(), search = null, taste = null) }
+        _state.update { it.copy(stats = StatsState(), search = null, taste = null, settingsOpen = false) }
         scope.launch {
             try {
                 val games = withContext(Dispatchers.IO) { p.statistics() }
@@ -1715,7 +1766,7 @@ class AppController(
     // ---------------------------------------------------------------- goûts appris
 
     override fun showTaste() {
-        _state.update { it.copy(taste = TasteUiState(), stats = null, search = null) }
+        _state.update { it.copy(taste = TasteUiState(), stats = null, search = null, settingsOpen = false) }
         loadTaste()
     }
 
@@ -2468,6 +2519,9 @@ class AppController(
         val LOG_FILE: String = Path.of(System.getProperty("user.home"), ".highlights", "logs", "highlights.log").toString()
 
         private val REPORT_STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")
+
+        /** « Écouter » une réaction : depuis un peu avant l'éclat, pour entendre ce qui l'a provoquée. */
+        val REACTION_LEAD = 1500.milliseconds
 
         /**
          * Mémoire physique disponible demandée avant de lancer un traitement. FFmpeg tourne à côté de la JVM et compte

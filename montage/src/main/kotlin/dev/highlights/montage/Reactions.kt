@@ -180,7 +180,7 @@ object ReactionFinder {
     }
 
     /** La plus forte de réactions voisines de moins de [spacing] : un même moment ne fait pas deux plans. */
-    internal fun spaced(reactions: List<Reaction>, spacing: Duration): List<Reaction> {
+    fun spaced(reactions: List<Reaction>, spacing: Duration): List<Reaction> {
         val kept = mutableListOf<Reaction>()
         for (r in reactions.sortedByDescending { it.strength }) {
             if (kept.none { (it.range.start - r.range.start).absoluteValue < spacing }) kept += r

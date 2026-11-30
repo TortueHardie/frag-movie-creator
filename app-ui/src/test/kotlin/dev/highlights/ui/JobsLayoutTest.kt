@@ -21,8 +21,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Une longue file de traitements ne pousse pas la barre d'export hors de l'écran (QA finale : avec une dizaine de
- * traitements finis, « Exporter le montage » avait une hauteur de 0).
+ * Une longue file de traitements reste dans la fenêtre (QA finale : avec une dizaine de traitements finis, « Exporter
+ * le montage » avait une hauteur de 0). Depuis la refonte du 30/11, la file s'ouvre dans un tiroir au-dessus de la
+ * partie : son bouton « Fermer » reste à l'écran, et les choix de la partie aussi.
  */
 @OptIn(ExperimentalTestApi::class)
 class JobsLayoutTest : FunSpec({
@@ -40,7 +41,7 @@ class JobsLayoutTest : FunSpec({
         QueuedJob(13, "Montage kills sur Rome Is Burning.mp3", status = JobStatus.RUNNING, fraction = 0.4) +
         (14L..15L).map { QueuedJob(it, "Clip 9:16 : h00$it de partie.mp4") }
 
-    test("douze traitements finis et deux en attente : « Exporter le montage » reste à l'écran, à sa hauteur") {
+    test("douze traitements finis et deux en attente : le tiroir tient dans la fenêtre, la partie reste visible") {
         I18n.withLanguage("fr") {
             runDesktopComposeUiTest(width = 1440, height = 920) {
                 setContent {
@@ -52,12 +53,15 @@ class JobsLayoutTest : FunSpec({
                             jobs = jobs,
                         ),
                         noop,
+                        jobsOpenAtStart = true,
                     )
                 }
-                val button = onNodeWithText(tr("ui.export.button")).fetchSemanticsNode()
-                (button.size.height > 0) shouldBe true
+                val close = onNodeWithText(tr("ui.common.close")).fetchSemanticsNode()
+                (close.size.height > 0) shouldBe true
                 // Entièrement dans la fenêtre.
-                (button.boundsInRoot.bottom <= 920f) shouldBe true
+                (close.boundsInRoot.bottom <= 920f) shouldBe true
+                val moments = onNodeWithText(tr("ui.game.moments.title")).fetchSemanticsNode()
+                (moments.size.height > 0) shouldBe true
             }
         }
     }

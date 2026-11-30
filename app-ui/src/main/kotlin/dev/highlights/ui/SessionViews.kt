@@ -164,34 +164,6 @@ fun UpdateCard(update: UpdateState, busy: Boolean, actions: UiActions) {
 }
 
 @Composable
-fun SessionHeader(state: UiState, session: SessionState, actions: UiActions) {
-    val target = state.settings.target
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(if (session.multiple) tr("ui.session.titleMany", "count" to session.entries.size) else tr("ui.session.title"), style = MaterialTheme.typography.titleLarge)
-            val targetText = when {
-                target?.totalDuration != null -> tr("ui.session.targetDuration", "duration" to target.totalDuration!!)
-                target?.all == true -> tr("ui.session.targetAll")
-                target?.topN != null -> tr("ui.session.targetTop", "count" to target.topN!!)
-                else -> tr("ui.session.targetInvalid")
-            }
-            Text(
-                tr("ui.session.summary", "count" to session.enabledCount, "total" to session.highlights.size, "duration" to session.enabledDuration, "target" to targetText),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Palette.textMuted,
-            )
-        }
-        val kills = session.eventCounts["kill"] ?: 0
-        Button(onClick = actions::openMontage, enabled = kills > 0 && state.job == null) {
-            Text(if (kills > 0) tr("ui.session.killMontageCount", "count" to kills) else tr("ui.session.killMontage"))
-        }
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = { actions.setAllSegments(true) }, enabled = session.highlights.isNotEmpty()) { Text(tr("ui.session.checkAll")) }
-        TextButton(onClick = { actions.setAllSegments(false) }, enabled = session.highlights.isNotEmpty()) { Text(tr("ui.session.uncheckAll")) }
-    }
-}
-
-@Composable
 fun TimelineCard(session: SessionState, threshold: Double, actions: UiActions, playhead: Duration? = null) {
     // Avec plusieurs captures, la courbe est celle de la capture du segment sélectionné.
     val entry = session.shownEntry
@@ -345,18 +317,23 @@ fun TimelineCard(session: SessionState, threshold: Double, actions: UiActions, p
     }
 }
 
+/** [header] : éléments placés en tête de la liste et qui défilent avec elle (réglages, courbe du parcours des moments). */
 @Composable
-fun SegmentList(session: SessionState, state: UiState, actions: UiActions, modifier: Modifier = Modifier) {
+fun SegmentList(session: SessionState, state: UiState, actions: UiActions, modifier: Modifier = Modifier, header: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null) {
     val listState = rememberLazyListState()
     val segments = session.segments
     // Avec plusieurs captures, chacune a son titre dans la liste : il compte dans la position à atteindre.
+    val headerCount = if (header != null) HEADER_ITEMS else 0
     val selectedIndex = segments.indexOfFirst { it.key == session.selectedId }.let { i ->
         if (i < 0 || !session.multiple) i else i + segments[i].entry + 1
-    }
+    }.let { if (it < 0) it else it + headerCount }
+    // Avec un en-tête (réglages, courbe), l'ouverture reste en haut : seul un moment choisi ensuite fait défiler.
+    var opened by remember { mutableStateOf(header == null) }
     LaunchedEffect(session.selectedId) {
+        if (!opened) { opened = true; return@LaunchedEffect }
         if (selectedIndex >= 0) listState.animateScrollToItem(selectedIndex)
     }
-    if (segments.isEmpty()) {
+    if (segments.isEmpty() && header == null) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(tr("ui.session.empty"), color = Palette.textMuted)
         }
@@ -364,6 +341,8 @@ fun SegmentList(session: SessionState, state: UiState, actions: UiActions, modif
     }
     val montage = MomentRetouch.montageOrder(session)
     LazyColumn(modifier.fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        header?.invoke(this)
+        if (segments.isEmpty()) item(key = "empty") { Text(tr("ui.session.empty"), color = Palette.textMuted, modifier = Modifier.padding(16.dp)) }
         session.entries.forEachIndexed { i, entry ->
             val own = segments.filter { it.entry == i }
             if (session.multiple) {
@@ -385,6 +364,9 @@ fun SegmentList(session: SessionState, state: UiState, actions: UiActions, modif
         }
     }
 }
+
+/** Éléments d'en-tête attendus avant les moments (voir [SegmentList]) : réglages, courbe, compte. */
+internal const val HEADER_ITEMS = 3
 
 /** Titre d'une capture dans la liste : son rang dans la soirée, son nom et ce qu'elle apporte au montage. */
 @Composable
@@ -551,68 +533,6 @@ private fun ScoreBar(score: Double, modifier: Modifier) {
                 if (score >= 1.0) Palette.accent else if (score >= 0.6) Palette.cyan else Palette.textMuted,
             ),
         )
-    }
-}
-
-@Composable
-fun ExportBar(state: UiState, session: SessionState, actions: UiActions) {
-    Surface(shape = RoundedCornerShape(10.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            ExportBarPresets(state, actions)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("ui.export.title"), style = MaterialTheme.typography.titleMedium)
-                    val platform = state.platforms.firstOrNull { it.id == state.settings.platform }
-                    val formats = platform?.let { "${it.name} (${it.format.label})" } ?: state.settings.orderedFormats.joinToString(" + ") {
-                        when (it) {
-                            dev.highlights.core.model.OutputFormat.SOURCE -> state.source?.media?.video?.let { v -> aspectLabel(v.width, v.height) } ?: tr("format.source.short")
-                            else -> it.label
-                        }
-                    }.ifEmpty { tr("ui.export.noFormat") }
-                    val videos = if (session.multiple) tr("ui.export.videosInOrder", "count" to session.entries.size) else null
-                    Text(
-                        listOfNotNull(tr("ui.export.segments", "count" to session.enabledCount), I18n.duration(session.enabledDuration), formats, videos).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Palette.textMuted,
-                    )
-                }
-                Button(onClick = actions::export, enabled = state.canExport, modifier = Modifier.height(44.dp)) {
-                    Text(tr("ui.export.button"), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-            state.lastExport?.let { result ->
-                Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    Text(tr("ui.export.done", "duration" to result.duration, "encoder" to result.encoder), color = Palette.success, style = MaterialTheme.typography.labelLarge)
-                    result.music?.let { music ->
-                        Text(tr("ui.export.music", "name" to music.fileName.toString()), style = MaterialTheme.typography.bodyMedium, color = Palette.textMuted)
-                    }
-                    // Montage kills : le rythme rapide convient-il à cette musique ? La réponse règle les prochains.
-                    if (result.fastShots != null && result.music != null) MusicFeelQuestion(result, state.musicFeels[result.report], actions)
-                    // Avertissements du travail (montage presque vide…) : à lire avant de publier.
-                    result.notices.forEach { notice ->
-                        Text(notice.text(), style = MaterialTheme.typography.bodyMedium, color = Palette.accent)
-                    }
-                    state.lastUpload?.let { uploaded ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("ui.export.onYouTube", "url" to uploaded.url.toString()), color = Palette.success, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { actions.browse(uploaded.url) }, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text(tr("ui.export.view")) }
-                            TextButton(onClick = { actions.browse(uploaded.studio) }, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Studio") }
-                        }
-                    }
-                    (result.videos.values + listOf(result.report)).forEach { file ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(file.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (file != result.report) {
-                                TextButton(onClick = { actions.playVideo(file) }, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text(tr("ui.player.play")) }
-                                TextButton(onClick = { actions.openPublish(file) }, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text("YouTube") }
-                            }
-                            TextButton(onClick = { actions.open(file) }, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text(tr("ui.common.open")) }
-                            TextButton(onClick = { actions.reveal(file) }, modifier = Modifier.height(30.dp), contentPadding = PaddingValues(horizontal = 10.dp)) { Text(tr("ui.common.showInFolder")) }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

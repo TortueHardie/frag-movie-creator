@@ -1451,6 +1451,27 @@ class HighlightPipeline(
         return found
     }
 
+    /**
+     * Réactions au micro de chaque partie, avant tout plan : l'application les montre à cocher (étape 2 du montage des
+     * réactions). Toutes, sans l'écart minimal (l'application l'applique à l'affichage avec [ReactionFinder.spaced], sans
+     * relire le micro quand on coupe l'écart) ; [GameReactions.reactions] null : pas de piste micro séparée. Mêmes causes et
+     * mêmes réglages que [findReactions], donc les mêmes instants que les ancres du plan ([MomentPick] les retrouve).
+     */
+    suspend fun listReactions(sessions: List<Session>, progress: ProgressReporter): ReactionsFound {
+        if (sessions.isEmpty()) throw InputException(Message("error.montage.noSession"))
+        val profile = profiles.byId(sessions.first().profileId)
+        val base = profile.montage
+        val r = base.reactionMontage
+        val causes = setOf(base.killEvent, "downed", "assist") + base.anchorEvents + base.killStyle.copy(deathEvent = base.killStyle.deathEvent.ifEmpty { "death" }).deathKinds
+        val games = sessions.mapIndexed { i, session ->
+            progress.update(i.toDouble() / sessions.size)
+            val levels = if (session.media.path.isRegularFile()) MicLevels.measure(ffmpeg, session.media, profile.audio) else null
+            GameReactions(session.media.path, levels?.let { ReactionFinder.find(it, session.timeline, r.copy(spacing = Duration.ZERO), causes) })
+        }
+        progress.complete()
+        return ReactionsFound(games, r.spacing, r.perClip)
+    }
+
     suspend fun planKillMontage(sessions: List<Session>, music: Path, requested: MontageOptions, progress: ProgressReporter): PlannedMontage =
         planMontage(sessions, music, requested.copy(pick = null), progress, count = null)
 

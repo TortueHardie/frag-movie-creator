@@ -42,9 +42,11 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
-fun App(state: UiState, actions: UiActions) {
+fun App(state: UiState, actions: UiActions, jobsOpenAtStart: Boolean = false) {
     // Glisser-déposer géré par Compose : une DropTarget AWT posée sur la fenêtre ne reçoit rien, le canevas Compose intercepte.
     var dragging by remember { mutableStateOf(false) }
+    // File des traitements ouverte depuis le bas du menu.
+    var jobsOpen by remember { mutableStateOf(jobsOpenAtStart) }
     val dropTarget = remember(actions) {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) { dragging = true }
@@ -70,39 +72,31 @@ fun App(state: UiState, actions: UiActions) {
         ) {
         // Premier lancement : l'écran d'accueil prend toute la fenêtre jusqu'à ce qu'on le termine ou le passe.
         if (state.setup != null) FirstRunView(state.setup, state, actions) else
+        Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.width(380.dp).fillMaxHeight().background(Palette.surface).verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                AppHeader(state.config, state.language, actions)
-                SourceSection(state, actions)
-                SettingsSection(state, actions)
-            }
+            // Menu de gauche : parties, stats, recherche, goûts, réglages, et les traitements en cours (ouvrent la file).
+            NavRail(state, actions, jobsOpen, onJobs = { jobsOpen = !jobsOpen })
             VerticalDivider(color = Palette.outline)
-            Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 state.update?.let { UpdateCard(it, busy = state.job != null, actions) }
-                state.job?.takeIf { it.queueId == null }?.let { JobCard(it, actions) }
-                // Part bornée de la colonne : la liste des moments et la barre d'export restent à l'écran (voir JobsCard).
-                if (state.jobs.isNotEmpty()) JobsCard(state.jobs, actions, Modifier.weight(1f, fill = false))
+                // Traitement qui occupe l'écran (lecture d'une vidéo, analyse) : on attend avec lui.
+                state.job?.let { JobCard(it, actions) }
                 val session = state.session
-                if (session == null) {
-                    if (state.job == null) {
-                        when {
-                            state.search != null -> SearchView(state.search, actions, busy = state.job != null, modifier = Modifier.weight(1f))
-                            state.newGame != null -> NewGameView(state.newGame, actions, busy = state.job != null, modifier = Modifier.weight(1f))
-                            state.stats != null -> StatsView(state.stats, actions, Modifier.weight(1f))
-                            state.taste != null -> TasteView(state.taste, actions, Modifier.weight(1f))
-                            else -> LibraryView(state, actions, Modifier.weight(1f))
-                        }
+                if (state.job == null) {
+                    when {
+                        state.settingsOpen -> SettingsView(state, actions, Modifier.weight(1f))
+                        state.search != null -> SearchView(state.search, actions, busy = state.job != null, modifier = Modifier.weight(1f))
+                        state.newGame != null -> NewGameView(state.newGame, actions, busy = state.job != null, modifier = Modifier.weight(1f))
+                        state.stats != null -> StatsView(state.stats, actions, Modifier.weight(1f))
+                        state.taste != null -> TasteView(state.taste, actions, Modifier.weight(1f))
+                        session != null -> GameView(state, session, actions, Modifier.weight(1f))
+                        state.sources.isNotEmpty() -> PendingGameView(state, actions, Modifier.weight(1f))
+                        else -> LibraryView(state, actions, Modifier.weight(1f))
                     }
-                } else {
-                    SessionHeader(state, session, actions)
-                    TimelineCard(session, state.settings.threshold, actions, playhead = state.player?.takeIf { it.entry == session.shownEntry }?.position)
-                    SegmentList(session, state, actions, Modifier.weight(1f))
-                    ExportBar(state, session, actions)
                 }
             }
+        }
+        if (jobsOpen) JobsDrawer(state.jobs, actions, onClose = { jobsOpen = false }, Modifier.align(Alignment.BottomStart).padding(start = 232.dp, bottom = 16.dp))
         }
         if (dragging) {
             Box(
@@ -120,6 +114,8 @@ fun App(state: UiState, actions: UiActions) {
         state.player?.let { p -> actions.videoPlayer?.let { dev.highlights.ui.player.VideoPlayerWindow(p, it, actions) } }
         // Le parcours du montage, une seule fenêtre (l'éditeur sur la musique en est l'étape 3).
         state.montage?.let { m -> MontageFlowWindow(m, state, actions) }
+        // Le parcours « Meilleurs moments » (ses réglages étaient dans le panneau de gauche).
+        state.moments?.let { step -> state.session?.let { session -> MomentsFlowWindow(step, state, session, actions) } }
         state.publish?.let { PublishDialog(it, actions) }
         state.error?.let { ErrorDialog(it, actions) }
         state.memoryWarning?.let { MemoryDialog(it, actions) }
