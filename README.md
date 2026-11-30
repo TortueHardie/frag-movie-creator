@@ -30,8 +30,15 @@ Deux interfaces sur le même moteur : une **application de bureau** (Compose) et
   recalculée. Elle est refaite d'office si le fichier change ou si les détecteurs, fenêtres ou pistes audio de son
   profil changent (retoucher la sélection ou le montage du profil ne la refait pas). Forcer : « Réanalyser » sur une
   analyse ouverte, ou `--reanalyze`. L'index est `sessions/library.json` dans le dossier de sortie de `app.yaml`.
-- **Analyses enregistrées** : quand aucune analyse n'est ouverte, l'application liste celles déjà faites ; un clic en
-  rouvre une, plusieurs cochées s'ouvrent ensemble pour un seul montage (toute une soirée).
+- **Écran principal** (refait le 30/11) : un menu à gauche (Parties, Statistiques, Rechercher, Goûts appris, Réglages,
+  et en bas le traitement en cours, qui ouvre la file). « Parties » liste les analyses déjà faites ; un clic en rouvre
+  une, plusieurs cochées s'ouvrent ensemble pour un seul montage (toute une soirée). Une partie ouverte montre sa courbe
+  et trois choix : **Montage kills**, **Montage réactions**, **Meilleurs moments**, chacun dans sa fenêtre à étapes ; la
+  dernière vidéo faite reste dessous (lire, YouTube, ouvrir). Des vidéos pas encore analysées : le jeu (détecté ou
+  choisi) puis « Analyser ». Les réglages qui ne dépendent pas d'une vidéo (jeux, dossier de sortie, logo et pseudo,
+  dossier surveillé, webcam, sous-titres téléchargeables) sont dans « Réglages » ; ceux des meilleurs moments (formats,
+  style, quels moments, longueur, seuil) dans leur parcours : Quoi, Les moments (la liste à cocher et retoucher),
+  Finitions, Aperçu.
 - **File des traitements** : un export, un montage ou des aperçus se lancent pendant qu'un autre tourne ; ils attendent
   leur tour dans la carte « Traitements » (un seul traitement lourd à la fois : FFmpeg et la mémoire ne supportent pas
   mieux). On y annule un traitement en attente ou en cours, on change l'ordre de ceux qui attendent, on ouvre le
@@ -1739,9 +1746,19 @@ joueur au lieu de ses kills, sur la musique, avec le même moteur : un plan par 
 
 ## Montage des réactions
 
-Case « Réactions » du dialogue du montage (rubrique du rythme, réglages avancés) ou `montage --reaction-montage` : les
-moments où le joueur réagit au micro (rire, cri, coup de gueule), quelle qu'en soit la cause (un kill, une mort, rien
-du tout), montés sur la musique avec le même moteur : un plan par réaction, son début sur un temps.
+« Montage réactions » sur la partie ouverte, ou `montage --reaction-montage` : les moments où le joueur réagit au
+micro (rire, cri, coup de gueule), quelle qu'en soit la cause (un kill, une mort, rien du tout), montés sur la musique
+avec le même moteur : un plan par réaction, son début sur un temps.
+
+Dans l'application, un parcours à lui (30/11 ; c'était une puce du montage kills, qui menait à l'étape « sur la
+musique » et aux textes de kills) : **Quoi** (pour où, et les parties : celles sans micro séparé sont dites tout de
+suite et laissées de côté), **Tes réactions** (chaque réaction trouvée, avec sa force en dB, sa sorte, ce qui la
+précède dans le jeu, « Écouter » depuis 1,5 s avant ; cochées d'office : les plus fortes qui tiennent dans la durée ;
+« Espacer les réactions » applique l'écart minimal à la liste même), **Son et finitions** (musique de fond, son du
+jeu, couleurs, début et fin), **Aperçu**. Les réactions sont lues à l'ouverture du parcours
+(`HighlightPipeline.listReactions`, sans écart minimal) ; celles cochées passent au montage comme des moments choisis
+(`MontageOptions.onlyKills`), qui les ordonne pour la musique (montée en puissance) ; celles qui ne tiennent pas dans la
+durée restent dehors, les plus faibles d'abord, et l'aperçu le dit. Pas d'option « sans musique » : le montage se cale sur les temps d'un morceau.
 
 - Il faut une piste micro séparée (Outplayed en écrit trois : mix, jeu, micro ; OBS sait le faire). Sans elle, le
   montage refuse plutôt que d'inventer des réactions (`error.montage.noMicTrack`). Dans `D:\Vidéo`, seules les captures

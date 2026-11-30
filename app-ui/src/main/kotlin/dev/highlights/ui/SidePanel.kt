@@ -54,37 +54,29 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
+/** État de la configuration (profils, dossier) : chargement, prête (avec « Recharger »), ou l'erreur et « Réessayer ». */
 @Composable
-fun AppHeader(config: ConfigStatus, language: String, actions: UiActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).border(BorderStroke(5.dp, Palette.accent), RoundedCornerShape(50)))
-            Spacer(Modifier.width(10.dp))
-            Text("Highlights", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            HelpMenu(actions)
-            LanguagePicker(language, actions)
+fun ConfigLine(config: ConfigStatus, actions: UiActions) {
+    when (config) {
+        ConfigStatus.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(tr("ui.header.loading"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
         }
-        when (config) {
-            ConfigStatus.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(tr("ui.header.loading"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-            }
-            is ConfigStatus.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    tr("ui.header.profiles", "count" to config.profiles.size, "dir" to config.configFile.parent),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = actions::reloadConfig) { Text(tr("ui.header.reload")) }
-            }
-            is ConfigStatus.Failed -> Column {
-                Text(config.message, style = MaterialTheme.typography.bodySmall, color = Palette.danger)
-                TextButton(onClick = actions::reloadConfig) { Text(tr("ui.common.retry")) }
-            }
+        is ConfigStatus.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tr("ui.header.profiles", "count" to config.profiles.size, "dir" to config.configFile.parent),
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.textMuted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = actions::reloadConfig) { Text(tr("ui.header.reload")) }
+        }
+        is ConfigStatus.Failed -> Column {
+            Text(config.message, style = MaterialTheme.typography.bodySmall, color = Palette.danger)
+            TextButton(onClick = actions::reloadConfig) { Text(tr("ui.common.retry")) }
         }
     }
 }
@@ -94,7 +86,7 @@ fun AppHeader(config: ConfigStatus, language: String, actions: UiActions) {
  * dans l'en-tête : en russe ou en allemand, deux boutons de plus y rognaient le chemin de la configuration.
  */
 @Composable
-private fun HelpMenu(actions: UiActions) {
+internal fun HelpMenu(actions: UiActions) {
     var expanded by remember { mutableStateOf(false) }
     val help = tr("ui.header.help")
     Box {
@@ -214,14 +206,12 @@ private fun SourceList(state: UiState, actions: UiActions) {
 }
 
 
+/** Jeu de la capture (profil) : détecté d'après le chemin, ou choisi ; « Éditer » ouvre son fichier. */
 @Composable
-fun SettingsSection(state: UiState, actions: UiActions) {
+fun ProfilePicker(state: UiState, actions: UiActions, modifier: Modifier = Modifier) {
     val settings = state.settings
     val profiles = (state.config as? ConfigStatus.Ready)?.profiles.orEmpty()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(tr("ui.settings.title"))
-
-        // Profil
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(tr("ui.settings.profile"), style = MaterialTheme.typography.labelLarge)
         Row(verticalAlignment = Alignment.CenterVertically) {
             var expanded by remember { mutableStateOf(false) }
@@ -242,13 +232,14 @@ fun SettingsSection(state: UiState, actions: UiActions) {
             }
             TextButton(onClick = actions::editProfile, enabled = state.config is ConfigStatus.Ready && state.source != null) { Text(tr("ui.settings.edit")) }
         }
-        if (state.session?.profileChanged == true) {
-            Text(tr("ui.settings.profileChanged"), style = MaterialTheme.typography.bodySmall, color = Palette.accent)
-        }
+    }
+}
 
-        // Formats
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.settings.formats"), style = MaterialTheme.typography.labelLarge)
+/** Formats des meilleurs moments : une plateforme (qui impose le sien), sinon les formats cochés. */
+@Composable
+fun FormatSettings(state: UiState, actions: UiActions) {
+    val settings = state.settings
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PlatformPicker(state.platforms, settings.platform, actions::setPlatform)
         // Une plateforme impose son format : les cases ne comptent plus tant qu'elle est choisie.
         val chosen = state.platforms.firstOrNull { it.id == settings.platform }
@@ -270,52 +261,28 @@ fun SettingsSection(state: UiState, actions: UiActions) {
                 )
             }
         }
+    }
+}
 
-        // Style
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.settings.style"), style = MaterialTheme.typography.labelLarge)
-        listOf(
-            EditStyle.STORY to tr("ui.settings.styleStory"),
-            EditStyle.SIMPLE to tr("ui.settings.styleSimple"),
-        ).forEach { (style, label) ->
-            Row(Modifier.fillMaxWidth().clickable { actions.setStyle(style) }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = settings.style == style, onClick = { actions.setStyle(style) })
-                Text(label)
-            }
-        }
-
-        // Ouverture et fin
-        Spacer(Modifier.height(2.dp))
-        IntroSection(state, actions)
-
-        // Cible
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.settings.moments"), style = MaterialTheme.typography.labelLarge)
-        listOf(MomentMode.BEST to tr("ui.settings.momentsBest"), MomentMode.KILLS to tr("ui.settings.momentsKills")).forEach { (mode, label) ->
-            Row(Modifier.fillMaxWidth().clickable { actions.setMomentMode(mode) }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = settings.momentMode == mode, onClick = { actions.setMomentMode(mode) })
-                Text(label)
-            }
-        }
-        state.session?.let { session ->
-            val counts = session.eventCounts
-            Text(
-                when {
-                    counts.isEmpty() && session.multiple -> tr("ui.settings.noEventsMany")
-                    counts.isEmpty() -> tr("ui.settings.noEvents")
-                    session.multiple -> tr("ui.settings.eventsMany", "count" to session.entries.size, "events" to eventsLabel(counts))
-                    else -> tr("ui.settings.events", "events" to eventsLabel(counts))
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = Palette.textMuted,
-            )
-        }
-
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.settings.length"), style = MaterialTheme.typography.labelLarge)
+/** Quels moments garder (les meilleurs ou un par kill), combien (durée, nombre, tous), et le seuil : appliqués à chaud. */
+@Composable
+fun MomentTargetSettings(state: UiState, actions: UiActions) {
+    val settings = state.settings
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("ui.settings.moments"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(150.dp))
+            listOf(MomentMode.BEST to tr("ui.settings.momentsBest"), MomentMode.KILLS to tr("ui.settings.momentsKills")).forEach { (mode, label) ->
+                Row(Modifier.clickable { actions.setMomentMode(mode) }.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = settings.momentMode == mode, onClick = { actions.setMomentMode(mode) })
+                    Text(label)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("ui.settings.length"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(150.dp))
             RadioButton(selected = settings.targetMode == TargetMode.DURATION, onClick = { actions.setTargetMode(TargetMode.DURATION) })
-            Text(tr("ui.settings.targetDuration"), Modifier.width(150.dp).clickable { actions.setTargetMode(TargetMode.DURATION) })
+            Text(tr("ui.settings.targetDuration"), Modifier.clickable { actions.setTargetMode(TargetMode.DURATION) })
+            Spacer(Modifier.width(8.dp))
             OutlinedTextField(
                 value = settings.durationText,
                 onValueChange = actions::setDurationText,
@@ -325,54 +292,50 @@ fun SettingsSection(state: UiState, actions: UiActions) {
                 placeholder = { Text(tr("ui.settings.durationExample", "a" to 60.seconds, "b" to 5.minutes)) },
                 modifier = Modifier.width(110.dp),
             )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(14.dp))
             RadioButton(selected = settings.targetMode == TargetMode.TOP_N, onClick = { actions.setTargetMode(TargetMode.TOP_N) })
-            Text(tr("ui.settings.topN"), Modifier.width(150.dp).clickable { actions.setTargetMode(TargetMode.TOP_N) })
+            Text(tr("ui.settings.topN"), Modifier.clickable { actions.setTargetMode(TargetMode.TOP_N) })
+            Spacer(Modifier.width(8.dp))
             OutlinedTextField(
                 value = settings.topNText,
                 onValueChange = actions::setTopNText,
                 singleLine = true,
                 enabled = settings.targetMode == TargetMode.TOP_N,
                 isError = settings.targetMode == TargetMode.TOP_N && settings.topN == null,
-                modifier = Modifier.width(110.dp),
+                modifier = Modifier.width(80.dp),
             )
+            Spacer(Modifier.width(14.dp))
+            Row(Modifier.clickable { actions.setTargetMode(TargetMode.ALL) }, verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = settings.targetMode == TargetMode.ALL, onClick = { actions.setTargetMode(TargetMode.ALL) })
+                Text(tr("ui.settings.keepAll"))
+            }
         }
-        Row(Modifier.fillMaxWidth().clickable { actions.setTargetMode(TargetMode.ALL) }, verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = settings.targetMode == TargetMode.ALL, onClick = { actions.setTargetMode(TargetMode.ALL) })
-            Text(tr("ui.settings.keepAll"))
-        }
-
-        // Seuil
-        Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("ui.settings.threshold"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(tr("ui.settings.threshold"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(150.dp))
+            Slider(
+                value = settings.threshold.toFloat(),
+                onValueChange = { actions.setThreshold(it.toDouble()) },
+                valueRange = 0.2f..0.95f,
+                enabled = settings.momentMode != MomentMode.KILLS,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
             Text(I18n.fixed(settings.threshold, 2), fontWeight = FontWeight.SemiBold, color = Palette.accent)
         }
-        Slider(
-            value = settings.threshold.toFloat(),
-            onValueChange = { actions.setThreshold(it.toDouble()) },
-            valueRange = 0.2f..0.95f,
-        )
         Text(
-            when {
-                settings.momentMode == MomentMode.KILLS -> tr("ui.settings.thresholdIgnored")
-                state.session != null -> tr("ui.settings.thresholdLive")
-                else -> tr("ui.settings.thresholdHint")
-            },
+            if (settings.momentMode == MomentMode.KILLS) tr("ui.settings.thresholdIgnored") else tr("ui.settings.thresholdLive"),
             style = MaterialTheme.typography.bodySmall,
             color = Palette.textMuted,
         )
+    }
+}
 
-        WebcamSection(state, actions)
-
-        ModelsSection(state, actions)
-
-        // Sortie
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.settings.outputDir"), style = MaterialTheme.typography.labelLarge)
+/** Dossier où les vidéos sont écrites. */
+@Composable
+fun OutputDirSettings(state: UiState, actions: UiActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            settings.outputDir?.toString() ?: "—",
+            state.settings.outputDir?.toString() ?: "—",
             style = MaterialTheme.typography.bodySmall,
             color = Palette.textMuted,
             maxLines = 2,
@@ -381,11 +344,6 @@ fun SettingsSection(state: UiState, actions: UiActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = actions::chooseOutputDir) { Text(tr("ui.common.changeEllipsis")) }
             TextButton(onClick = actions::openOutputDir) { Text(tr("ui.common.open")) }
-        }
-
-        Spacer(Modifier.height(6.dp))
-        Button(onClick = actions::analyze, enabled = state.canAnalyze, modifier = Modifier.fillMaxWidth().height(44.dp)) {
-            Text(if (state.session == null) tr("ui.settings.analyze") else tr("ui.settings.reanalyze"), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

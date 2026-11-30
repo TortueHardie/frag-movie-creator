@@ -50,19 +50,15 @@ import kotlin.io.path.name
 fun LibraryView(state: UiState, actions: UiActions, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         state.forget?.let { ForgetDialog(it, actions) }
-        startHint(state)?.let { Text(it, color = Palette.textMuted, style = MaterialTheme.typography.bodyMedium) }
-        WatchCard(state, actions)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("ui.library.title"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            if (state.library.isNotEmpty()) {
-                OutlinedButton(onClick = actions::showSearch) { Text(tr("ui.library.search")) }
-                Spacer(Modifier.width(8.dp))
-                OutlinedButton(onClick = actions::showStats) { Text(tr("ui.library.stats")) }
+            Column(Modifier.weight(1f)) {
+                Text(tr("ui.library.games"), style = MaterialTheme.typography.headlineSmall)
+                startHint(state)?.let { Text(it, color = Palette.textMuted, style = MaterialTheme.typography.bodyMedium) }
             }
+            // Stats, recherche et goûts sont dans le menu de gauche ; ici, ouvrir des parties.
+            OutlinedButton(onClick = actions::chooseSession, enabled = state.job == null && state.config is ConfigStatus.Ready) { Text(tr("ui.source.openSession")) }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = actions::showTaste) { Text(tr("ui.library.taste")) }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = actions::showNewGame) { Text(tr("ui.newgame.open")) }
+            Button(onClick = actions::chooseSource, enabled = state.job == null && state.config is ConfigStatus.Ready) { Text(tr("ui.library.openVideos")) }
             Spacer(Modifier.width(8.dp))
             val selected = state.librarySelection.size
             if (selected > 0) {
@@ -71,6 +67,7 @@ fun LibraryView(state: UiState, actions: UiActions, modifier: Modifier = Modifie
                 }
             }
         }
+        WatchCard(state, actions)
         if (state.library.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
@@ -113,12 +110,11 @@ fun LibraryView(state: UiState, actions: UiActions, modifier: Modifier = Modifie
 
 private fun startHint(state: UiState): String? = when {
     state.config is ConfigStatus.Failed -> tr("ui.library.hintConfig")
-    state.source == null -> tr("ui.library.hintStart")
-    else -> tr("ui.library.hintAnalyze")
+    else -> tr("ui.library.hintGames")
 }
 
 @Composable
-private fun WatchCard(state: UiState, actions: UiActions) {
+internal fun WatchCard(state: UiState, actions: UiActions) {
     val watch = state.watch
     Surface(shape = RoundedCornerShape(10.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

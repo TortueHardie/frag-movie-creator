@@ -1,5 +1,8 @@
 package dev.highlights.ui
 
+import dev.highlights.montage.Reaction
+import dev.highlights.montage.ReactionKind
+
 import androidx.compose.ui.ExperimentalComposeUiApi
 import dev.highlights.core.i18n.I18n
 import dev.highlights.core.model.AudioStream
@@ -53,7 +56,12 @@ class UiSnapshotTest : FunSpec({
         var french: Path? = null
         for ((tag, folder) in languages) {
             I18n.withLanguage(tag) {
-                val image = SceneRendering.image(1440, 900) { HighlightsTheme { MontageFlowContent(state.montage!!, state.copy(language = tag), NoopActions) } }
+                val image = SceneRendering.image(1440, 900) {
+                    HighlightsTheme {
+                        val m = state.montage!!
+                        if (m.reactionMontage) ReactionFlowContent(m, state.copy(language = tag), NoopActions) else MontageFlowContent(m, state.copy(language = tag), NoopActions)
+                    }
+                }
                 val file = outDir.resolve("$folder$name.png")
                 file.parent.createDirectories()
                 file.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -63,12 +71,27 @@ class UiSnapshotTest : FunSpec({
         return french!!
     }
 
-    fun render(name: String, state: UiState, width: Int = 1440, height: Int = 920): Path {
+    /** La fenêtre du parcours « Meilleurs moments », rendue seule comme dans l'application. */
+    fun renderMoments(name: String, step: MomentsStep, state: UiState): Path {
+        var french: Path? = null
+        for ((tag, folder) in languages) {
+            I18n.withLanguage(tag) {
+                val image = SceneRendering.image(1360, 900) { HighlightsTheme { MomentsFlowContent(step, state.copy(language = tag), state.session!!, NoopActions) } }
+                val file = outDir.resolve("$folder$name.png")
+                file.parent.createDirectories()
+                file.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                if (tag == "fr") french = file
+            }
+        }
+        return french!!
+    }
+
+    fun render(name: String, state: UiState, width: Int = 1440, height: Int = 920, jobsOpen: Boolean = false): Path {
         var french: Path? = null
         for ((tag, folder) in languages) {
             I18n.withLanguage(tag) {
                 // Rendue jusqu'au repos avant l'image et la fermeture (voir SceneRendering).
-                val image = SceneRendering.image(width, height) { App(state.copy(language = tag), NoopActions) }
+                val image = SceneRendering.image(width, height) { App(state.copy(language = tag), NoopActions, jobsOpenAtStart = jobsOpen) }
                 val file = outDir.resolve("$folder$name.png")
                 file.parent.createDirectories()
                 file.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -200,7 +223,7 @@ class UiSnapshotTest : FunSpec({
             QueuedJob(6, "Analyse en arrière-plan : WARDOGS_09-23-2026_21-4-12-105.mp4", auto = true),
         )
         val state = UiState(config = ready, sources = listOf(source), settings = settings, session = SessionState(session, Path("D:/Highlights/sessions/x.session.json"), selectedId = "h003"), jobs = jobs)
-        render("16_file_des_traitements", state).fileSize() shouldBeGreaterThan 0L
+        render("16_file_des_traitements", state, jobsOpen = true).fileSize() shouldBeGreaterThan 0L
         render("17_fermeture_avec_traitements", state.copy(quitConfirm = 3)).fileSize() shouldBeGreaterThan 0L
     }
 
@@ -236,6 +259,38 @@ class UiSnapshotTest : FunSpec({
         for (step in listOf(MontageStep.MUSIC, MontageStep.FINISHING, MontageStep.PREVIEW)) {
             renderFlow("06_montage_${step.ordinal + 1}_${step.name.lowercase()}", state.copy(montage = state.montage!!.copy(step = step, reached = step.ordinal))).fileSize() shouldBeGreaterThan 0L
         }
+    }
+
+    test("montage des réactions : les quatre étapes, une partie sans micro séparé") {
+        val reactions = listOf(
+            Triple(412, 24.0, ReactionKind.VOICE), Triple(538, 21.0, ReactionKind.LAUGH), Triple(902, 19.0, ReactionKind.VOICE), Triple(1210, 16.0, ReactionKind.SHOUT),
+            Triple(1490, 13.0, ReactionKind.VOICE), Triple(1906, 12.0, ReactionKind.LAUGH), Triple(2411, 11.0, ReactionKind.VOICE), Triple(2985, 22.0, ReactionKind.SHOUT),
+        ).mapIndexed { i, (at, rise, kind) ->
+            Reaction(TimeRange(at.seconds, (at + 2).seconds), (at + 1).seconds, rise, kind, cause = if (i % 3 == 0) "kill" else null, strength = rise / 10)
+        }
+        val other = Path("D:/Vidéo/VALORANT 2026-11-29 23-09-00.mp4")
+        val found = dev.highlights.pipeline.ReactionsFound(
+            listOf(dev.highlights.pipeline.GameReactions(media.path, reactions), dev.highlights.pipeline.GameReactions(other, null)), 8.seconds, 6.seconds,
+        )
+        val montage = MontageUiState(music = Path("D:/Musique/lofi_90.mp3"), reactionMontage = true, gameName = "Wardogs", found = ReactionsUi(loading = false, found = found))
+            .let { it.withChosen(it.strongest()) }
+        val state = UiState(config = ready, sources = listOf(source), settings = settings, session = SessionState(session, Path("D:/Highlights/sessions/x.session.json")), montage = montage)
+        for (step in ReactionStep.entries) {
+            renderFlow("20_reactions_${step.ordinal + 1}_${step.name.lowercase()}", state.copy(montage = montage.copy(reactionStep = step, reached = step.ordinal))).fileSize() shouldBeGreaterThan 0L
+        }
+        renderFlow("20_reactions_0_recherche", state.copy(montage = montage.copy(found = ReactionsUi()))).fileSize() shouldBeGreaterThan 0L
+    }
+
+    test("meilleurs moments : les quatre étapes") {
+        val state = UiState(config = ready, sources = listOf(source), settings = settings, session = SessionState(session, Path("D:/Highlights/sessions/x.session.json"), selectedId = "h003"))
+        for (step in MomentsStep.entries) {
+            renderMoments("21_moments_${step.ordinal + 1}_${step.name.lowercase()}", step, state).fileSize() shouldBeGreaterThan 0L
+        }
+    }
+
+    test("réglages et partie à analyser") {
+        render("22_reglages", UiState(config = ready, settings = settings, settingsOpen = true)).fileSize() shouldBeGreaterThan 0L
+        render("23_partie_a_analyser", UiState(config = ready, settings = settings, sources = listOf(source))).fileSize() shouldBeGreaterThan 0L
     }
 
     test("ouverture et fin : réglages du logo, du pseudo et du fond") {

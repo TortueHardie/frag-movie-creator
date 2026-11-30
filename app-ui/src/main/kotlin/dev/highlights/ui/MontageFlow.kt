@@ -162,6 +162,7 @@ internal class MontageFlowController(
     /** « Suivant » : l'étape d'après ; dans l'éditeur, « Placer les plans » (3a → 3b) puis les finitions. */
     fun next() {
         val m = montage ?: return
+        if (m.reactionMontage) return ReactionStep.entries.getOrNull(m.reactionStep.ordinal + 1)?.let(::goReaction) ?: Unit
         when (m.step) {
             MontageStep.ON_MUSIC -> if (m.editor?.step == EditorStep.KILLS) placeClips() else go(MontageStep.FINISHING)
             MontageStep.PREVIEW -> {}
@@ -172,6 +173,7 @@ internal class MontageFlowController(
     /** « Retour » : 3b revient à 3a, sinon l'étape d'avant. */
     fun back() {
         val m = montage ?: return
+        if (m.reactionMontage) return ReactionStep.entries.getOrNull(m.reactionStep.ordinal - 1)?.let { s -> update { it.copy(reactionStep = s) } } ?: Unit
         when {
             m.step == MontageStep.ON_MUSIC && m.editor?.step == EditorStep.CLIPS -> backToKills()
             m.step.ordinal > 0 -> update { it.copy(step = MontageStep.entries[m.step.ordinal - 1]) }
@@ -194,15 +196,71 @@ internal class MontageFlowController(
         loadSong()
     }
 
+    // ------------------------------------------------------------ montage des réactions
+
+    /**
+     * Étape [step] du montage des réactions : les réactions cochées d'abord (sans elles, rien à monter), une musique pour
+     * l'aperçu ; l'aperçu refait le plan si les réactions ou un réglage qui le change ont bougé.
+     */
+    fun goReaction(step: ReactionStep) {
+        val m = montage ?: return
+        if (step.ordinal > ReactionStep.REACTIONS.ordinal && m.chosenVisible().isEmpty()) return
+        if (step == ReactionStep.PREVIEW && m.musicSource == null) return
+        update { it.copy(reactionStep = step, reached = maxOf(it.reached, step.ordinal)) }
+        if (step == ReactionStep.PREVIEW && (m.plan?.view == null || m.planDirty)) {
+            update { it.copy(plan = MontagePlanState(), planDirty = false) }
+            replan()
+        }
+    }
+
+    /**
+     * Réactions au micro des parties ouvertes ([HighlightPipeline.listReactions]), puis leurs vignettes. Cochées d'office :
+     * les plus fortes qui tiennent dans la durée du montage (une réaction prend [dev.highlights.pipeline.ReactionsFound.perClip]).
+     */
+    fun loadReactions() {
+        val sessions = state.value.session?.sessions ?: return
+        val p = pipeline() ?: return
+        update { it.copy(found = ReactionsUi()) }
+        scope.launch {
+            val found = try {
+                withContext(Dispatchers.IO) { p.listReactions(sessions, dev.highlights.core.progress.ProgressReporter.NONE) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                update { it.copy(found = ReactionsUi(loading = false, error = e.localizedMessage ?: e.toString())) }
+                return@launch
+            }
+            update { m -> m.copy(found = ReactionsUi(loading = false, found = found)).let { it.withChosen(it.strongest()) } }
+            for (r in montage?.visibleReactions().orEmpty().sortedByDescending { it.reaction.strength }.take(MAX_REACTION_THUMBS)) {
+                if (montage?.flowThumbs?.containsKey(r.key) == true) continue
+                val media = sessions.firstOrNull { it.media.path == r.media }?.media ?: continue
+                val image = runCatching { withContext(Dispatchers.IO) { p.thumbnail(media, r.reaction.peak) } }.getOrNull() ?: continue
+                update { it.copy(flowThumbs = it.flowThumbs + (r.key to image)) }
+            }
+        }
+    }
+
+    /** Coche ou décoche une réaction ; « all », « none », « strongest » : toutes, aucune, les plus fortes. */
+    fun toggleReaction(key: String) = update { m -> m.withChosen(if (key in m.chosen) m.chosen - key else m.chosen + key).copy(planDirty = true) }
+
+    fun chooseReactions(mode: String) = update { m ->
+        when (mode) {
+            "all" -> m.withChosen(m.visibleReactions().map { it.key }.toSet())
+            "none" -> m.withChosen(emptySet())
+            else -> m.withChosen(m.strongest())
+        }.copy(planDirty = true)
+    }
+
     companion object {
         const val MAX_THUMBS = 24
+        const val MAX_REACTION_THUMBS = 60
         const val SONG_PEAKS = 3000
     }
 }
 
 // =============================================================================================================== vues
 
-private val CHANGES = Color(0xFFE8B84A)
+internal val CHANGES = Color(0xFFE8B84A)
 
 /** La fenêtre du parcours (remplace le dialogue de montage et la fenêtre de l'éditeur). */
 @Composable
@@ -210,9 +268,13 @@ fun MontageFlowWindow(montage: MontageUiState, state: UiState, actions: UiAction
     DialogWindow(
         onCloseRequest = actions::closeMontage,
         state = rememberDialogState(size = DpSize(1440.dp, 900.dp)),
-        title = tr("ui.flow.title"),
+        title = tr(if (montage.reactionMontage) "ui.reactions.title" else "ui.flow.title"),
     ) {
-        HighlightsTheme { MontageFlowContent(montage, state, actions, Modifier.fillMaxSize()) }
+        HighlightsTheme {
+            // Les réactions au micro ont leur propre parcours (pas d'étape « sur la musique », pas de textes de kills).
+            if (montage.reactionMontage) ReactionFlowContent(montage, state, actions, Modifier.fillMaxSize())
+            else MontageFlowContent(montage, state, actions, Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -243,7 +305,7 @@ fun MontageFlowContent(montage: MontageUiState, state: UiState, actions: UiActio
 }
 
 @Composable
-private fun Busy(text: String) {
+internal fun Busy(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         Text(text, style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
@@ -313,7 +375,7 @@ private fun FlowFooter(montage: MontageUiState, actions: UiActions) {
 // ------------------------------------------------------------------ éléments communs
 
 @Composable
-private fun FlowCard(title: String, modifier: Modifier = Modifier, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun FlowCard(title: String, modifier: Modifier = Modifier, hint: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier, shape = RoundedCornerShape(12.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -324,7 +386,7 @@ private fun FlowCard(title: String, modifier: Modifier = Modifier, hint: String?
 }
 
 @Composable
-private fun PickCard(title: String, text: String?, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PickCard(title: String, text: String?, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), shape = RoundedCornerShape(10.dp),
         color = if (on) Palette.accent.copy(alpha = 0.12f) else Palette.surfaceHigh, border = BorderStroke(if (on) 2.dp else 1.dp, if (on) Palette.accent else Palette.outline),
@@ -337,7 +399,7 @@ private fun PickCard(title: String, text: String?, on: Boolean, modifier: Modifi
 }
 
 @Composable
-private fun FlowChip(text: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun FlowChip(text: String, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Text(
         if (!enabled && on) "🔒 $text" else text, style = MaterialTheme.typography.labelLarge,
         color = if (on) Palette.accent else if (!enabled) Palette.textMuted.copy(alpha = 0.45f) else Palette.text,
@@ -348,7 +410,7 @@ private fun FlowChip(text: String, on: Boolean, enabled: Boolean = true, onClick
 }
 
 @Composable
-private fun FlowSwitch(text: String, on: Boolean, hint: String? = null, plan: Boolean = false, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+internal fun FlowSwitch(text: String, on: Boolean, hint: String? = null, plan: Boolean = false, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Switch(checked = on, onCheckedChange = onChange, enabled = enabled)
         Column(Modifier.weight(1f)) {
@@ -363,7 +425,7 @@ private fun FlowSwitch(text: String, on: Boolean, hint: String? = null, plan: Bo
 
 /** Le morceau en petit : forme d'onde, passage du montage (cadre), drop. */
 @Composable
-private fun SongWave(song: FlowSong?, passage: Pair<Duration, Duration>?, modifier: Modifier) {
+internal fun SongWave(song: FlowSong?, passage: Pair<Duration, Duration>?, modifier: Modifier) {
     Canvas(modifier.clip(RoundedCornerShape(6.dp)).background(Palette.surfaceHigh)) {
         val s = song ?: return@Canvas
         val total = s.duration.inWholeMilliseconds.toDouble().coerceAtLeast(1.0)
@@ -386,7 +448,7 @@ private fun SongWave(song: FlowSong?, passage: Pair<Duration, Duration>?, modifi
 }
 
 /** Passage du montage dans le morceau, quand un plan est là. */
-private fun MontageUiState.passage(): Pair<Duration, Duration>? = plan?.view?.let { v -> v.musicStart to (v.musicStart + v.duration) }
+internal fun MontageUiState.passage(): Pair<Duration, Duration>? = plan?.view?.let { v -> v.musicStart to (v.musicStart + v.duration) }
 
 /** Les vignettes des kills des parties. */
 @Composable
@@ -443,14 +505,14 @@ private fun YourMontage(montage: MontageUiState, state: UiState) {
 }
 
 @Composable
-private fun Fact(label: String, value: String) {
+internal fun Fact(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = Palette.textMuted)
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-private fun formatLabel(f: OutputFormat): String = when (f) {
+internal fun formatLabel(f: OutputFormat): String = when (f) {
     OutputFormat.VERTICAL -> "9:16"
     OutputFormat.LANDSCAPE -> "16:9"
     OutputFormat.SOURCE -> tr("ui.flow.format.source")
@@ -464,53 +526,65 @@ private fun formatsText(montage: MontageUiState, state: UiState): String {
 
 // ------------------------------------------------------------------ 1. Quoi
 
+/** « C'est pour où ? » : les préréglages d'export, un clic règle format, durée et style (montage kills et réactions). */
+@Composable
+internal fun WhereCard(montage: MontageUiState, state: UiState, actions: UiActions) {
+    val presets = state.presets
+    FlowCard(tr("ui.flow.where"), hint = tr("ui.flow.where.hint")) {
+        Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.forEach { p ->
+                PickCard(p.name, p.shownDescription, montage.preset == p.id, Modifier.weight(1f).fillMaxHeight().heightIn(min = 92.dp)) { actions.updateMontage { it.choosePreset(p.id, presets) } }
+            }
+            PickCard(tr("ui.flow.myWay"), tr("ui.flow.myWay.hint"), montage.preset == null, Modifier.weight(1f).fillMaxHeight().heightIn(min = 92.dp)) { actions.updateMontage { it.choosePreset(null, presets) } }
+        }
+        if (montage.preset != null && montage.presetTouched.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("ui.preset.touched", "count" to montage.presetTouched.size), style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { actions.updateMontage { it.resetToPreset(presets) } }) { Text(tr("ui.preset.reset")) }
+            }
+        }
+    }
+}
+
+/** Les formats du montage : une plateforme impose le sien. */
 @OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FormatsCard(montage: MontageUiState, state: UiState, actions: UiActions, modifier: Modifier = Modifier) {
+    FlowCard(tr("ui.flow.formats"), modifier) {
+        val platform = montage.platform?.let { id -> state.platforms.firstOrNull { it.id == id } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (f in listOf(OutputFormat.VERTICAL, OutputFormat.SOURCE, OutputFormat.LANDSCAPE)) {
+                // Une plateforme impose son format, et lui seul (le rendu n'en fait pas d'autre).
+                val forced = platform?.format == f
+                FlowChip(formatLabel(f), forced || (platform == null && f in montage.formats), enabled = platform == null) {
+                    actions.updateMontage { m -> m.copy(formats = if (f in m.formats) m.formats - f else m.formats + f) }
+                }
+            }
+        }
+        Text(platform?.let { tr("ui.flow.formats.platform", "platform" to it.name) } ?: tr("ui.flow.formats.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
+    }
+}
+
 @Composable
 private fun WhatStep(montage: MontageUiState, state: UiState, actions: UiActions) {
     val presets = state.presets
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowCard(tr("ui.flow.where"), hint = tr("ui.flow.where.hint")) {
-            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                presets.forEach { p ->
-                    PickCard(p.name, p.shownDescription, montage.preset == p.id, Modifier.weight(1f).fillMaxHeight().heightIn(min = 92.dp)) { actions.updateMontage { it.choosePreset(p.id, presets) } }
-                }
-                PickCard(tr("ui.flow.myWay"), tr("ui.flow.myWay.hint"), montage.preset == null, Modifier.weight(1f).fillMaxHeight().heightIn(min = 92.dp)) { actions.updateMontage { it.choosePreset(null, presets) } }
-            }
-            if (montage.preset != null && montage.presetTouched.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("ui.preset.touched", "count" to montage.presetTouched.size), style = MaterialTheme.typography.bodySmall, color = Palette.accent, modifier = Modifier.weight(1f))
-                    OutlinedButton(onClick = { actions.updateMontage { it.resetToPreset(presets) } }) { Text(tr("ui.preset.reset")) }
-                }
-            }
-        }
+        WhereCard(montage, state, actions)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Les réactions au micro ont leur propre montage (bouton de la partie) : ici, des kills.
             FlowCard(tr("ui.flow.madeOf"), Modifier.weight(1f)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowChip(tr("ui.flow.madeOf.kills"), !montage.oneTaps && !montage.reactionMontage) { actions.updateMontage { it.copy(oneTaps = false, reactionMontage = false) } }
-                    FlowChip(tr("ui.flow.madeOf.reactions"), montage.reactionMontage) { actions.updateMontage { it.copy(reactionMontage = true, oneTaps = false) } }
-                    FlowChip(tr("ui.flow.madeOf.oneTaps"), montage.oneTaps) { actions.updateMontage { it.copy(oneTaps = true, reactionMontage = false) } }
+                    FlowChip(tr("ui.flow.madeOf.kills"), !montage.oneTaps) { actions.updateMontage { it.copy(oneTaps = false) } }
+                    FlowChip(tr("ui.flow.madeOf.oneTaps"), montage.oneTaps) { actions.updateMontage { it.copy(oneTaps = true) } }
                 }
                 Text(
-                    tr(if (montage.reactionMontage) "ui.flow.madeOf.reactions.hint" else if (montage.oneTaps) "ui.flow.madeOf.oneTaps.hint" else "ui.flow.madeOf.kills.hint"),
+                    tr(if (montage.oneTaps) "ui.flow.madeOf.oneTaps.hint" else "ui.flow.madeOf.kills.hint"),
                     style = MaterialTheme.typography.bodySmall, color = Palette.textMuted,
                 )
-                if (montage.reactionMontage) FlowSwitch(tr("ui.flow.reactionSpacing"), montage.reactionSpacing) { v -> actions.updateMontage { it.copy(reactionSpacing = v) } }
                 // Moments choisis dans la recherche : seulement eux.
                 montage.pick?.let { pick -> Text(tr("ui.montage.picked", "count" to pick.size), style = MaterialTheme.typography.bodySmall, color = Palette.accent) }
             }
-            FlowCard(tr("ui.flow.formats"), Modifier.weight(1f)) {
-                val platform = montage.platform?.let { id -> state.platforms.firstOrNull { it.id == id } }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (f in listOf(OutputFormat.VERTICAL, OutputFormat.SOURCE, OutputFormat.LANDSCAPE)) {
-                        // Une plateforme impose son format, et lui seul (le rendu n'en fait pas d'autre).
-                        val forced = platform?.format == f
-                        FlowChip(formatLabel(f), forced || (platform == null && f in montage.formats), enabled = platform == null) {
-                            actions.updateMontage { m -> m.copy(formats = if (f in m.formats) m.formats - f else m.formats + f) }
-                        }
-                    }
-                }
-                Text(platform?.let { tr("ui.flow.formats.platform", "platform" to it.name) } ?: tr("ui.flow.formats.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-            }
+            FormatsCard(montage, state, actions, Modifier.weight(1f))
         }
         if (montage.styles.isNotEmpty()) FlowCard(tr("ui.flow.style"), hint = montage.preset?.let { id -> presets.firstOrNull { it.id == id }?.let { tr("ui.flow.style.fromPreset", "preset" to it.name) } }) {
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -551,25 +625,7 @@ private fun WhatStep(montage: MontageUiState, state: UiState, actions: UiActions
 @Composable
 private fun MusicStep(montage: MontageUiState, actions: UiActions) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowCard(tr("ui.flow.whichMusic")) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PickCard(tr("ui.flow.thisSong"), montage.music?.fileName?.toString() ?: tr("ui.montage.noTrack"), !montage.useLibrary, Modifier.weight(1f)) {
-                    actions.updateMontage { it.copy(useLibrary = false) }
-                    actions.montageMusicChanged()
-                }
-                PickCard(tr("ui.flow.aFolder"), (montage.musicLibrary?.toString()?.let { "$it · " } ?: "") + tr("ui.flow.aFolder.hint"), montage.useLibrary, Modifier.weight(1f)) {
-                    actions.updateMontage { it.copy(useLibrary = true) }
-                    actions.montageMusicChanged()
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (montage.useLibrary) OutlinedButton(onClick = actions::chooseMusicLibrary) { Text(tr("ui.flow.chooseFolder")) }
-                else {
-                    OutlinedButton(onClick = actions::chooseMusic) { Text(tr(if (montage.music == null) "ui.flow.chooseSong" else "ui.flow.changeSong")) }
-                    OutlinedButton(onClick = actions::openMusicDrop, enabled = montage.music != null) { Text(tr("ui.flow.hearDrop")) }
-                }
-            }
-        }
+        MusicChoiceCard(montage, actions)
         if (!montage.useLibrary) FlowCard(tr("ui.flow.theSong"), Modifier.fillMaxWidth(), hint = tr("ui.flow.theSong.hint")) {
             val song = montage.song
             if (song == null && montage.music != null) Busy(tr("ui.flow.readingSong"))
@@ -596,6 +652,30 @@ private fun MusicStep(montage: MontageUiState, actions: UiActions) {
                 )
             }
             Text(tr("ui.flow.howLong.hint", "max" to (montage.maxDuration?.let { I18n.duration(it) } ?: "—")), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
+        }
+    }
+}
+
+/** Ce morceau ou un dossier de musiques (l'appli choisit le morceau) ; [hint] sous le titre. */
+@Composable
+internal fun MusicChoiceCard(montage: MontageUiState, actions: UiActions, hint: String? = null, drop: Boolean = true) {
+    FlowCard(tr("ui.flow.whichMusic"), hint = hint) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PickCard(tr("ui.flow.thisSong"), montage.music?.fileName?.toString() ?: tr("ui.montage.noTrack"), !montage.useLibrary, Modifier.weight(1f)) {
+                actions.updateMontage { it.copy(useLibrary = false) }
+                actions.montageMusicChanged()
+            }
+            PickCard(tr("ui.flow.aFolder"), (montage.musicLibrary?.toString()?.let { "$it · " } ?: "") + tr("ui.flow.aFolder.hint"), montage.useLibrary, Modifier.weight(1f)) {
+                actions.updateMontage { it.copy(useLibrary = true) }
+                actions.montageMusicChanged()
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (montage.useLibrary) OutlinedButton(onClick = actions::chooseMusicLibrary) { Text(tr("ui.flow.chooseFolder")) }
+            else {
+                OutlinedButton(onClick = actions::chooseMusic) { Text(tr(if (montage.music == null) "ui.flow.chooseSong" else "ui.flow.changeSong")) }
+                if (drop) OutlinedButton(onClick = actions::openMusicDrop, enabled = montage.music != null) { Text(tr("ui.flow.hearDrop")) }
+            }
         }
     }
 }
