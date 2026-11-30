@@ -2526,7 +2526,7 @@ class AppController(
         /**
          * Mémoire physique disponible demandée avant de lancer un traitement. FFmpeg tourne à côté de la JVM et compte
          * autant qu'elle : décodage de la capture pour l'analyse, une entrée par extrait (ou la pré-découpe) et
-         * l'encodeur pour les rendus. Valeurs mesurées : voir README (configuration minimale).
+         * l'encodeur pour les rendus. Valeurs mesurées : voir docs/installation.md (configuration requise).
          */
         const val MEMORY_ANALYSIS: Long = 1L shl 30
         const val MEMORY_EXPORT: Long = 3L shl 29

@@ -11,7 +11,7 @@ meilleurs moments → montages vidéo via FFmpeg (process externe). 3 sorties :
 punch-in, secousse, sous-titres whisper, SFX, musique de fond) ; 3. **montage kills** (TikTok, calé sur une musique :
 tempo/sections/drop, ralentis, rampes, whip pan, raccords sur la pose de l'arme).
 2 frontends sur le même moteur `HighlightPipeline` : CLI Clikt (`app-cli`) et bureau Compose (`app-ui`, MSI).
-Code, KDoc, logs, commits, README **en français** ; tout texte que l'utilisateur lit (interface, erreurs, textes YouTube, textes
+Code, KDoc, logs, commits, README et `docs/` **en français** ; tout texte que l'utilisateur lit (interface, erreurs, textes YouTube, textes
 incrustés) passe par les bundles `core/src/main/resources/i18n/messages*.properties` (anglais = base, français…). Package racine `dev.highlights.*`.
 
 ## 1. Commandes
@@ -591,7 +591,7 @@ Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soir
   `Platform.chooseSaveFile` (FileDialog SAVE ; pont : `paths`).
 - Mémoire : `withMemory(task, needed)` avant analyse/export/montage/réanalyse (`MEMORY_ANALYSIS` 1 Go, `MEMORY_EXPORT`/`MEMORY_MONTAGE` 1,5 Go disponibles), `UiState.memoryWarning`,
   actions `retryMemoryCheck/startDespiteMemory/dismissMemoryWarning` ; `OutOfMemoryError` attrapée dans `runTask`. `-Dhighlights.availableMemory=<Mo>` simule une machine à court.
-  JVM du lanceur : `-Xms64m -XX:MaxRAMPercentage=25 -XX:G1PeriodicGCInterval=30000` (app-ui/build.gradle.kts ; mesures et raisons dans le README, « Configuration requise »).
+  JVM du lanceur : `-Xms64m -XX:MaxRAMPercentage=25 -XX:G1PeriodicGCInterval=30000` (app-ui/build.gradle.kts ; mesures et raisons dans docs/installation.md, « Configuration requise »).
 - Tests : `UiStateTest`, `InstallationTest`, `UiSnapshotTest` (rendu composables en fr, `en/`, `long/` = pseudo-langue, puis `<tag>/` pour chaque autre langue livrée), `HardcodedTextTest`
   (texte d'interface en dur, exceptions métier en texte brut), `ProblemReportUiTest` (plantages, rapport par le contrôleur), `AppControllerIT` (parcours complet, FFmpeg requis).
 
@@ -610,7 +610,7 @@ Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soir
   Si le calcul d'un détecteur existant change : incrémenter `AnalysisLibrary.ANALYSIS_VERSION`.
 - **Nouveau réglage de montage kills (exposé UI+CLI)** : champ dans la data class de `core/model/Montage.kt` (défaut + KDoc + `require`) → usage dans `montage/` →
   `MontageOptions` + bloc `base.copy(...)` de `HighlightPipeline.killMontage` → `MontageUiState` + `AppController.createMontage` + `Dialogs.MontageDialog` (+ `MusicPrefs` si mémorisé par musique) →
-  option dans `MontageCommand` (Commands.kt) → si un style peut le poser : champ de `MontageStyle`, `withStyle`, `StyleKnobs` → README (section montage) → tests (`MontagePlannerTest`, `MontageRenderBuilderTest`, `KillMontageIT`).
+  option dans `MontageCommand` (Commands.kt) → si un style peut le poser : champ de `MontageStyle`, `withStyle`, `StyleKnobs` → docs/montage-kills.md → tests (`MontagePlannerTest`, `MontageRenderBuilderTest`, `KillMontageIT`).
 - **Réglage highlights/story** : `Settings.kt`/`Story.kt` → `StoryPlanner`/`StoryRenderBuilder` ou `RenderCommandBuilder` ; chemins de fichiers à résoudre dans `gradedEdit`.
 - **Nouveau critère de note** : `MontageScore` (nullable pour compat des anciens rapports) + `MontageScore.criteria()` + `MontageScorer.WEIGHTS` + `MontageScorer.score` + `criteria()` de `ScoreCommand`
   (les goûts appris et l'historique `taste-history.json` le prennent alors en compte tout seuls ; un critère absent d'un vieux choix sort de sa moyenne).
@@ -619,7 +619,7 @@ Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soir
   l'affichage). Clés : `ui.<écran>.*`, `error.*`, `notice.*` (avertissements de session), `progress.*`, `youtube.*`, `video.*` (textes
   incrustés), `format.*`, `event.*`. Placeholders nommés `{nom}` ; nombres → `count` pour le pluriel. `BundlesTest` + `HardcodedTextTest` vérifient.
 - **Changement de format de session** : `Session.CURRENT_VERSION`, `ignoreUnknownKeys` déjà actif ; défauts obligatoires pour les nouveaux champs.
-- **Changement d'un détecteur ou de la sélection** : `app verite` avant/après (README « Vérité terrain ») ; un seuil de
+- **Changement d'un détecteur ou de la sélection** : `app verite` avant/après (docs/developpement.md « Vérité terrain ») ; un seuil de
   `verite/` qui baisse doit être justifié, pas juste abaissé.
 - **Sélection des moments** : `ThresholdMomentSelector` (+ `SegmentExtension`) ; appelé aussi à chaud par `reselect` (UI seuil/durée sans réanalyse).
 
@@ -640,4 +640,4 @@ Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soir
 - Textes utilisateur : bundles i18n (§6), jamais de littéral dans `app-ui` ni d'exception métier en texte brut, ni d'argument de `Message` en texte lisible (`HardcodedTextTest`).
 - Commentaires/KDoc en français, qui expliquent le pourquoi (mesures réelles citées). Garder ce style et cette densité.
 - Tests kotest `FunSpec({ test("…") { … } })`, noms de tests en français ; `shouldBe` ; tests d'intégration conditionnés à FFmpeg.
-- Après une nouvelle fonctionnalité : mettre à jour README (et TODO.md si concerné) et **cette carte** si un fichier/symbole/flux change.
+- Après une nouvelle fonctionnalité : mettre à jour la page de `docs/` concernée (le README reste court : présentation, installation, liens ; n'y ajouter qu'une ligne si la fonction change ce qu'il présente) (et TODO.md si concerné) et **cette carte** si un fichier/symbole/flux change.
