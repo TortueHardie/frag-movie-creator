@@ -205,6 +205,35 @@ class KillfeedTest : FunSpec({
         t.appearances() shouldBe listOf(KillfeedRole.KILL to 9.seconds)
     }
 
+    test("une ligne connue qui monte d'une image clé à l'autre n'absorbe pas le kill suivant arrivé à son ancienne place") {
+        // Lignes mesurées sur la partie du 29/11 (3440x1440, zone 500x175) : premier kill d'un doublé en 2e ligne sur
+        // l'image clé de 385,33 s, monté en 1re ligne à 386,33 s ; second kill à 387,53 s en 2e ligne, plus à gauche.
+        val first = FeedRow(KillfeedRole.KILL, 35, 57, 223, 291)
+        val firstUp = FeedRow(KillfeedRole.KILL, 9, 31, 223, 290)
+        val second = FeedRow(KillfeedRole.KILL, 35, 57, 197, 266)
+        val t = FeedTracker(tolerance = 6, minSightings = 3, maxGap = 3.seconds, deathSpacing = 10.seconds, expiry = LineExpiry(5300.milliseconds))
+        t.known(385.33.seconds, listOf(first), listOf(384.93.seconds))
+        t.known(386.33.seconds, listOf(firstUp), listOf(384.93.seconds))
+        t.add(387.33.seconds, listOf(firstUp))
+        repeat(8) { t.add(387.53.seconds + (200 * it).milliseconds, listOf(firstUp, second)) }
+        t.appearances() shouldBe listOf(KillfeedRole.KILL to 387.53.seconds)
+    }
+
+    test("une image clé plus ancienne que le passage relu d'avant ne recopie pas une ligne à son ancienne place") {
+        val first = FeedRow(KillfeedRole.KILL, 35, 57, 223, 291)
+        val firstUp = FeedRow(KillfeedRole.KILL, 9, 31, 223, 290)
+        val second = FeedRow(KillfeedRole.KILL, 35, 57, 197, 266)
+        val t = FeedTracker(tolerance = 6, minSightings = 3, maxGap = 3.seconds, deathSpacing = 10.seconds, expiry = LineExpiry(5300.milliseconds))
+        // Passage d'avant : le premier kill apparaît en 2e ligne puis monte.
+        for (i in 0..2) t.add(384.93.seconds + (200 * i).milliseconds, listOf(first))
+        for (i in 0..4) t.add(385.53.seconds + (200 * i).milliseconds, listOf(firstUp))
+        // Passage suivant : ses images clés d'avant (dont celle où la ligne était encore en bas), puis le second kill.
+        t.known(385.33.seconds, listOf(first))
+        t.known(386.33.seconds, listOf(firstUp))
+        repeat(8) { t.add(387.53.seconds + (200 * it).milliseconds, listOf(firstUp, second)) }
+        t.appearances() shouldBe listOf(KillfeedRole.KILL to 384.93.seconds, KillfeedRole.KILL to 387.53.seconds)
+    }
+
     test("une ligne effacée puis remplacée à la même place par un nouveau kill compte deux fois (durée de vie des lignes)") {
         // Mesuré sur l'ACE du 10/01 (2580x1080) : la ligne de Tejo apparaît à 15,8 s et s'efface vers 20,6 s ; le kill
         // de Jett s'affiche à 21,3 s exactement à sa place. Sans durée de vie, il passait pour Tejo revue après une fumée.

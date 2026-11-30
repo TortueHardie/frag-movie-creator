@@ -478,41 +478,74 @@ internal class FeedTracker(
 
     private val tracks = mutableListOf<Track>()
 
-    /** Lignes vues sur une image clé avant un passage relu : elles y seront reconnues, pas prises pour de nouvelles. */
+    /** Instant de la dernière image ajoutée par [add]. */
+    private var latest: Duration? = null
+
+    /**
+     * Lignes vues sur une image clé avant un passage relu : elles y seront reconnues, pas prises pour de nouvelles. Une
+     * ligne déjà suivie (image clé précédente, passage d'avant) est mise à sa nouvelle place, pas recopiée : sinon sa
+     * copie restait à l'ancienne place et y prenait la ligne suivante pour elle (partie du 29/11 en 3440x1440 : premier
+     * kill d'un doublé vu en 2e ligne sur une image clé, monté en 1re ligne à la suivante, le second kill arrivé 2 s plus
+     * tard en 2e ligne absorbé par la copie, perdu). Une image clé qui précède la dernière image relue n'apprend rien :
+     * le passage d'avant a suivi ses lignes de près, sa vieille place les recopierait.
+     */
     fun known(at: Duration, rows: List<FeedRow>, firsts: List<Duration>? = null) {
-        rows.forEachIndexed { i, it -> tracks += Track(it.role, it.left, it.right, it.center, firsts?.get(i) ?: at, at, minSightings, known = true) }
+        if (latest != null && at <= latest!!) return
+        val used = HashSet<Track>()
+        for (index in rows.indices.sortedBy { rows[it].center }) {
+            val row = rows[index]
+            val match = matchOf(at, row, used)
+            if (match == null) {
+                tracks += Track(row.role, row.left, row.right, row.center, firsts?.get(index) ?: at, at, minSightings, known = true).also { used += it }
+            } else {
+                move(match, at, row)
+                match.sightings = maxOf(match.sightings, minSightings)
+                used += match
+            }
+        }
     }
 
     /** Ajoute les lignes d'une image ; renvoie, pour chacune (dans l'ordre de [rows]), le numéro de la ligne suivie. */
     fun add(at: Duration, rows: List<FeedRow>): List<Int> {
+        if (latest == null || at > latest!!) latest = at
         val ids = IntArray(rows.size)
         val used = HashSet<Track>()
         // De haut en bas : une ligne qui monte prend la place d'une plus ancienne, la plus haute est servie la première.
         for (index in rows.indices.sortedBy { rows[it].center }) {
             val row = rows[index]
-            // Même ligne : colonnes communes, et le bord gauche le plus proche. Le bord droit varie d'une image à l'autre
-            // (le contour suit plus ou moins la ligne), le gauche à 2 px près ; deux lignes voisines peuvent se recouvrir.
-            val match = tracks.asSequence()
-                .filter { it !in used && it.role == row.role && at - it.last <= (if (it.sightings >= minSightings) maxGap else pendingGap) }
-                .filter { minOf(it.right, row.right) >= maxOf(it.left, row.left) && row.center <= it.center + tolerance }
-                .filter { expiry == null || !expiry.expired(it.first, at) }
-                .filter { newLineGrowth == null || row.left >= it.minLeft - newLineGrowth }
-                .minByOrNull { if (newLineGrowth == null) abs(it.left - row.left).toDouble() else abs(it.center - row.center) }
+            val match = matchOf(at, row, used)
             if (match == null) {
                 tracks += Track(row.role, row.left, row.right, row.center, at, at, 1).also { used += it }
                 ids[index] = tracks.lastIndex
             } else {
                 ids[index] = tracks.indexOf(match)
-                match.left = row.left
-                match.minLeft = minOf(match.minLeft, row.left)
-                match.right = row.right
-                match.center = row.center
-                match.last = at
+                move(match, at, row)
                 match.sightings++
                 used += match
             }
         }
         return ids.toList()
+    }
+
+    /**
+     * Ligne suivie qui explique [row] : colonnes communes, et le bord gauche le plus proche. Le bord droit varie d'une
+     * image à l'autre (le contour suit plus ou moins la ligne), le gauche à 2 px près ; deux lignes voisines peuvent se
+     * recouvrir.
+     */
+    private fun matchOf(at: Duration, row: FeedRow, used: Set<Track>): Track? = tracks.asSequence()
+        .filter { it !in used && it.role == row.role && at - it.last <= (if (it.sightings >= minSightings) maxGap else pendingGap) }
+        .filter { minOf(it.right, row.right) >= maxOf(it.left, row.left) && row.center <= it.center + tolerance }
+        .filter { expiry == null || !expiry.expired(it.first, at) }
+        .filter { newLineGrowth == null || row.left >= it.minLeft - newLineGrowth }
+        .minByOrNull { if (newLineGrowth == null) abs(it.left - row.left).toDouble() else abs(it.center - row.center) }
+
+    private fun move(track: Track, at: Duration, row: FeedRow) {
+        track.left = row.left
+        track.minLeft = minOf(track.minLeft, row.left)
+        track.right = row.right
+        track.center = row.center
+        // Image clé plus ancienne qu'une image déjà vue (passages qui se recouvrent) : rien ne recule.
+        if (at > track.last) track.last = at
     }
 
     /** Lignes vues assez souvent, dans l'ordre : (sorte, instant d'apparition). */

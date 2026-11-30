@@ -1,0 +1,72 @@
+# Vérité terrain relevée à l'image (30/11/2026) : partie classée VALORANT enregistrée par FTHRClips, 3440x1440 à 60 img/s,
+# 21:9, joueur « Moi » (Lotus, défense d'abord). Le fichier est la réunion de 8 morceaux coupés à chaque alt-tab
+# (Auto Record 1.6.0 : concat -c copy). La capture commence dans les réglages et la sélection d'agent ; la partie va
+# de 2:30 (0-0) à 28:40 (VICTOIRE 13-3). De 29:05 à la fin (32:14), le joueur regarde le REPLAY de la partie (barre de
+# lecture, rounds 9/16 et 3/16, d'autres joueurs suivis) : rien n'y est un événement réel.
+# Killfeed lu toutes les 2 s (planches output/revue/valorant-partie-29-11/feed_*.png), chaque ligne du joueur relue à
+# pleine définition (kills.png) ; instants des lignes repris de kill-confirm (30 img/s) une fois la ligne vue, à 1 s près,
+# et pour le kill manqué : 0,5 s avant la première image à 2 img/s où la ligne est vue.
+# Score : changement vu à 2 img/s autour de chaque changement (score_changes.png).
+# Seuls les événements du joueur et le score sont relevés (pas les morts des alliés et des adversaires).
+capture: { name: "VALORANT 2026-11-29 23-09-00.mp4", sizeBytes: 13232490079, duration: 1934.343s }
+profile: valorant
+tolerance: 1s
+note: "Partie classée 13-3 suivie de son replay ; 11 kills (10 à la tête, 1 au travers d'un mur), 8 morts."
+kinds: [kill, feed-kill, death, headshot, round-won, round-lost]
+events:
+  - { at: "3m48.6s", kind: kill, note: "Moi > ChrisSAa8" }
+  - { at: "3m48.6s", kind: feed-kill }
+  - { at: "3m48.6s", kind: headshot }
+  - { at: "3m48.8s", kind: round-won, note: "1-0" }
+  - { at: "4m44.8s", kind: death, note: "par ChrisSAa8" }
+  - { at: "4m52.8s", kind: round-won, note: "2-0" }
+  - { at: "6m24.8s", kind: kill, note: "Moi > ChrisSAa8" }
+  - { at: "6m24.8s", kind: feed-kill }
+  - { at: "6m24.8s", kind: headshot }
+  - { at: "6m27s", kind: kill, note: "Moi > THE PRESSURE, 2e ligne, icône d'assistance devant le portrait ; manqué le 30/11" }
+  - { at: "6m27s", kind: feed-kill }
+  - { at: "6m27s", kind: headshot }
+  - { at: "7m11.2s", kind: kill, note: "Moi > Daason" }
+  - { at: "7m11.2s", kind: feed-kill }
+  - { at: "7m11.2s", kind: headshot }
+  - { at: "7m20.8s", kind: round-won, note: "3-0" }
+  - { at: "8m45.8s", kind: round-won, note: "4-0" }
+  - { at: "9m44s", kind: kill, note: "Moi > THE PRESSURE" }
+  - { at: "9m44s", kind: feed-kill }
+  - { at: "9m44s", kind: headshot }
+  - { at: "9m56s", kind: kill, note: "Moi > eizaaa" }
+  - { at: "9m56s", kind: feed-kill }
+  - { at: "9m56s", kind: headshot }
+  - { at: "9m57.4s", kind: kill, note: "Moi > ChrisSAa8" }
+  - { at: "9m57.4s", kind: feed-kill }
+  - { at: "9m57.4s", kind: headshot }
+  - { at: "10m13.8s", kind: round-won, note: "5-0" }
+  - { at: "11m21.8s", kind: round-won, note: "6-0" }
+  - { at: "12m30s", kind: death, note: "par eizaaa" }
+  - { at: "13m0.8s", kind: round-won, note: "7-0" }
+  - { at: "14m10.8s", kind: death, note: "par ChrisSAa8" }
+  - { at: "14m15.8s", kind: round-won, note: "8-0" }
+  - { at: "15m2.8s", kind: kill, note: "Moi > THE PRESSURE" }
+  - { at: "15m2.8s", kind: feed-kill }
+  - { at: "15m2.8s", kind: headshot }
+  - { at: "15m37s", kind: kill, note: "Moi > Daason" }
+  - { at: "15m37s", kind: feed-kill }
+  - { at: "15m37s", kind: headshot }
+  - { at: "15m37.8s", kind: round-won, note: "9-0" }
+  - { at: "17m14.8s", kind: round-won, note: "10-0" }
+  - { at: "17m55.2s", kind: death, note: "par ChrisSAa8" }
+  - { at: "19m44.8s", kind: round-won, note: "11-0" }
+  - { at: "20m59s", kind: death, note: "par kikiLimiTe" }
+  - { at: "21m38.8s", kind: round-lost, note: "11-1" }
+  - { at: "23m1.2s", kind: death, note: "par Daason" }
+  - { at: "23m14.8s", kind: round-lost, note: "11-2" }
+  - { at: "24m25.2s", kind: death, note: "par THE PRESSURE" }
+  - { at: "25m10.8s", kind: round-lost, note: "11-3" }
+  - { at: "26m54s", kind: death, note: "par THE PRESSURE" }
+  - { at: "27m16.8s", kind: round-won, note: "12-3" }
+  - { at: "28m30.4s", kind: kill, note: "Moi > ChrisSAa8, au travers d'un mur, pas à la tête" }
+  - { at: "28m30.4s", kind: feed-kill }
+  - { at: "28m38.2s", kind: kill, note: "Moi > Daason, dernier kill de la partie" }
+  - { at: "28m38.2s", kind: feed-kill }
+  - { at: "28m38.2s", kind: headshot }
+  - { at: "28m38.8s", kind: round-won, note: "13-3, VICTOIRE" }

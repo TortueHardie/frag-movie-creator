@@ -268,7 +268,10 @@ En ligne de commande :
   partie entière 3440x1440 (22/11, de 9-4 à 13-10), les nombres de deux chiffres étaient mal lus (« 10 » pris pour
   « 13 », « 11 » pour « 17 ») et le décodage enchaînait les rounds fantômes : 21 faux changements. L'écart entre les
   deux chiffres varie d'un pixel selon le « 1 » et la réduction : 3, 4 et 5 px sont essayés (`gapSlack`). Après : 23
-  changements sur 23 (score de départ compris), aucun faux ; zones réelles 480p et 1440p dans les tests (`RoundScoreTest`). En 9:16, centré en haut sous la barre du HUD recollée, à 10 % du haut au moins et dans
+  changements sur 23 (score de départ compris), aucun faux ; zones réelles 480p et 1440p dans les tests (`RoundScoreTest`). Le décodage
+  peut aussi sauter d'un coup vers n'importe quel score (`jumpCost`), sans compter de round : un replay regardé après
+  la partie (29/11 : 13-3 puis 8-0 et 2-0) passait sinon pour un retour à 0-0 suivi de 10 rounds gagnés ; 16
+  changements sur 16 après. En 9:16, centré en haut sous la barre du HUD recollée, à 10 % du haut au moins et dans
   la zone sûre, entre le compteur de kills (coin) et les libellés DOUBLÉ/TRIPLÉ (25 %) ; dans les autres formats, posé
   sur le chrono du jeu. Rien pour une capture sans score lu ni pour l'ouverture vitrine.
 - **Effets** (désactivables : `--no-zoom`, `--no-flash`, `--no-slowmo`, `--no-text`) : zoom punch, ralenti ×0,5 sur le

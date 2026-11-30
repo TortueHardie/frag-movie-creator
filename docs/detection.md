@@ -96,6 +96,22 @@ ligne est un événement.
   une capture 3440x1440 de 2 min à 60 img/s (images clés toutes les 2 s), 5 s d'analyse au lieu de 35, mêmes kills aux
   mêmes instants. Si les images clés de la capture sont plus espacées (réglage « intervalle d'images clés » d'OBS), ou
   avec `keyframeScan: null`, toute la vidéo est décodée à 5 img/s comme avant.
+  Avant chaque intervalle relu, les lignes des images clés qui le précèdent sont reprises : une ligne vue sur
+  plusieurs images clés est suivie d'une image clé à l'autre (pas recopiée), et une image clé plus ancienne que
+  l'intervalle relu juste avant est ignorée. Sur la partie du 29/11 (3440x1440), la copie d'un premier kill restée à
+  sa place d'avant (2e ligne, montée en 1re entre deux images clés) absorbait le second kill d'un doublé arrivé à cette
+  place 2 s plus tard : 10 kills sur 11, 11 sur 11 après.
+- **Replay** (VALORANT) : le replay de la partie regardé dans le jeu montre un killfeed et un score qui ne sont pas
+  joués maintenant. Le détecteur `replay` (`hud-template`, `mode: presence`, `invert: true`, `role: gate`) reconnaît
+  le bouton « round précédent » de la barre de lecture (`templates/valorant/replay_previous_round.png`, sans texte :
+  toutes langues) et, barre cachée (touche T), le losange de la touche du rappel « Afficher l'interface de replay »
+  en bas à droite (`replay_hint_key.png`) ; tant que l'un des deux est vu (seuil 0,8, 4 images de suite à 2 img/s :
+  `minSeen`, puis 8 s de marge : `presenceHold`), tout ce qui est trouvé est écarté. Même lecture que le score des
+  rounds, donc sans décodage de plus. Sans `minSeen`, sur « Valorant- 44 kills » (16:9 480p), le HUD des capacités et
+  la liste des armes passaient le seuil sur des images isolées et 10 morts d'alliés sur 69 étaient écartées. Jamais vus : rien n'est exclu. Sur la partie du 29/11 (13-3 puis 3 min de replay) :
+  1,0 sur la barre et sur le rappel, 0,29 et 0,44 au plus pendant la partie ; le replay est écarté d'un bloc, la
+  partie entière gardée (tous les kills, morts et rounds de la vérité retrouvés). Sans lui, 11 morts adverses,
+  6 alliées et 4 débuts de round venaient du replay. Mesuré en 21:9 seulement.
 - `fallbackFor` vaut pour n'importe quel détecteur : il désigne l'id du détecteur que celui-ci remplace quand son signal
   est absent.
 - La zone (`region`) est mesurée en 3440x1440 et suit le format de la capture (`referenceWidth`, `anchor: right`) ; les

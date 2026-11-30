@@ -162,10 +162,51 @@ detectors:
   # sans Outplayed, qui ne transmet pas le score. 2 img/s en décodage logiciel (images clés si chaque seconde). Mesuré sur deux parties 854x480 :
   # 48 changements de score sur 48, aucun faux (voir docs/detection.md) ; en 2580x1080 et 1720x720 (trois clips réels, 22/11) :
   # scores de départ et changement de score justes, aucun faux. Partie entière 3440x1440 (22/11, 9-4 à 13-10) :
-  # 23 sur 23, aucun faux, une fois l'écart entre deux chiffres essayé à ±1 px (gapSlack).
+  # 23 sur 23, aucun faux, une fois l'écart entre deux chiffres essayé à ±1 px (gapSlack). Partie du 29/11 (13-3, puis
+  # son replay) : 16 sur 16 ; le replay sautait à 8-0 puis 2-0, lu comme 10 rounds gagnés de plus avant le saut (jumpCost).
   - id: score
     type: round-score
     weight: 0
+
+  # Replay regardé dans le jeu (après la partie, ou depuis la carrière) : la barre de lecture en bas au centre. Ce qu'on
+  # y voit n'est pas joué maintenant (killfeed et score d'un round choisi, d'autres joueurs suivis) : tout ce qui est
+  # trouvé pendant qu'elle est là est écarté. Bouton « round précédent » (sans texte, toutes langues) ; barre cachée
+  # (touche T), le rappel « T Afficher l'interface de replay » en bas à droite (losange de la touche seul : le texte
+  # dépend de la langue). Partie du 29/11 (3440x1440) : 1,0 sur la barre et sur le rappel, 0,29 et 0,44 au plus
+  # pendant la partie ; sans le filtre, 11 morts adverses, 6 alliées et 4 débuts de round inventés par le replay.
+  # Non vérifié en 16:9.
+  - id: replay
+    type: hud-template
+    role: gate
+    params:
+      mode: presence
+      invert: true
+      presenceHold: 8s
+      # Reconnu 4 images de suite (2 s) : en 16:9 480p, le HUD des capacités et la liste des armes passaient le seuil
+      # sur une image isolée (« Valorant- 44 kills » : 10 morts sur 69 écartées). Même lecture que le score (2 img/s,
+      # logiciel, images clés si chaque seconde) : un seul décodage pour les deux, rien de plus à payer.
+      minSeen: 4
+      fps: 2.0
+      hwaccel: null
+      maxKeyframeInterval: 1s
+      # Zones à 20 px (en 1440p) autour de chaque modèle, comparées à demi-définition : sur « Valorant- 44 kills »,
+      # des zones larges en pleine définition faisaient passer la lecture partagée avec le score de 27 s à 7 min 30.
+      matchScale: 0.5
+      referenceWidth: 3440
+      referenceHeight: 1440
+      templates:
+        - name: replay-previous-round
+          file: templates/valorant/replay_previous_round.png
+          region: { x: 0.487791, y: 0.757639, width: 0.029070, height: 0.055556 }
+          anchor: center
+          threshold: 0.8
+          minConsecutive: 1
+        - name: replay-hint-key
+          file: templates/valorant/replay_hint_key.png
+          region: { x: 0.855233, y: 0.763889, width: 0.043605, height: 0.097222 }
+          anchor: right
+          threshold: 0.8
+          minConsecutive: 1
 
   # Prises de parole sur la piste micro : un moment n'est jamais coupé au milieu d'une phrase ou d'un rire.
   - id: voice
