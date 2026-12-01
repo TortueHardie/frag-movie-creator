@@ -252,9 +252,37 @@ class Exporter(
         if (!settings.wordByWord) return (all to null).also { progress.complete() }
         val medias = plan.clips.associate { it.media.path to it.media }
         val voiced = FriendVoices(ffmpeg).assign(all, medias, request.audioLayout, settings.speakers).captions
+        if (settings.pick.all) {
+            progress.complete()
+            // Toutes gardées ; le rapport les liste avec leur instant dans la capture (texte de la miniature des réactions).
+            val lines = voiced.flatMap { (path, list) ->
+                list.mapNotNull { c ->
+                    onScreen(story, path, c.range.start)?.let { at ->
+                        ReportCaption(
+                            at.inWholeMilliseconds / 1000.0, if (c.speaker == Speaker.PLAYER) "ME" else c.voice?.let { "FRIEND ${it + 1}" } ?: "FRIEND",
+                            c.text, true, null, path.toString(), c.range.start.inWholeMilliseconds / 1000.0,
+                        )
+                    }
+                }
+            }.sortedBy { it.atSeconds }
+            val friends = voiced.values.flatten().mapNotNull { it.voice }.distinct().size
+            return voiced.mapValues { (_, list) ->
+                Captions.stack(list.filter { it.speaker == Speaker.PLAYER }, list.filter { it.speaker == Speaker.FRIEND }.map { it.copy(raised = false) })
+            } to ReportCaptions("all", 0.0, friends, lines.size, lines)
+        }
         val picked = pickLines(voiced, story, sessions, settings, request)
         progress.complete()
         return picked
+    }
+
+    /** Instant à l'écran d'un instant [at] de la capture [path] : le premier plan qui le montre, hors accroche (qui redit un moment plus loin). */
+    private fun onScreen(story: StoryPlan, path: Path, at: Duration): Duration? {
+        val offsets = story.offsets()
+        val order = story.shots.indices.sortedBy { if (story.shots[it].role == ShotRole.COLD_OPEN) 1 else 0 }
+        return order.firstNotNullOfOrNull { i ->
+            val shot = story.shots[i]
+            if (shot.media.path == path && at >= shot.range.start && at < shot.range.end) offsets[i] + shot.toOutput(at - shot.range.start) else null
+        }
     }
 
     /**
@@ -264,13 +292,7 @@ class Exporter(
     private suspend fun pickLines(
         captions: Map<Path, List<Caption>>, story: StoryPlan, sessions: List<Session>, settings: CaptionSettings, request: ExportRequest,
     ): Pair<Map<Path, List<Caption>>, ReportCaptions> {
-        val offsets = story.offsets()
-        // Instant à l'écran : le premier plan qui la montre, hors accroche (qui redit un moment plus loin).
-        val order = story.shots.indices.sortedBy { if (story.shots[it].role == ShotRole.COLD_OPEN) 1 else 0 }
-        fun onScreen(path: Path, at: Duration): Duration? = order.firstNotNullOfOrNull { i ->
-            val shot = story.shots[i]
-            if (shot.media.path == path && at >= shot.range.start && at < shot.range.end) offsets[i] + shot.toOutput(at - shot.range.start) else null
-        }
+        fun onScreen(path: Path, at: Duration): Duration? = onScreen(story, path, at)
         val candidates = captions.flatMap { (path, list) -> list.mapNotNull { c -> onScreen(path, c.range.start)?.let { Triple(path, c, it) } } }
             .sortedBy { it.third }
         val lines = candidates.mapIndexed { i, (_, c, at) ->
@@ -312,11 +334,15 @@ class Exporter(
         val result = mutableMapOf<Path, MutableList<Caption>>()
         val passages = passages(plan, settings.context)
         passages.forEachIndexed { i, (media, range) ->
-            progress.update(i.toDouble() / passages.size, tr("progress.moment", "done" to i + 1, "total" to passages.size))
-            result.getOrPut(media.path) { mutableListOf() } += transcriber.transcribe(
-                media, range, timelines[media.path], settings, model, request.audioLayout,
-                request.workDir.resolve("captions"), request.captionCache,
-            )
+            val label = tr("progress.moment", "done" to i + 1, "total" to passages.size)
+            progress.update(i.toDouble() / passages.size, label)
+            val within = TranscriptionProgress { f -> progress.update((i + f) / passages.size, label) }
+            result.getOrPut(media.path) { mutableListOf() } += kotlinx.coroutines.withContext(within) {
+                transcriber.transcribe(
+                    media, range, timelines[media.path], settings, model, request.audioLayout,
+                    request.workDir.resolve("captions"), request.captionCache,
+                )
+            }
         }
         progress.complete()
         log.info { "Sous-titres : ${result.values.sumOf { it.size }} sur ${plan.clips.size} moments (${passages.size} passages transcrits)" }

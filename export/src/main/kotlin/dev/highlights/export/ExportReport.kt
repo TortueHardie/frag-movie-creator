@@ -37,7 +37,16 @@ data class ReportCaptions(
 
 /** Une phrase candidate : instant dans la vidéo, qui parle (ME, FRIEND n), texte, gardée ou non, et pourquoi. */
 @Serializable
-data class ReportCaption(val atSeconds: Double, val who: String, val text: String, val kept: Boolean, val why: String? = null)
+data class ReportCaption(
+    val atSeconds: Double,
+    val who: String,
+    val text: String,
+    val kept: Boolean,
+    val why: String? = null,
+    /** Capture et instant (s) dans la capture où la phrase est dite : la miniature de la vidéo des réactions y prend son texte. */
+    val source: String? = null,
+    val sourceSeconds: Double? = null,
+)
 
 @Serializable
 data class ReportOutput(val format: String, val path: String)

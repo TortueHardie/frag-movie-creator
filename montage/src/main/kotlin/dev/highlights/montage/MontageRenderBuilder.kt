@@ -365,7 +365,7 @@ object MontageRenderBuilder {
         val duck = if (musicDuck.isEmpty()) {
             num(music)
         } else {
-            val env = musicDuck.map { envelope(it, audio.duckAttack, audio.duckRelease) }.reduce { a, b -> "max($a\\,$b)" }
+            val env = dev.highlights.editing.story.StoryRenderBuilder.maxOfAll(musicDuck.map { envelope(it, audio.duckAttack, audio.duckRelease) })
             val under = if (audio.game == GameAudio.KILLS) audio.musicUnderKill else audio.musicUnderVoice
             "${num(music)}-${num(music * (1 - under))}*($env)"
         }

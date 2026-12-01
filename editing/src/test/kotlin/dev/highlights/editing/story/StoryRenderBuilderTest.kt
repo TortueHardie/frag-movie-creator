@@ -25,6 +25,16 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class StoryRenderBuilderTest : FunSpec({
+    test("musique sous 400 prises de parole : maximum en arbre équilibré, peu profond (FFmpeg refuse une chaîne d'une centaine)") {
+        StoryRenderBuilder.maxOfAll(listOf("a")) shouldBe "a"
+        StoryRenderBuilder.maxOfAll(listOf("a", "b", "c")) shouldBe "max(max(a\\,b)\\,c)"
+        val voice = (0 until 400).map { TimeRange((it * 3).seconds, (it * 3 + 1).seconds) }
+        val expr = StoryRenderBuilder.musicVolume(0.25, 0.1, voice, emptyList(), 1.seconds)
+        // Profondeur = « max( » d'affilée en tête du maximum : 9 en arbre, 399 en chaîne.
+        val deepest = Regex("""\*\(((?:max\()+)""").find(expr)!!.groupValues[1].length / "max(".length
+        deepest shouldBe 9
+    }
+
     val media = MediaInfo(
         path = Path("D:/captures/partie.mp4"),
         sizeBytes = 1,

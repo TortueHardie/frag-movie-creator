@@ -48,10 +48,12 @@ class CaptionWordsTest : FunSpec({
     }
 
     test("filtre de FFmpeg sans instants par mot : mots répartis au prorata de leur longueur") {
-        val words = CaptionWords.spread(Caption(ms(0, 1000), "ab abcd"))
+        // Segment bien plus long que la phrase (filtre de FFmpeg) : un mot ne dure pas plus de 400 ms.
+        CaptionWords.spread(Caption(ms(0, 8000), "Merci.")).single().range.end shouldBe 400.milliseconds
+        val words = CaptionWords.spread(Caption(ms(0, 600), "ab abcd"))
         words.map { it.text } shouldBe listOf("ab", "abcd")
         words[0].range.start shouldBe 0.milliseconds
-        words[1].range.end shouldBe 1000.milliseconds
+        words[1].range.end shouldBe 600.milliseconds
     }
 
     test("nettoyage : phrase dite sur le silence écartée, son entre astérisques retiré, réplique du jeu écartée") {
