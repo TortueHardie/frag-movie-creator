@@ -310,7 +310,7 @@ object StoryRenderBuilder {
             val tk = num(secs(k))
             "if(between(t\\,$tk\\,$tk+${num(d)})\\,exp(-(t-$tk)*${num(5 / d)})\\,0)"
         }
-        val punchExpr = if (punchTerms.isEmpty()) "0" else punchTerms.reduce { a, b -> "max($a\\,$b)" }
+        val punchExpr = if (punchTerms.isEmpty()) "0" else maxOfAll(punchTerms)
         val shakeExpr = if (shakeEnv.isEmpty()) "0" else shakeEnv.joinToString("+")
         // Marge de la secousse : 2,5 amplitudes, de quoi absorber le déplacement dans les deux sens.
         val zoom = "(${num(shot.zoom)}*(1+${num(punch)}*$punchExpr)*(1+${num(amplitude * 2.5)}*min($shakeExpr\\,1)))"
@@ -404,10 +404,23 @@ object StoryRenderBuilder {
         val attack = 80.milliseconds
         val release = 250.milliseconds
         val duck = if (voice.isEmpty()) num(base) else "${num(base)}-${num(base - under)}*(" +
-            voice.map { envelope(it, attack, release) }.reduce { a, b -> "max($a\\,$b)" } + ")"
+            maxOfAll(voice.map { envelope(it, attack, release) }) + ")"
         if (drops.isEmpty()) return duck
-        val silence = drops.map { envelope(TimeRange(it, it + dropLength), 20.milliseconds, 600.milliseconds) }.reduce { a, b -> "max($a\\,$b)" }
+        val silence = maxOfAll(drops.map { envelope(TimeRange(it, it + dropLength), 20.milliseconds, 600.milliseconds) })
         return "($duck)*(1-($silence))"
+    }
+
+    /**
+     * Maximum de [terms] pour une expression de FFmpeg, en arbre équilibré : `max(max(a,b),max(c,d))`. En chaîne
+     * (`max(max(max(a,b),c),d)`), FFmpeg refuse l'expression dès une centaine de termes (« Error when evaluating the
+     * volume expression ») : la musique d'une partie entière montée passait sous ~400 prises de parole (vidéo des
+     * réactions du 29/11). En arbre, 400 termes ne font que 9 niveaux.
+     */
+    fun maxOfAll(terms: List<String>): String {
+        require(terms.isNotEmpty()) { "maxOfAll : aucun terme" }
+        var level = terms
+        while (level.size > 1) level = level.chunked(2).map { if (it.size == 2) "max(${it[0]}\\,${it[1]})" else it[0] }
+        return level[0]
     }
 
     /** Trapèze : 0 hors de [range], 1 dedans, montée de [attack] avant, descente de [release] après. */

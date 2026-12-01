@@ -10,6 +10,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldStartWith
 import kotlin.io.path.Path
+import kotlin.io.path.deleteIfExists
+import kotlin.io.path.writeText
 
 class WhisperCliTest : FunSpec({
     test("amorce : mots du vocabulaire séparés par des virgules, sans doublon, tronquée entre deux mots") {
@@ -19,6 +21,19 @@ class WhisperCliTest : FunSpec({
         long.length shouldBeLessThanOrEqual WhisperCli.MAX_PROMPT
         long shouldStartWith "mot0, mot1"
         long shouldEndWith "."
+    }
+
+    test("avancement lu dans le journal de whisper-cli (-pp) : la dernière valeur, rien avant la première") {
+        val log = kotlin.io.path.createTempFile("whisper", ".log")
+        try {
+            log.writeText("whisper_init: chargement\n")
+            WhisperCli.lastProgress(log) shouldBe null
+            log.writeText("whisper_print_progress_callback: progress =   5%\nwhisper_print_progress_callback: progress =  81%\n")
+            WhisperCli.lastProgress(log) shouldBe 0.81
+            WhisperCli.arguments(Path("whisper-cli.exe"), Path("a.wav"), Path("a"), CaptionSettings(), Path("m.bin"), null) shouldContain "-pp"
+        } finally {
+            log.deleteIfExists()
+        }
     }
 
     test("segments du JSON de whisper-cli rendus au format du filtre de FFmpeg") {
@@ -32,6 +47,12 @@ class WhisperCliTest : FunSpec({
             """{"start":0,"end":1200,"text":"Y'a Cypher,"}""",
             """{"start":1200,"end":2000,"text":"là."}""",
         )
+    }
+
+    test("long extrait : sans le texte d'avant en contexte (-mc 0), contre les boucles ; court : contexte gardé") {
+        val settings = CaptionSettings()
+        WhisperCli.arguments(Path("w.exe"), Path("a.wav"), Path("a"), settings, Path("m.bin"), null, noContext = true) shouldContainInOrder listOf("-mc", "0")
+        WhisperCli.arguments(Path("w.exe"), Path("a.wav"), Path("a"), settings, Path("m.bin"), null) shouldNotContain "-mc"
     }
 
     test("arguments par morceaux : faisceau, amorce, coupe entre deux mots, VAD seulement avec son modèle") {

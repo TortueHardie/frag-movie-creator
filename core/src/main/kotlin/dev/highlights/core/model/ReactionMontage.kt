@@ -4,6 +4,7 @@ import dev.highlights.core.serialization.SerialDuration
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -68,6 +69,11 @@ data class ReactionMontage(
     val musicUnderVoice: Double = 0.12,
     /** Sous-titres whisper de ce qui est dit (modèle du profil, `edit.story.captions`). */
     val captions: Boolean = true,
+    /**
+     * Durée maximale du best-of quand ni les réactions ni la durée ne sont choisies (`app reactions` sans `--max`) : les
+     * moins fortes sortent. Sur la partie VALORANT du 29/11, les 65 réactions trouvées donnaient 11 min 20.
+     */
+    val bestOfMax: SerialDuration = 3.minutes,
 ) {
     init {
         require(rise > 0.0) { "montage.reactionMontage.rise doit être positif" }

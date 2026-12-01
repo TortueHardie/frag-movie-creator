@@ -192,9 +192,10 @@ object Captions {
         return captions.filter { c ->
             val key = normalizeText(c.text)
             val seen = last[key]
-            if (seen != null && c.range.start - seen < REPEAT_WINDOW) return@filter false
+            // Retenue même écartée : une boucle de whisper (« Il a plus de balles d'armes. » 700 fois, une par seconde,
+            // sur les 27 min du micro de la partie du 29/11) ressortait toutes les 10 s, mesurées depuis la dernière gardée.
             last[key] = c.range.end
-            true
+            seen == null || c.range.start - seen >= REPEAT_WINDOW
         }
     }
 

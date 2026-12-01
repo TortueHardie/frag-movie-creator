@@ -676,21 +676,57 @@ joueur au lieu de ses kills, sur la musique, avec le même moteur : un plan par 
 & $app montage "Valorant- 44 kills.session.json" Valorant_game.session.json -m D:\Musique\R2D2.mp3 --fails -f 9:16
 ```
 
-## Montage des réactions
+## Vidéo des réactions
 
-« Montage réactions » sur la partie ouverte, ou `montage --reaction-montage` : les moments où le joueur réagit au
-micro (rire, cri, coup de gueule), quelle qu'en soit la cause (un kill, une mort, rien du tout), montés sur la musique
-avec le même moteur : un plan par réaction, son début sur un temps.
+« Montage réactions » sur la partie ouverte, ou `app reactions` : un vrai montage de la partie, sous-titré, sans
+aucun effet à l'écran, avec ou sans musique (choix du joueur, 01/12 : avant, le montage kills le calait sur un
+morceau, musique obligatoire). Deux formes :
 
-Dans l'application, un parcours à lui (30/11 ; c'était une puce du montage kills, qui menait à l'étape « sur la
-musique » et aux textes de kills) : **Quoi** (pour où, et les parties : celles sans micro séparé sont dites tout de
-suite et laissées de côté), **Tes réactions** (chaque réaction trouvée, avec sa force en dB, sa sorte, ce qui la
-précède dans le jeu, « Écouter » depuis 1,5 s avant ; cochées d'office : les plus fortes qui tiennent dans la durée ;
-« Espacer les réactions » applique l'écart minimal à la liste même), **Son et finitions** (musique de fond, son du
-jeu, couleurs, début et fin), **Aperçu**. Les réactions sont lues à l'ouverture du parcours
-(`HighlightPipeline.listReactions`, sans écart minimal) ; celles cochées passent au montage comme des moments choisis
-(`MontageOptions.onlyKills`), qui les ordonne pour la musique (montée en puissance) ; celles qui ne tiennent pas dans la
-durée restent dehors, les plus faibles d'abord, et l'aperçu le dit. Pas d'option « sans musique » : le montage se cale sur les temps d'un morceau.
+- **Best-of de mes réactions** (défaut) : chaque réaction gardée avec ce qui la provoque (`preRoll` 3,5 s avant, `postRoll`
+  2,5 s après sa fin), bout à bout dans l'ordre de la partie ; des réactions proches font une seule scène et le creux
+  qui les sépare part en jump cut. Trop long pour la durée choisie : les moins fortes sortent (`ReactionVideo.fit`) ; sans
+  réactions ni durée choisies (`app reactions` sans `--max`), 3 min au plus (`montage.reactionMontage.bestOfMax`).
+- **La partie entière, montée** (`--full`) : du premier événement du jeu au dernier (10 s de marge : sélection d'agent et
+  écran de fin coupés), sans les passages hors jeu (replay…), puis les temps morts retirés en jump cuts. Seules la
+  voix du joueur et les événements qui comptent (kills, morts, tirs à la tête, aides, réactions) retiennent une coupe :
+  les tirs entendus, eux, gardaient tout. Mesuré sur la partie VALORANT du 29/11 (29 min de jeu, le joueur parle la
+  moitié du temps) : 21 min 49 en 59 plans.
+
+Rendu par l'export story (`HighlightPipeline.reactionVideo`, `pipeline/ReactionVideo.kt`) avec accroche, punch-in,
+secousse, flash, bruitages, libellés, ralenti et cadrage alterné coupés ; coupes franches. Toutes les répliques sont
+sous-titrées, mot à mot, une couleur par ami (`CaptionPick.all` : pas de choix par le modèle de langue). La voix lue au
+micro (`MicLevels.voice`) retient les coupes même sans détecteur de voix dans le profil. Musique : aucune par défaut ;
+choisie, elle est mise à son niveau d'après la sonie mesurée (`ebur128`) du morceau et de la voix du joueur : 12 LU sous
+la voix, 8 dB de moins quand il parle (`ReactionVideo.musicVolumes`). Avec les volumes fixes du style story, BACK2BACK
+(−3,9 LUFS) passait 6 LU au-dessus du micro (−22,3 LUFS) entre les phrases. Fichiers `<jeu>_<date>_reactions.mp4` ou
+`…_reactions_full.mp4`.
+
+- Sous-titres de la partie entière : un passage de 27 min transcrit d'un bloc. Avec le texte d'avant en contexte,
+  whisper partait en boucle (« Il a plus de balles d'armes. » 700 fois, une par seconde, à la place de douze minutes
+  de conversation) : au-delà de 2 min (`WhisperCli.LONG`), `whisper-cli -mc 0` (vérifié sur les 5 min concernées :
+  114 phrases différentes). Une phrase redite en moins de 10 s est écartée même si la précédente l'était déjà
+  (`Captions.withoutRepeats`). L'annonceur du jeu arrive aussi par la piste « Chat » de SteelSeries Sonar : la liste
+  `captions.ignore` du profil s'applique désormais aussi aux amis. whisper-cli tourne sur le processeur, à peu près en
+  temps réel par piste (micro puis chat) ; son avancement (`-pp`) fait bouger la barre.
+- Miniature : la réaction la plus forte montrée, avec la phrase du joueur à cet instant en texte (cinq mots au plus,
+  `ReactionVideo.thumbnailMoments`). Celle des highlights, choisie par les kills, tombait sur une image calme sans texte.
+- Musique sous des centaines de prises de parole : l'expression de volume de FFmpeg est un maximum en arbre équilibré
+  (`StoryRenderBuilder.maxOfAll`) ; une chaîne de `max()` est refusée dès une centaine de termes.
+
+Dans l'application : **Quoi** (pour où, la forme de la vidéo, les parties : celles sans micro séparé sont dites tout de
+suite), **Tes réactions** (best-of seulement : chaque réaction trouvée, sa force en dB, sa sorte, ce qui la précède,
+« Écouter » ; cochées d'office les plus fortes ; « Espacer les réactions »), **Son et finitions** (pas de musique ou un
+morceau, cartes de début et de fin), **Aperçu** (durée, moments, plans, temps morts retirés : `planReactionVideo`, sans
+rendu). `app reactions SESSION… [--full] [--music FICHIER] [--max 3m] [--no-reaction-spacing] [-f] [--platform] [--plan]`.
+
+```powershell
+& $app reactions "VALORANT 2026-11-29 23-09-00.session.json" --full -f 16:9
+```
+
+### Ancien montage des réactions sur la musique
+
+`montage --reaction-montage` garde l'ancien moteur (CLI seulement) : un plan par réaction, son début sur un temps d'un
+morceau, avec les mêmes réactions :
 
 - Il faut une piste micro séparée (Outplayed en écrit trois : mix, jeu, micro ; OBS sait le faire). Sans elle, le
   montage refuse plutôt que d'inventer des réactions (`error.montage.noMicTrack`). Dans `D:\Vidéo`, seules les captures

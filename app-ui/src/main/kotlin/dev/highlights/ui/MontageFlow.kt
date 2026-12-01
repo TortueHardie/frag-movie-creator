@@ -162,7 +162,7 @@ internal class MontageFlowController(
     /** « Suivant » : l'étape d'après ; dans l'éditeur, « Placer les plans » (3a → 3b) puis les finitions. */
     fun next() {
         val m = montage ?: return
-        if (m.reactionMontage) return ReactionStep.entries.getOrNull(m.reactionStep.ordinal + 1)?.let(::goReaction) ?: Unit
+        if (m.reactionMontage) return m.reactionSteps().let { l -> l.getOrNull(l.indexOf(m.reactionStep) + 1) }?.let(::goReaction) ?: Unit
         when (m.step) {
             MontageStep.ON_MUSIC -> if (m.editor?.step == EditorStep.KILLS) placeClips() else go(MontageStep.FINISHING)
             MontageStep.PREVIEW -> {}
@@ -173,7 +173,7 @@ internal class MontageFlowController(
     /** « Retour » : 3b revient à 3a, sinon l'étape d'avant. */
     fun back() {
         val m = montage ?: return
-        if (m.reactionMontage) return ReactionStep.entries.getOrNull(m.reactionStep.ordinal - 1)?.let { s -> update { it.copy(reactionStep = s) } } ?: Unit
+        if (m.reactionMontage) return m.reactionSteps().let { l -> l.getOrNull(l.indexOf(m.reactionStep) - 1) }?.let { s -> update { it.copy(reactionStep = s) } } ?: Unit
         when {
             m.step == MontageStep.ON_MUSIC && m.editor?.step == EditorStep.CLIPS -> backToKills()
             m.step.ordinal > 0 -> update { it.copy(step = MontageStep.entries[m.step.ordinal - 1]) }
@@ -204,12 +204,32 @@ internal class MontageFlowController(
      */
     fun goReaction(step: ReactionStep) {
         val m = montage ?: return
-        if (step.ordinal > ReactionStep.REACTIONS.ordinal && m.chosenVisible().isEmpty()) return
-        if (step == ReactionStep.PREVIEW && m.musicSource == null) return
+        if (step !in m.reactionSteps()) return
+        if (!m.wholeGame && step.ordinal > ReactionStep.REACTIONS.ordinal && m.chosenVisible().isEmpty()) return
+        if (step == ReactionStep.PREVIEW && m.reactionMusic && m.music == null) return
         update { it.copy(reactionStep = step, reached = maxOf(it.reached, step.ordinal)) }
-        if (step == ReactionStep.PREVIEW && (m.plan?.view == null || m.planDirty)) {
-            update { it.copy(plan = MontagePlanState(), planDirty = false) }
-            replan()
+        if (step == ReactionStep.PREVIEW) planReactions()
+    }
+
+    /** Ce que donnera la vidéo des réactions, avec les réglages de la fenêtre ([HighlightPipeline.planReactionVideo]). */
+    private var reactionPlanJob: kotlinx.coroutines.Job? = null
+
+    fun planReactions() {
+        val sessions = state.value.session?.sessions ?: return
+        val m = montage ?: return
+        val p = pipeline() ?: return
+        val options = reactionOptions(m, state.value)
+        reactionPlanJob?.cancel()
+        update { it.copy(reactionPlan = ReactionPlanUi()) }
+        reactionPlanJob = scope.launch {
+            val ui = try {
+                ReactionPlanUi(loading = false, plan = withContext(Dispatchers.IO) { p.planReactionVideo(sessions, options, dev.highlights.core.progress.ProgressReporter.NONE) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ReactionPlanUi(loading = false, error = e.localizedMessage ?: e.toString())
+            }
+            update { it.copy(reactionPlan = ui) }
         }
     }
 
@@ -817,3 +837,20 @@ private fun PreviewStep(montage: MontageUiState, actions: UiActions) {
 }
 
 private const val MAX_ORDER = 20
+
+/** Options de la vidéo des réactions tirées de la fenêtre : les mêmes pour l'aperçu et pour le rendu. */
+internal fun reactionOptions(m: MontageUiState, s: UiState, intro: Pair<Boolean?, dev.highlights.core.model.IntroOutroSettings?> = null to null) = dev.highlights.pipeline.ReactionVideoOptions(
+    cut = m.reactionCut,
+    pick = m.pick.takeIf { m.reactionCut == dev.highlights.pipeline.ReactionCut.BEST_OF },
+    spacing = m.reactionSpacing,
+    music = m.reactionMusicPath,
+    formats = OutputFormat.entries.filter { it in m.formats },
+    platform = m.platform,
+    maxDuration = m.maxDuration.takeIf { m.reactionCut == dev.highlights.pipeline.ReactionCut.BEST_OF },
+    outputDir = s.settings.outputDir,
+    thumbnail = m.thumbnailStyle.takeIf { m.thumbnail },
+    intro = intro.first,
+    introSettings = intro.second,
+    webcam = s.settings.webcam.choice,
+    webcamOffset = s.settings.webcam.offset,
+)

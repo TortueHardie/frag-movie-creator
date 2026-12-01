@@ -244,6 +244,12 @@ class CaptionsTest : FunSpec({
         Captions.withoutRepeats(captions).map { it.range.start } shouldContainExactly listOf(0.milliseconds, 15000.milliseconds)
     }
 
+    test("boucle de whisper une fois par seconde : gardée une seule fois, pas toutes les 10 s") {
+        val loop = (0 until 60).map { Caption(ms(it * 1000L, it * 1000L + 900), "Il a plus de balles d'armes.") } +
+            Caption(ms(75000, 76000), "Il a plus de balles d'armes.")
+        Captions.withoutRepeats(loop).map { it.range.start } shouldContainExactly listOf(0.milliseconds, 75000.milliseconds)
+    }
+
     test("son complet : un texte redit d'un moment à l'autre est une réplique du jeu") {
         val captions = listOf(Caption(ms(0, 1000), "C'est parti !"), Caption(ms(5000, 6000), "Bravo"), Caption(ms(90000, 91000), "c'est parti"))
         Captions.withoutRecurring(captions).map { it.text } shouldContainExactly listOf("Bravo")

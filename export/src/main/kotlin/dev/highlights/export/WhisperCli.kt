@@ -1,5 +1,9 @@
 package dev.highlights.export
 
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.seconds
 import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegService
 import dev.highlights.core.model.CaptionSettings
@@ -62,12 +66,20 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
                 ),
             )
             json.deleteIfExists()
-            val process = ProcessBuilder(arguments(cli, wav, base, settings, model, vad))
+            val process = ProcessBuilder(arguments(cli, wav, base, settings, model, vad, noContext = range.length > LONG))
                 .redirectErrorStream(true)
                 .redirectOutput(log.toFile())
                 .start()
+            val report = currentCoroutineContext()[TranscriptionProgress]
             val code = try {
-                runInterruptible(Dispatchers.IO) { process.waitFor() }
+                // Une partie entière se transcrit d'un bloc, à peu près en temps réel sur le processeur (27 min pour les
+                // 27 min du micro de la partie VALORANT du 29/11) : l'avancement lu dans le journal de whisper-cli fait
+                // bouger la barre, sinon figée tout ce temps.
+                while (process.isAlive) {
+                    report?.let { r -> lastProgress(log)?.let(r.report) }
+                    delay(PROGRESS_POLL)
+                }
+                process.exitValue()
             } finally {
                 if (process.isAlive) process.destroyForcibly()
             }
@@ -85,15 +97,26 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
     }
 
     companion object {
+        private val PROGRESS_POLL = 2.seconds
+        private val PROGRESS_LINE = Regex("""progress\s*=\s*(\d+)%""")
+
+        /** Dernier avancement écrit par whisper-cli (`-pp`) dans son journal, de 0 à 1 ; null s'il n'en a pas encore écrit. */
+        internal fun lastProgress(log: Path): Double? = runCatching {
+            PROGRESS_LINE.findAll(log.readText()).lastOrNull()?.groupValues?.get(1)?.toInt()?.let { it.coerceIn(0, 100) / 100.0 }
+        }.getOrNull()
+
         /** Longueur maximale de l'amorce : whisper n'en garde que 224 jetons (~ 600 caractères de mots courts). */
         const val MAX_PROMPT = 600
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun arguments(cli: Path, wav: Path, base: Path, settings: CaptionSettings, model: Path, vad: Path?): List<String> = buildList {
+        /** Extrait au-delà duquel whisper-cli transcrit sans le texte d'avant en contexte (`-mc 0`, voir [arguments]). */
+        val LONG = 2.minutes
+
+        fun arguments(cli: Path, wav: Path, base: Path, settings: CaptionSettings, model: Path, vad: Path?, noContext: Boolean = false): List<String> = buildList {
             add(cli.toString())
             addAll(listOf("-m", model.toString(), "-l", settings.language, "-f", wav.toString()))
-            addAll(listOf("-t", threads().toString()))
+            addAll(listOf("-t", threads().toString(), "-pp"))
             addAll(listOf("-bs", settings.beamSize.toString(), "-bo", settings.beamSize.toString()))
             // Mot à mot : segments entiers et un instant par jeton (JSON complet), sans la détection de la voix de
             // whisper-cli, dont les instants par jeton restent ceux de l'audio raccourci (build 1.7.5 : « Ils » rendu à
@@ -105,6 +128,9 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
                 addAll(listOf("-oj", "-of", base.toString(), "-np"))
             }
             if (!settings.useGpu) add("-ng")
+            // Long extrait (partie entière) : sans le texte d'avant en contexte, whisper ne part plus en boucle (29/11 :
+            // « Il a plus de balles d'armes. » 700 fois, à la place de ce qui était dit pendant douze minutes).
+            if (noContext) addAll(listOf("-mc", "0"))
             prompt(settings.vocabulary)?.let { addAll(listOf("--prompt", it)) }
             if (vad != null && !settings.wordByWord) addAll(listOf("--vad", "-vm", vad.toString()))
         }
@@ -187,4 +213,15 @@ class WhisperCli(private val ffmpeg: FfmpegService) {
             return out.map { TimedWord(it.start, it.end, String(it.bytes, Charsets.UTF_8).trim()) }.filter { it.text.isNotEmpty() }
         }
     }
+}
+
+/**
+ * Avancement d'une transcription par whisper-cli, de 0 à 1, posé dans le contexte de la coroutine qui transcrit
+ * ([Exporter] : la part de chaque passage dans la barre « Sous-titres »).
+ */
+class TranscriptionProgress(val report: (Double) -> Unit) : kotlin.coroutines.AbstractCoroutineContextElement(TranscriptionProgress) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<TranscriptionProgress>
+
+    /** Même avancement ramené à la tranche [from]..[to] de celui-ci. */
+    fun slice(from: Double, to: Double) = TranscriptionProgress { f -> report(from + (to - from) * f) }
 }

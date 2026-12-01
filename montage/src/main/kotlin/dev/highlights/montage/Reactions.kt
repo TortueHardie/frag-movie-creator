@@ -46,6 +46,31 @@ data class Reaction(
 class MicLevels(val step: Duration, val db: DoubleArray) {
     fun timeOf(i: Int): Duration = step * i
 
+    /**
+     * Passages où le joueur parle : tranches à moins de [below] dB sous sa voix habituelle (médiane des tranches non
+     * muettes, comme [ReactionFinder]), réunies à moins de [gap] d'écart, d'au moins [minLength]. La vidéo des réactions
+     * entière les garde au montage : sans eux, un détecteur de voix absent du profil laissait couper le joueur en
+     * pleine phrase.
+     */
+    fun voice(silenceDb: Double, below: Double = 12.0, minLength: Duration = 400.milliseconds, gap: Duration = 600.milliseconds): List<TimeRange> {
+        val active = db.filter { it > silenceDb }.sorted()
+        if (active.isEmpty()) return emptyList()
+        val threshold = maxOf(silenceDb, active[active.size / 2] - below)
+        val out = mutableListOf<TimeRange>()
+        var start = -1
+        for (i in 0..db.size) {
+            val on = i < db.size && db[i] >= threshold
+            if (on && start < 0) start = i
+            if (!on && start >= 0) {
+                val r = TimeRange(timeOf(start), timeOf(i))
+                val last = out.lastOrNull()
+                if (last != null && r.start - last.end <= gap) out[out.lastIndex] = last.union(r) else out += r
+                start = -1
+            }
+        }
+        return out.filter { it.length >= minLength }
+    }
+
     companion object {
         val STEP = 100.milliseconds
         private const val RATE = 16_000
@@ -227,5 +252,5 @@ object Reactions {
     fun describe(r: Reaction): String =
         "${Durations.format(r.range.start)} ${r.kind.name.lowercase()} +${"%.1f".format(r.rise)} dB${r.cause?.let { " après $it" } ?: ""} (force ${"%.2f".format(r.strength)})"
 
-    private const val DETECTOR = "reaction-montage"
+    const val DETECTOR = "reaction-montage"
 }

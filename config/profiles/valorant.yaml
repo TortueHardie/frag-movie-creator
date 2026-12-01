@@ -266,7 +266,7 @@ edit:
       fallbackModels: [models/ggml-large-v3-turbo-q5_0.bin]
       language: fr
       maxChars: 18
-      ignore: [enemy, enemies, ennemi, ennemis, spotted, spike, attacker, attackers, defender, defenders, remaining, remains, ultimate, ultimates, bravo, attention, vous pensiez]
+      ignore: [enemy, enemies, ennemi, ennemis, spotted, spike, attacker, attackers, defender, defenders, remaining, remains, ultimate, ultimates, bravo, attention, vous pensiez, leur vision]
       # Vocabulaire donné à whisper-cli en amorce (agents, cartes, armes, annonces) : sans lui, « Cypher » sort « Sefer »
       # ou « Seyfer ». Les pseudos des amis s'ajoutent dans app.yaml (whisper.names). Sans effet avec le filtre de FFmpeg.
       vocabulary: [VALORANT, Cypher, Sova, Jett, Reyna, Sage, Omen, Killjoy, Raze, Phoenix, Brimstone, Viper, Breach, Skye,

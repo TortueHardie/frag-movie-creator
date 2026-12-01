@@ -1,5 +1,7 @@
 package dev.highlights.export
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegService
 import dev.highlights.core.model.AudioLayout
@@ -76,8 +78,14 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
     ): List<Caption> {
         val context = settings.context
         val padded = TimeRange((range.start - context).coerceAtLeast(Duration.ZERO), (range.end + context).coerceAtMost(media.duration))
-        val player = playerCaptions(media, range, padded, voice, shouts, settings, model, layout, workDir, cacheDir)
-        val friends = friendCaptions(media, padded, settings, model, layout, workDir, cacheDir)
+        // La voix du joueur puis celle des amis : chacune la moitié de l'avancement du passage.
+        val progress = currentCoroutineContext()[TranscriptionProgress]
+        val player = withContext(progress?.slice(0.0, 0.5) ?: kotlin.coroutines.EmptyCoroutineContext) {
+            playerCaptions(media, range, padded, voice, shouts, settings, model, layout, workDir, cacheDir)
+        }
+        val friends = withContext(progress?.slice(0.5, 1.0) ?: kotlin.coroutines.EmptyCoroutineContext) {
+            friendCaptions(media, padded, settings, model, layout, workDir, cacheDir)
+        }
         return Captions.stack(player, friends)
     }
 
@@ -128,8 +136,10 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
         val speech = safely(media, padded) { ChatVoice(ffmpeg).spans(media, padded, chat) } ?: return emptyList()
         if (speech.isEmpty()) return emptyList()
         val raw = safely(media, padded) { rawTranscript(media, padded, chat, settings, model, workDir, cacheDir) } ?: return emptyList()
-        if (settings.wordByWord) return lines(raw, padded, speech, emptyList(), settings).map { it.copy(speaker = Speaker.FRIEND) }
-        return Captions.readable(Captions.clean(Captions.respell(Captions.parse(raw, padded.start), settings.spelling), speech, emptyList()), speech)
+        // Répliques du jeu écartées ici aussi : la piste « Chat » de SteelSeries Sonar porte l'annonceur de VALORANT
+        // (« Ennemis repérés » sous-titré en couleur d'ami toutes les deux minutes, partie du 29/11).
+        if (settings.wordByWord) return lines(raw, padded, speech, settings.ignore, settings).map { it.copy(speaker = Speaker.FRIEND) }
+        return Captions.readable(Captions.clean(Captions.respell(Captions.parse(raw, padded.start), settings.spelling), speech, settings.ignore), speech)
             .map { it.copy(speaker = Speaker.FRIEND) }
     }
 
@@ -255,7 +265,8 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
             "cli", CLI_VERSION, settings.wordByWord, settings.beamSize, WhisperCli.prompt(settings.vocabulary).orEmpty(), settings.useGpu,
             vad?.name.orEmpty(), vad?.let { runCatching { it.fileSize() }.getOrDefault(0L) } ?: 0L,
         )
-        val text = (common + engine).joinToString("|")
+        // Long extrait transcrit sans contexte (`-mc 0`) : clé à part, sans toucher à celles des extraits courts déjà en cache.
+        val text = (common + engine + listOfNotNull("mc0".takeIf { program != null && range.length > WhisperCli.LONG })).joinToString("|")
         return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
     }
 

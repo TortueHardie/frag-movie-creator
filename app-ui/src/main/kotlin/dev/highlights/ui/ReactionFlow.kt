@@ -40,14 +40,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.highlights.core.i18n.I18n
 import dev.highlights.core.i18n.tr
-import dev.highlights.core.model.GameAudio
 import dev.highlights.core.serialization.toTimecode
-import dev.highlights.montage.DropTime
 import dev.highlights.montage.Reaction
 import dev.highlights.montage.ReactionFinder
 import dev.highlights.montage.ReactionKind
 import dev.highlights.montage.ThumbnailStyle
 import dev.highlights.pipeline.MomentPick
+import dev.highlights.pipeline.ReactionCut
+import dev.highlights.pipeline.ReactionVideoPlan
 import dev.highlights.pipeline.ReactionsFound
 import java.nio.file.Path
 import kotlin.io.path.name
@@ -60,6 +60,18 @@ import kotlin.time.Duration.Companion.seconds
  * d'entrée), [REACTIONS] les réactions à cocher, [SOUND] musique de fond et finitions, [PREVIEW] aperçu et création.
  */
 enum class ReactionStep { WHAT, REACTIONS, SOUND, PREVIEW }
+
+/** Ce que donnera la vidéo des réactions ([dev.highlights.pipeline.HighlightPipeline.planReactionVideo]) : [loading], puis [plan] ou [error]. */
+data class ReactionPlanUi(val loading: Boolean = true, val plan: ReactionVideoPlan? = null, val error: String? = null)
+
+/** Partie entière : pas de réactions à cocher, l'étape 2 est sautée. */
+internal val MontageUiState.wholeGame: Boolean get() = reactionCut == ReactionCut.FULL
+
+/** Étapes du parcours, selon la forme de la vidéo. */
+internal fun MontageUiState.reactionSteps(): List<ReactionStep> = ReactionStep.entries.filter { !(wholeGame && it == ReactionStep.REACTIONS) }
+
+/** Musique passée à la vidéo : celle choisie si la musique est allumée, sinon aucune. */
+internal val MontageUiState.reactionMusicPath: Path? get() = music.takeIf { reactionMusic }
 
 /** Réactions des parties ouvertes : [loading] pendant la lecture du micro, puis [found] ou [error]. */
 data class ReactionsUi(val loading: Boolean = true, val found: ReactionsFound? = null, val error: String? = null)
@@ -127,11 +139,12 @@ private fun ReactionHeader(montage: MontageUiState, state: UiState, actions: UiA
             )
         }
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ReactionStep.entries.forEach { step ->
+            val steps = montage.reactionSteps()
+            steps.forEachIndexed { n, step ->
                 val on = step == montage.reactionStep
                 val done = !on && step.ordinal <= montage.reached
                 Text(
-                    (if (done) "✓ " else "${step.ordinal + 1}  ") + tr(stepKey(step)), style = MaterialTheme.typography.labelLarge,
+                    (if (done) "✓ " else "${n + 1}  ") + tr(stepKey(step)), style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                     color = if (on) Palette.background else if (done) Palette.cyan else Palette.textMuted,
                     modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(if (on) Palette.accent else Palette.surface)
@@ -159,9 +172,9 @@ private fun ReactionFooter(montage: MontageUiState, actions: UiActions) {
             }
             Text(hint, style = MaterialTheme.typography.bodySmall, color = Palette.textMuted, modifier = Modifier.weight(1f))
             val canGo = when (montage.reactionStep) {
-                ReactionStep.WHAT -> montage.visibleReactions().isNotEmpty()
+                ReactionStep.WHAT -> if (montage.wholeGame) montage.found?.loading == false else montage.visibleReactions().isNotEmpty()
                 ReactionStep.REACTIONS -> chosen > 0
-                ReactionStep.SOUND -> montage.musicSource != null
+                ReactionStep.SOUND -> !montage.reactionMusic || montage.music != null
                 ReactionStep.PREVIEW -> false
             }
             if (montage.reactionStep != ReactionStep.PREVIEW) Button(onClick = actions::nextMontageStep, enabled = canGo) { Text(tr("ui.flow.next")) }
@@ -179,18 +192,24 @@ private fun YourReactionVideo(montage: MontageUiState, state: UiState) {
             Fact(tr("ui.flow.fact.for"), preset?.name ?: montage.platform?.let { id -> state.platforms.firstOrNull { it.id == id }?.name } ?: tr("ui.flow.myWay"))
             val visible = montage.visibleReactions()
             val chosen = montage.chosenVisible()
-            Fact(tr("ui.reactions.fact.kept"), if (montage.found?.loading != false) "…" else tr("ui.reactions.fact.keptValue", "count" to chosen.size, "total" to visible.size))
+            Fact(tr("ui.reactions.kind"), tr(if (montage.wholeGame) "ui.reactions.cut.full" else "ui.reactions.cut.bestOf"))
+            if (!montage.wholeGame) {
+                Fact(tr("ui.reactions.fact.kept"), if (montage.found?.loading != false) "…" else tr("ui.reactions.fact.keptValue", "count" to chosen.size, "total" to visible.size))
+            }
             Fact(tr("ui.flow.music"), when {
-                montage.useLibrary -> tr("ui.flow.songFromFolder")
+                !montage.reactionMusic -> tr("ui.reactions.music.none")
                 montage.music != null -> montage.music.fileName.toString().substringBeforeLast('.')
                 else -> tr("ui.reactions.noSongYet")
             })
+            val planned = montage.reactionPlan?.plan
             val perClip = montage.found?.found?.perClip
-            if (perClip != null && chosen.isNotEmpty()) {
+            if (planned != null) {
+                Fact(tr("ui.reactions.fact.length"), I18n.duration(planned.duration))
+            } else if (!montage.wholeGame && perClip != null && chosen.isNotEmpty()) {
                 val length = (perClip * chosen.size).let { l -> montage.maxDuration?.let { minOf(it, l) } ?: l }
                 Fact(tr("ui.reactions.fact.length"), "≈ " + I18n.duration(length))
             }
-            val thumbs = chosen.sortedByDescending { it.reaction.strength }.take(8)
+            val thumbs = (if (montage.wholeGame) visible else chosen).sortedByDescending { it.reaction.strength }.take(8)
             if (thumbs.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 thumbs.chunked(4).forEach { row ->
@@ -218,6 +237,16 @@ private fun ReactionThumb(path: Path?, modifier: Modifier, label: String? = null
 private fun WhatReactions(montage: MontageUiState, state: UiState, actions: UiActions) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         WhereCard(montage, state, actions)
+        FlowCard(tr("ui.reactions.kind"), Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PickCard(tr("ui.reactions.cut.bestOf"), tr("ui.reactions.cut.bestOf.hint"), !montage.wholeGame, Modifier.weight(1f)) {
+                    actions.updateMontage { it.copy(reactionCut = ReactionCut.BEST_OF, reactionPlan = null) }
+                }
+                PickCard(tr("ui.reactions.cut.full"), tr("ui.reactions.cut.full.hint"), montage.wholeGame, Modifier.weight(1f)) {
+                    actions.updateMontage { it.copy(reactionCut = ReactionCut.FULL, reactionPlan = null) }
+                }
+            }
+        }
         FlowCard(tr("ui.reactions.games.title"), Modifier.fillMaxWidth(), hint = tr("ui.reactions.games.hint")) {
             val found = montage.found
             when {
@@ -332,22 +361,26 @@ private fun kindLabel(kind: ReactionKind) = tr("ui.reactions.kind." + kind.name.
 private fun SoundStep(montage: MontageUiState, state: UiState, actions: UiActions) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            MusicChoiceCard(montage, actions, hint = tr("ui.reactions.music.hint"), drop = false)
-            FlowCard(tr("ui.flow.sound")) {
-                Text(tr("ui.flow.gameSound"), style = MaterialTheme.typography.bodyMedium)
+            FlowCard(tr("ui.flow.whichMusic"), hint = tr("ui.reactions.music.hint")) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowChip(tr("ui.flow.gameSound.full"), montage.gameAudio == GameAudio.FULL) { actions.updateMontage { it.copy(gameAudio = GameAudio.FULL, planDirty = true) } }
-                    FlowChip(tr("ui.flow.gameSound.kills"), montage.gameAudio == GameAudio.KILLS) { actions.updateMontage { it.copy(gameAudio = GameAudio.KILLS, planDirty = true) } }
+                    PickCard(tr("ui.reactions.music.none"), tr("ui.reactions.music.none.hint"), !montage.reactionMusic, Modifier.weight(1f)) {
+                        actions.updateMontage { it.copy(reactionMusic = false, reactionPlan = null) }
+                    }
+                    PickCard(tr("ui.flow.thisSong"), montage.music?.fileName?.toString() ?: tr("ui.montage.noTrack"), montage.reactionMusic, Modifier.weight(1f)) {
+                        actions.updateMontage { it.copy(reactionMusic = true, useLibrary = false, reactionPlan = null) }
+                    }
                 }
-                Text(gameAudioHint(montage.gameAudio, reactions = true), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
+                if (montage.reactionMusic) {
+                    OutlinedButton(onClick = actions::chooseMusic) { Text(tr(if (montage.music == null) "ui.flow.chooseSong" else "ui.flow.changeSong")) }
+                }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowCard(tr("ui.reactions.finishing")) {
                 Text(tr("ui.reactions.captions"), style = MaterialTheme.typography.bodyMedium)
                 Text(tr("ui.reactions.captions.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-                FlowSwitch(tr("ui.flow.colors"), montage.boostColors) { v -> actions.updateMontage { it.copy(boostColors = v) } }
-                FlowSwitch(tr("ui.flow.cards.on"), state.introCards.enabled, tr("ui.flow.cards.hint")) { v -> actions.setIntroEnabled(v); actions.updateMontage { it.copy(planDirty = true) } }
+                Text(tr("ui.reactions.noEffects"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
+                FlowSwitch(tr("ui.flow.cards.on"), state.introCards.enabled, tr("ui.flow.cards.hint")) { v -> actions.setIntroEnabled(v); actions.updateMontage { it.copy(reactionPlan = null) } }
                 OutlinedButton(onClick = actions::openIntro, enabled = state.config is ConfigStatus.Ready) { Text(tr("ui.flow.cards.edit")) }
             }
         }
@@ -358,38 +391,27 @@ private fun SoundStep(montage: MontageUiState, state: UiState, actions: UiAction
 
 @Composable
 private fun ReactionPreview(montage: MontageUiState, actions: UiActions) {
-    val plan = montage.plan
-    val view = plan?.view
+    val planned = montage.reactionPlan
+    val plan = planned?.plan
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(Modifier.width(340.dp).fillMaxHeight(), shape = RoundedCornerShape(12.dp), color = Color.Black, border = BorderStroke(1.dp, Palette.outline)) {
-            Box(Modifier.fillMaxSize()) {
-                val first = montage.chosenVisible().maxByOrNull { it.reaction.strength }
-                rememberImage(first?.let { montage.flowThumbs[it.key] })?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-                Column(Modifier.align(Alignment.BottomCenter).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = actions::previewEditedMontage, enabled = view != null) { Text(tr("ui.flow.watch")) }
-                    Text(tr("ui.flow.watch.hint"), fontSize = 11.sp, color = Color.White, modifier = Modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
-                }
-            }
+            val first = (if (montage.wholeGame) montage.visibleReactions() else montage.chosenVisible()).maxByOrNull { it.reaction.strength }
+            rememberImage(first?.let { montage.flowThumbs[it.key] })?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowCard(tr("ui.flow.youGet"), Modifier.weight(1f).fillMaxWidth()) {
-                plan?.error?.let { Text(it, color = Palette.danger, style = MaterialTheme.typography.bodySmall) }
-                if (view == null) {
-                    if (plan?.error == null) Busy(tr("ui.musicEditor.planning"))
+                planned?.error?.let { Text(it, color = Palette.danger, style = MaterialTheme.typography.bodySmall) }
+                if (plan == null) {
+                    if (planned?.error == null) Busy(tr("ui.reactions.planning"))
                 } else {
-                    Text("· " + tr("ui.flow.youGet.length", "length" to DropTime.format(view.duration).substringBefore('.'), "music" to view.music.substringBeforeLast('.')), style = MaterialTheme.typography.bodyMedium)
-                    val placed = view.clips.count { it.group != null }
-                    val chosen = montage.chosenVisible().size
-                    Text("· " + tr("ui.reactions.youGet.count", "count" to placed), style = MaterialTheme.typography.bodyMedium)
-                    // Toutes ne tiennent pas dans la durée : les plus fortes passent d'abord, on le dit.
-                    if (placed < chosen) Text(tr("ui.reactions.youGet.fit", "count" to placed, "chosen" to chosen), style = MaterialTheme.typography.bodySmall, color = Palette.accent)
+                    Text("· " + tr("ui.reactions.youGet.length", "length" to I18n.duration(plan.duration)), style = MaterialTheme.typography.bodyMedium)
+                    // Partie entière : un seul « moment » (la partie), le chiffre n'apprend rien.
+                    if (!montage.wholeGame) Text("· " + tr("ui.reactions.youGet.moments","moments" to plan.moments, "shots" to plan.shots), style = MaterialTheme.typography.bodyMedium)
+                    if (plan.removed.isPositive()) Text("· " + tr("ui.reactions.youGet.removed", "length" to I18n.duration(plan.removed)), style = MaterialTheme.typography.bodyMedium)
                     Text("· " + tr("ui.reactions.youGet.captions"), style = MaterialTheme.typography.bodyMedium)
-                    Text(tr("ui.reactions.order"), style = MaterialTheme.typography.labelLarge, color = Palette.textMuted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        view.clips.filter { it.group != null }.take(20).forEachIndexed { i, c ->
-                            ReactionThumb(c.group?.key?.let { plan.thumbnails[it] }, Modifier.weight(1f).height(54.dp), "${i + 1}")
-                        }
-                    }
+                    Text("· " + tr("ui.reactions.youGet.music", "music" to (montage.reactionMusicPath?.fileName?.toString()?.substringBeforeLast('.') ?: tr("ui.reactions.music.none"))), style = MaterialTheme.typography.bodyMedium)
+                    val chosen = montage.chosenVisible().size
+                    if (!montage.wholeGame && plan.moments < chosen) Text(tr("ui.reactions.youGet.fit", "count" to plan.moments, "chosen" to chosen), style = MaterialTheme.typography.bodySmall, color = Palette.accent)
                 }
                 Spacer(Modifier.weight(1f))
                 Text(tr("ui.flow.changeSomething"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
@@ -407,7 +429,7 @@ private fun ReactionPreview(montage: MontageUiState, actions: UiActions) {
                             }
                         }
                     }
-                    Button(onClick = actions::createMontage, enabled = montage.canCreate && view != null, modifier = Modifier.height(52.dp)) {
+                    Button(onClick = actions::createMontage, enabled = plan != null && (montage.formats.isNotEmpty() || montage.platform != null), modifier = Modifier.height(52.dp)) {
                         Text(tr("ui.flow.create"), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }

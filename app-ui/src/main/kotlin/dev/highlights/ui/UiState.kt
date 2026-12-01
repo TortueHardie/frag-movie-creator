@@ -438,6 +438,12 @@ data class MontageUiState(
     val reactionStep: ReactionStep = ReactionStep.WHAT,
     val found: ReactionsUi? = null,
     val chosen: Set<String> = emptySet(),
+    /** Vidéo des réactions : best-of des réactions ou partie entière sans ses temps morts. */
+    val reactionCut: dev.highlights.pipeline.ReactionCut = dev.highlights.pipeline.ReactionCut.BEST_OF,
+    /** Vidéo des réactions : musique de fond ([music]) ; faux, le son de la partie seul (par défaut). */
+    val reactionMusic: Boolean = false,
+    /** Vidéo des réactions : ce qu'elle donnera (étape d'aperçu). */
+    val reactionPlan: ReactionPlanUi? = null,
 ) {
     val maxDuration: Duration? get() = I18n.parseDuration(maxDurationText)?.takeIf { it.isPositive() }
     /** Musique ou dossier de musiques passé au montage, selon le mode. */

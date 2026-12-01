@@ -44,6 +44,14 @@ class Thumbnails(private val ffmpeg: FfmpegService) {
                 ThumbnailPicker.fromHighlights(r).let { m -> m to m.sumOf { it.kills } }
             }
         }
+        return makeFrom(video, moments, total, style)
+    }
+
+    /**
+     * Miniature de [video] prise parmi [moments] (instant dans la capture, texte imposé ou choisi par
+     * [ThumbnailPicker.label] sur [total] kills) : la vidéo des réactions donne les siens, la réaction et ce qui s'y dit.
+     */
+    suspend fun makeFrom(video: Path, moments: List<dev.highlights.montage.ThumbnailMoment>, total: Int, style: ThumbnailStyle): Path {
         // Une capture déplacée depuis l'export ne compte plus : on prend les meilleurs moments encore lisibles.
         val contenders = ThumbnailPicker.contenders(moments.filter { it.source.isRegularFile() })
         if (contenders.isEmpty()) throw InputException(Message("error.thumbnail.noSource", "file" to video))

@@ -1155,6 +1155,7 @@ class AppController(
     override fun createMontage() {
         val s = state.value
         val montage = s.montage ?: return
+        if (montage.reactionMontage) return createReactionVideo(s, montage)
         val music = montage.musicSource ?: return
         if (!montage.useLibrary) musicPrefs.remember(music, montage.musicFromStart)
         musicPrefs.rememberLibrary(montage.musicLibrary, montage.useLibrary)
@@ -1171,6 +1172,25 @@ class AppController(
             enqueue(title) { progress ->
                 saveNow(session)
                 val result = p.killMontage(session.sessions, music, montageOptions(montage, s), progress)
+                _state.update { it.copy(lastExport = result, lastUpload = null) }
+                result.videos.values.firstOrNull()
+            }
+        }
+    }
+
+    /** Vidéo des réactions ([HighlightPipeline.reactionVideo]) : best-of ou partie entière, musique facultative. */
+    private fun createReactionVideo(s: UiState, montage: MontageUiState) {
+        val session = s.session ?: return
+        val p = backend?.pipeline ?: return
+        if (montage.reactionMusic && montage.music == null) return
+        montage.reactionMusicPath?.let { musicPrefs.remember(it, montage.musicFromStart) }
+        val options = reactionOptions(montage, s, intro.exportChoice())
+        _state.update { it.copy(montage = null) }
+        val title = tr(if (montage.wholeGame) "ui.job.reactionVideo.full" else "ui.job.reactionVideo")
+        withMemory(title, MEMORY_EXPORT) {
+            enqueue(title) { progress ->
+                saveNow(session)
+                val result = p.reactionVideo(session.sessions, options, progress)
                 _state.update { it.copy(lastExport = result, lastUpload = null) }
                 result.videos.values.firstOrNull()
             }

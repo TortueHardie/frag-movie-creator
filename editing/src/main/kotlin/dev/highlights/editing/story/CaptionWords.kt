@@ -35,18 +35,26 @@ object CaptionWords {
     /** Mots d'un segment : ceux datés par whisper, sinon le texte réparti sur le segment au prorata des lettres. */
     fun words(segment: Caption): List<CaptionWord> = segment.words.ifEmpty { spread(segment) }
 
-    /** Mots du texte de [c] répartis sur sa durée, chacun au prorata de sa longueur (filtre de FFmpeg : pas d'instant par mot). */
+    /**
+     * Mots du texte de [c] répartis sur sa durée, chacun au prorata de sa longueur (filtre de FFmpeg : pas d'instant par
+     * mot), à [SPREAD_PER_WORD] par mot au plus depuis son début : le filtre rend des segments bien plus longs que la
+     * phrase (« Merci. » d'un ami sur 8 s, resté 8 s à l'écran : vidéo des réactions du 29/11).
+     */
     fun spread(c: Caption): List<CaptionWord> {
         val texts = c.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (texts.isEmpty()) return emptyList()
+        val length = minOf(c.range.length, SPREAD_PER_WORD * texts.size)
         val total = texts.sumOf { it.length + 1 }.toDouble()
         var acc = 0
         return texts.map { t ->
-            val from = c.range.start + c.range.length * (acc / total)
+            val from = c.range.start + length * (acc / total)
             acc += t.length + 1
-            CaptionWord(TimeRange(from, c.range.start + c.range.length * (acc / total)), t)
+            CaptionWord(TimeRange(from, c.range.start + length * (acc / total)), t)
         }
     }
+
+    /** Durée maximale d'un mot réparti par [spread] (débit lent : deux à trois mots par seconde). */
+    val SPREAD_PER_WORD = 400.milliseconds
 
     /**
      * Phrases des segments de whisper, dans l'ordre : une phrase finit sur « . ! ? … », avant le tiret qui annonce une

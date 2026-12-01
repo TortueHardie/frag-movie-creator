@@ -323,6 +323,11 @@ data class CaptionPick(
     val gpuLayers: Int = 99,
     /** Temps laissé au modèle ; au-delà, la règle simple choisit. */
     val timeout: SerialDuration = 3.minutes,
+    /**
+     * Sous-titrer toutes les répliques, sans choix : la vidéo des réactions (`ReactionVideo` du pipeline) montre une
+     * partie pour ce qui s'y dit, chaque phrase compte.
+     */
+    val all: Boolean = false,
     /** Programme `llama-completion` trouvé par le pipeline (`llama.cli` d'app.yaml, dossier `llama/`, PATH) ; null = absent. */
     @Transient val cli: String? = null,
 ) {
