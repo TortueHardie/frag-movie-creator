@@ -23,6 +23,7 @@ Tout tourne sur ton PC : rien n'est envoyé nulle part.
 | Fortnite | Compteur d'éliminations du HUD |
 | Apex Legends | Notifications de kill lues à l'écran |
 | Wardogs | Journal des gains et icônes du HUD |
+| Marathon | Mises à terre lues à l'écran (jeu en français) |
 | League of Legends | Son du jeu, voix et rires |
 | Autre jeu | Son du jeu, voix et rires ; l'assistant « Nouveau jeu » apprend ses kills à partir de quelques exemples |
 

@@ -4,6 +4,7 @@ import dev.highlights.core.i18n.tr
 import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegException
 import dev.highlights.core.ffmpeg.FfmpegService
+import dev.highlights.core.ffmpeg.Hwaccel
 import dev.highlights.core.ffmpeg.StdoutHandler
 import dev.highlights.core.model.MediaInfo
 import dev.highlights.core.progress.ProgressReporter
@@ -21,6 +22,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private val log = KotlinLogging.logger {}
+
+/** API et format des images GPU gardées en mémoire vidéo jusqu'au filtre `fps` (Windows : Direct3D 11). */
+private const val GPU_API = "d3d11va"
+private const val GPU_FORMAT = "d3d11"
+private val GPU_AVAILABLE = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
 /**
  * Zone rectangulaire de la source (pixels), réduite à [width]x[height] avant d'être remontée. Par défaut en niveaux de
@@ -188,8 +194,13 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
         return Layout(zones, offsets, zones.maxOf { it.width }, y)
     }
 
-    private fun filterGraph(layout: Layout, spec: FrameSpec): String {
-        val head = "[0:v:0]" + (if (spec.keyframes) "" else "fps=${spec.fps},") + "setsar=1"
+    /**
+     * [gpu] : les images restent dans la mémoire du GPU jusqu'à `fps`, et seules celles gardées (2 par seconde sur 60)
+     * sont rapatriées. Avec `-hwaccel auto` FFmpeg rapatrie les 60 images par seconde avant de les jeter : 80 s au lieu
+     * de 23 s sur 5 min de 3440x1440, pour des pixels identiques (même empreinte).
+     */
+    private fun filterGraph(layout: Layout, spec: FrameSpec, gpu: Boolean = false): String {
+        val head = "[0:v:0]" + (if (spec.keyframes) "" else "fps=${spec.fps},") + (if (gpu) "hwdownload,format=nv12|p010le," else "") + "setsar=1"
         fun chain(z: FrameZone, first: Boolean) = buildString {
             append("crop=${z.cropWidth}:${z.cropHeight}:${z.cropX}:${z.cropY},scale=${z.width}:${z.height}:flags=area,")
             append(z.color?.let(::colorFilter) ?: "format=gray")
@@ -255,10 +266,11 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
         val buffers = layout.zones.map { ZoneFrame(it.width, it.height, ByteArray(it.width * it.height)) }
         val perSub = subs.map { sub -> sub.zones.map { buffers[layout.zones.indexOf(it)] } }
 
-        suspend fun run(hwaccel: String?) = ffmpeg.run(
+        suspend fun run(hwaccel: String?, gpu: Boolean = false) = ffmpeg.run(
             FfmpegCommand(
                 buildList {
-                    hwaccel?.let { addAll(listOf("-hwaccel", it)) }
+                    if (gpu) addAll(listOf("-hwaccel", GPU_API, "-hwaccel_output_format", GPU_FORMAT))
+                    else hwaccel?.let { addAll(listOf("-hwaccel", it)) }
                     // Images clés : les autres paquets sont écartés dès le démultiplexage (le décodeur ne les voit
                     // même pas), deux fois plus rapide que -skip_frame pour des images identiques au pixel près.
                     if (spec.keyframes) addAll(listOf("-discard", "nokey"))
@@ -266,7 +278,7 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
                         addAll(listOf("-ss", Durations.ffmpegSecondsPrecise(from), "-t", Durations.ffmpegSecondsPrecise(length)))
                     }
                     addAll(listOf("-i", media.path.toString(), "-an", "-sn", "-dn"))
-                    addAll(listOf("-filter_complex", filterGraph(layout, spec)))
+                    addAll(listOf("-filter_complex", filterGraph(layout, spec, gpu)))
                     addAll(listOf("-map", "[out]", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"))
                 },
                 "$label : zones vidéo",
@@ -304,14 +316,27 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
         )
 
         val hwaccel = spec.hwaccel
-        try {
-            run(hwaccel)
-        } catch (e: FfmpegException) {
-            if (hwaccel == null) throw e
-            log.warn { "$label : échec avec -hwaccel $hwaccel (${e.message}), nouvel essai en décodage logiciel" }
+        // Décodage GPU sans rapatrier chaque image (Windows, `auto` seulement) ; au moindre échec on retombe sur
+        // `-hwaccel auto` classique, puis sur le logiciel.
+        val gpuFirst = hwaccel.equals(Hwaccel.AUTO, ignoreCase = true) && !spec.keyframes && GPU_AVAILABLE
+        fun reset() {
             times.clear()
             count = 0
             subs.forEach { it.onReset() }
+        }
+        try {
+            try {
+                if (gpuFirst) run(hwaccel, gpu = true) else run(hwaccel)
+            } catch (e: FfmpegException) {
+                if (!gpuFirst) throw e
+                log.warn { "$label : échec du décodage GPU sans rapatriement (${e.message}), nouvel essai avec -hwaccel $hwaccel" }
+                reset()
+                run(hwaccel)
+            }
+        } catch (e: FfmpegException) {
+            if (hwaccel == null) throw e
+            log.warn { "$label : échec avec -hwaccel $hwaccel (${e.message}), nouvel essai en décodage logiciel" }
+            reset()
             run(null)
         }
         subs.forEach { it.progress.complete() }

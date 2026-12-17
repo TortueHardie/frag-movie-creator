@@ -122,6 +122,8 @@ Ajouter un détecteur : implémenter `SignalDetectorFactory`, déclarer la class
 
 Un détecteur qui lit des images déclare ses zones dans `prepare()` auprès de `ctx.frames` (`FrameSampler`) plutôt que de lancer son propre FFmpeg : tous ceux qui demandent la même cadence se partagent alors un seul décodage de la capture, et deux zones identiques ne sont découpées qu'une fois.
 
+Le son ne vaut pas la peine d'être partagé : recopier une fois les pistes demandées (essayé le 15/12/2026) n'a rien gagné, ni au repos (1479 s contre 1458 s sur une partie de 2 h 41) ni à deux analyses à la fois (1912 s dans les deux cas) ; la passe vidéo fait 24 min sur 24,5 et la lecture du son se cache derrière. Gagné ensuite : le décodage GPU qui ne rapatrie que les images gardées (voir `FrameSampler`, passe vidéo 24 min → 19 min à deux analyses, détections identiques).
+
 ## Licences livrées
 
 Les composants livrés avec l'installeur (FFmpeg, le runtime Java, YAMNet, les bibliothèques) et leurs licences sont

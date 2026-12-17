@@ -1,0 +1,108 @@
+id: marathon
+displayName: Marathon
+
+match:
+  pathContains: ["Marathon"]
+  priority: 10
+
+window: { size: 1s, hop: 500ms }
+
+# Les pistes sont désignées par leur rôle (mix, jeu, micro) : le bon choix se fait tout seul.
+detectors:
+  - id: game-audio
+    type: audio-loudness
+    weight: 0.7
+    normalization: { lowPercentile: 0.5, highPercentile: 0.98, minSpread: 10 }
+    params: { role: game, localBaseline: 20s }
+
+  - id: mic-audio
+    type: audio-loudness
+    weight: 0.3
+    normalization: { lowPercentile: 0.8, highPercentile: 0.99, minSpread: 12 }
+    params: { role: mic, optional: true }
+
+  # Kill = Coureur mis à terre par le joueur (choix du joueur), lu par l'OCR de Windows dans le fil de récompenses sous
+  # le réticule : « COUREUR À TERRE | 21 EXP ». Une nouvelle ligne s'ajoute en haut et pousse les précédentes vers le
+  # bas (maxDrop). Les lignes « [ASSISTANCE] » (mise à terre par un coéquipier) sont écartées ; « COUREUR ÉLIM. » et
+  # « COUP DE GRÂCE » achèvent une mise à terre et ne comptent pas. Les bots (UESC, NID) ne sont pas des Coureurs.
+  # Zone mesurée sur des captures 21:9 (3440x1440, et 2560x1440 où la même image est resserrée). Jeu en français : pour
+  # une autre langue, la langue de l'OCR et les libellés traduits.
+  - id: game-events
+    type: ocr-log
+    weight: 0
+    eventBoosts: { kill: 0.8 }
+    params:
+      # Zone serrée à gauche à dessein : les lignes sont centrées, et « [ASSISTANCE] » rallonge la sienne, dont le début
+      # « COUREUR » tombe alors hors de la zone. Une ligne d'assistance lue à moitié ne peut donc pas passer pour un kill.
+      region: { x: 0.4186, y: 0.735, width: 0.119, height: 0.095 }
+      # referenceHeight fixe aussi l'agrandissement avant l'OCR (×2 en 1440p) ; referenceWidth donne le format 21:9 de
+      # la mesure.
+      referenceHeight: 2880
+      referenceWidth: 6880
+      anchor: center
+      language: fr-FR
+      rules:
+        # Règle sans type, en premier : la ligne est écartée. « ASSISTANCE » est souvent lu à moitié (« T NCE] »).
+        - match: [ASSIST, SSISTAN, SISTANCE, TANCE, TERREASS]
+        - kind: kill
+          match: [COUREURATERRE]
+      # Écart entre deux lignes du fil, en pixels de la zone agrandie (27 px de vidéo).
+      rowPitch: 54
+      rowTolerance: 20
+      maxDrop: 2
+      # Une seule lecture suffit : sur fond clair, l'OCR ne lit parfois la ligne qu'une image sur les six où elle est là.
+      hold: 4s
+      minSightings: 1
+      sampling: fps
+      fps: 2.0
+
+  # Prises de parole sur la piste micro : un moment n'est jamais coupé au milieu d'une phrase ou d'un rire.
+  - id: voice
+    type: voice-activity
+    weight: 0
+    params: { role: mic, optional: true, silenceDb: -50 }
+
+  # Rires et exclamations sur le micro (IA locale YAMNet) : deviennent des moments à garder, et ne sont jamais coupés.
+  - id: reactions
+    type: audio-events
+    weight: 0
+    eventBoosts: { laughter: 0.7, shout: 0.35 }
+    params: { role: mic, optional: true }
+
+selection:
+  keepWhole: [speech, laughter]
+  maxExtension: 8s
+  threshold: 0.55
+  mergeGap: 4s
+  preRoll: 3s
+  postRoll: 2s
+  minClip: 4s
+  maxClip: 20s
+  target: { totalDuration: 60s }
+
+edit:
+  # Webcam en incrustation (16:9, format source) : le minuteur, les objectifs, la boussole, l'équipe et les capacités
+  # occupent les autres bords ; le coin haut gauche est libre.
+  webcam: { corner: top-left }
+  style: story
+  story:
+    scenes: { gap: 12s, maxLength: 45s }
+    jumpCuts: { minGap: 1500ms, breath: 300ms, deadScore: 0.35, alternateZoom: 1.08 }
+    coldOpen: { enabled: true, length: 3s }
+    punchIn: { amount: 0.15, on: [laughter, shout] }
+    shake: { amplitude: 0.012, events: [kill] }
+    sfx: { enabled: true, whooshVolume: 0.35, impactVolume: 0.5 }
+    labels: { enabled: true }
+    slowMo: { enabled: true, factor: 0.5, onlyStrong: true }
+    captions: { model: models/ggml-large-v3-turbo-q5_0.bin, fallbackModels: [models/ggml-large-v3-q5_0.bin], language: fr, maxChars: 18 }
+  order: chronological
+  transition: { type: fade, duration: 300ms }
+  loudnessLufs: -14
+  formats: ["source"]
+  fps: 60
+
+montage:
+  killStyle:
+    # Ni round ni ace dans Marathon : jeu d'extraction, un combat ne se termine pas sur un nombre de kills.
+    aceKills: 99
+    clutchKills: 99

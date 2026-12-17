@@ -216,6 +216,24 @@ recompter (sans lui, une élimination poussée par un « KNOCKED DOWN » comptai
 - Le compteur lui-même (chiffres de ~6 px en 480p) n'est pas lisible par l'OCR de Windows. Morts du joueur non lues :
   aucune dans ces captures.
 
+## Fil de récompenses (Marathon)
+
+Le profil `marathon` lit avec `ocr-log` le fil de récompenses affiché sous le réticule. Jeu en français.
+
+Vitesse (16/12/2026, partie de 2 h 41 en 3440x1440) : `-hwaccel auto` rapatriait les 60 images par seconde avant de n'en garder que 2. Le décodage D3D11 qui garde les images sur le GPU jusqu'à `fps` donne les mêmes pixels (même empreinte) en 23 s au lieu de 80 s sur 5 min, à 7 s de processeur ; le logiciel (`hwaccel: none`) fait 29 s mais mobilise 90 % du processeur (kills identiques). C'est le défaut de `hwaccel: auto`, rien à régler.
+
+- **Le kill, c'est la mise à terre** (choix du joueur, comme Apex) : « COUREUR À TERRE » donne le `kill`. L'élimination
+  et le coup de grâce qui suivent ne comptent pas. Les ennemis de l'environnement (UESC) ne sont pas comptés.
+- **Les assistances sont écartées** : « COUREUR À TERRE [ASSISTANCE] » est la même ligne rallongée, et le mot est
+  souvent lu à moitié (« T NCE] »). Les lignes sont centrées : la zone lue est serrée à gauche, si bien que le début
+  « COUREUR » d'une ligne d'assistance en sort.
+- La nouvelle ligne arrive en haut et pousse les anciennes vers le bas (`maxDrop: 2`). Sur fond clair, l'OCR ne lit
+  parfois la ligne qu'une image sur six : une lecture suffit (`minSightings: 1`) et une ligne est retenue `hold: 4s`
+  sans être relue, pour ne pas la recompter.
+- Zone mesurée sur des captures 3440x1440 et 2560x1440 (21:9 écrasé) en français. Le 16:9 natif et l'anglais ne sont
+  pas vérifiés.
+- L'environnement et les menus affichent aussi « Coureur » et « à terre » : seule la zone du fil est lue.
+
 ## Voix et rires
 
 - `voice-activity` : prises de parole sur la piste micro. Avec `selection.keepWhole: [speech, laughter]`, un moment
