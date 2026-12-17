@@ -133,7 +133,15 @@ class ProfileRepositoryTest : FunSpec({
 
     test("les profils du dépôt sont valides") {
         val repo = ProfileRepository.loadDirectory(Path("../config/profiles"))
-        repo.all().map { it.id }.toSet() shouldBe setOf("apex", "default", "lol", "valorant", "cs2", "wardogs", "fortnite")
+        repo.all().map { it.id }.toSet() shouldBe setOf("apex", "default", "lol", "valorant", "cs2", "wardogs", "fortnite", "marathon")
+    }
+
+    test("marathon : une capture dont le chemin dit « Marathon » prend le profil Marathon, kills lus à l'écran") {
+        val repo = ProfileRepository.loadDirectory(Path("../config/profiles"))
+        repo.resolve(Path("D:/Vidéo/Recordings/MARATHON 2026-12-11 21-20-26.mp4"), null).id shouldBe "marathon"
+        val events = repo.byId("marathon").detectors.single { it.id == "game-events" }
+        events.type shouldBe "ocr-log"
+        events.eventBoosts.keys shouldBe setOf("kill")
     }
 
     test("une capture de Counter-Strike 2 prend le profil cs2") {

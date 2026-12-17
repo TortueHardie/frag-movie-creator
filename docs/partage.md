@@ -126,7 +126,7 @@ kills.
   compteur de kills) descendent avec lui : rien ne passe sous la webcam.
 - **16:9 et format source** : incrustation dans un coin, 24 % de la largeur, coins arrondis et liseré blanc ; le jeu
   reste entier. Le coin est celui que le HUD du jeu laisse libre, choisi dans chaque profil : haut gauche pour WARDOGS
-  (la mini-carte est en bas à gauche), Apex, Fortnite et League of Legends ; bas gauche pour VALORANT, CS2 et les
+  (la mini-carte est en bas à gauche), Apex, Fortnite, Marathon et League of Legends ; bas gauche pour VALORANT, CS2 et les
   autres jeux.
 - **Les effets ne touchent que le jeu** : zoom, punch-in, secousse, flous, whip pan, flash, couleurs boostées et
   étalonnage. La webcam suit la chronologie du plan (au ralenti avec lui, figée avec lui) mais reste fixe et nette.
