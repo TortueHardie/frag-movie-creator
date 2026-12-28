@@ -23,6 +23,17 @@ detectors:
     normalization: { lowPercentile: 0.8, highPercentile: 0.99, minSpread: 12 }
     params: { role: mic, optional: true }
 
+  # Kills et morts du joueur, tels qu'Outplayed les a reçus du jeu : aucune image analysée. Mesuré sur deux ARAM entières
+  # (verite/lol/) : 10 kills sur 10, 17 morts sur 17, aucun en trop, 0 à 2 s après le changement du compteur à l'écran.
+  # Sans Outplayed (OBS…), le signal est absent : seul le son choisit alors les moments. Pas de bonus aux assistances :
+  # une ARAM en compte une vingtaine, elles passaient devant les kills.
+  - id: game-events
+    type: outplayed-events
+    weight: 0
+    eventBoosts: { kill: 0.8 }
+    params:
+      kinds: { kill: kill, death: death, assist: assist }
+
   # Prises de parole sur la piste micro : un moment n'est jamais coupé au milieu d'une phrase ou d'un rire.
   - id: voice
     type: voice-activity
