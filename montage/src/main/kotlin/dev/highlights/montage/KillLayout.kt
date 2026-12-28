@@ -306,7 +306,8 @@ object KillLayout {
             salience = array(music.salience, 0.0),
             sections = music.sections.map { it.copy(startBeat = remap(it.startBeat), endBeat = remap(it.endBeat)) },
             dropBeat = remap(music.dropBeat),
-            virtualBeats = all.indices.filter { !all[it].second }.toSet(),
+            // Ceux d'un ajout précédent le restent, à leur nouvelle place.
+            virtualBeats = all.indices.filter { !all[it].second }.toSet() + music.virtualBeats.map(::remap),
         )
     }
 

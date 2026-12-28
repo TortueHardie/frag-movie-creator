@@ -118,6 +118,7 @@ fun App(state: UiState, actions: UiActions, jobsOpenAtStart: Boolean = false) {
         state.moments?.let { step -> state.session?.let { session -> MomentsFlowWindow(step, state, session, actions) } }
         state.publish?.let { PublishDialog(it, actions) }
         state.error?.let { ErrorDialog(it, actions) }
+        state.relocation?.let { RelocationDialog(it, actions) }
         state.memoryWarning?.let { MemoryDialog(it, actions) }
         state.report?.let { ReportDialog(it, actions) }
         if (state.report == null) state.crash?.let { CrashDialog(it, actions) }

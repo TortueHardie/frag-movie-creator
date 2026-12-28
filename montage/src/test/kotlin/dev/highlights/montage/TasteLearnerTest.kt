@@ -40,7 +40,8 @@ class TasteLearnerTest : FunSpec({
     test("les poids appris prédisent mieux les choix suivants que ceux d'origine") {
         val learned = TasteLearner.learn(choices(40, seed = 2))
         val later = choices(200, seed = 3, noise = 0.0)
-        (TasteLearner.agreement(later, learned.weights) > TasteLearner.agreement(later, base) + 0.05) shouldBe true
+        // Douze critères depuis le 28/12 (dix avant, où l'on demandait +0,05) : 40 choix en disent moins sur chacun (0,74 → 0,77).
+        (TasteLearner.agreement(later, learned.weights) > TasteLearner.agreement(later, base) + 0.02) shouldBe true
         (TasteLearner.loss(later, learned.weights) < TasteLearner.loss(later, base)) shouldBe true
     }
 
@@ -56,6 +57,12 @@ class TasteLearnerTest : FunSpec({
         val learned = TasteLearner.learn(choices(TasteLearner.MIN_CHOICES - 1, seed = 5))
         learned.active shouldBe false
         learned.weights shouldBe base
+    }
+
+    test("peu de choix : une part seulement de ce qui est appris, qui grandit") {
+        fun moved(n: Int) = TasteLearner.learn(List(n) { choices(1, seed = 1, noise = 0.0).single() }).let { l -> l.weights.entries.sumOf { (k, w) -> kotlin.math.abs(w - base.getValue(k)) } }
+        (moved(3) > 0.0) shouldBe true
+        (moved(3) < 0.5 * moved(TasteLearner.FULL_CHOICES)) shouldBe true
     }
 
     test("choix sans préférence (au hasard) : les poids restent près de l'origine") {

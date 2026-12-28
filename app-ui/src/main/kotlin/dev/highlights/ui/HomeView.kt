@@ -200,6 +200,7 @@ fun GameView(state: UiState, session: SessionState, actions: UiActions, modifier
                 Button(onClick = actions::analyze, enabled = state.canAnalyze) { Text(tr("ui.settings.reanalyze")) }
             }
         }
+        LostCaptureCard(state, actions)
         TimelineCard(session, state.settings.threshold, actions, playhead = state.player?.takeIf { it.entry == session.shownEntry }?.position)
         Text(tr("ui.game.make"), style = MaterialTheme.typography.titleLarge)
         val kills = session.eventCounts["kill"] ?: 0

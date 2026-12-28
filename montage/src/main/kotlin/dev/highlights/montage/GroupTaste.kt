@@ -28,11 +28,17 @@ enum class GroupTrait(val key: String) {
 
     ACE("ace"),
     CLUTCH("clutch"),
+
+    /** Ennemi qui ne se voit pas à l'image (fumée, mur, flash) : voir [PictureInspector]. */
+    HIDDEN("hidden"),
     ;
     // Pas de sorte « kill aussitôt payé » : retirée le 19/11 à la demande du joueur ; une vieille correction qui
     // la porte la voit ignorée par [byKey].
 
     companion object {
+        /** Lisibilité ([KillTraits.view]) sous laquelle on ne voit pas l'ennemi. */
+        private const val HIDDEN_VIEW = 0.2
+
         fun byKey(key: String): GroupTrait? = entries.firstOrNull { it.key == key }
 
         /** Sortes de [group], d'après ce que l'analyse et l'inspection en savent ([KillGroup.traits], [KillGroup.outcome]). */
@@ -43,6 +49,7 @@ enum class GroupTrait(val key: String) {
             if (group.traits.any { it.flick >= KillTraits.STRONG_FLICK }) add(FLICK)
             if (group.outcome.ace) add(ACE)
             if (group.outcome.clutch) add(CLUTCH)
+            if (group.traits.isNotEmpty() && group.traits.all { it.view != null && it.view < HIDDEN_VIEW }) add(HIDDEN)
         }
     }
 }
@@ -90,8 +97,11 @@ data class LearnedGroupTaste(
  * descente de gradient : un comptage, donc déterministe et explicable (« 4 flicks gardés, aucun écarté »).
  */
 object GroupTasteLearner {
-    /** En dessous, aucune préférence : deux ou trois corrections ne disent pas un goût. */
-    const val MIN_EDITS = 5
+    /** Dès la première correction, si elle porte sur assez de groupes d'une sorte ([MIN_ACTIONS]). */
+    const val MIN_EDITS = 1
+
+    /** Corrections à partir desquelles une préférence compte en entier ; avant, une part qui grandit (une : 20 %). */
+    const val FULL_EDITS = 5
 
     /** Groupes écartés ou gardés d'une sorte en dessous desquels elle n'a pas de bonus. */
     const val MIN_ACTIONS = 3
@@ -119,7 +129,9 @@ object GroupTasteLearner {
     const val MAX_TOTAL = 1.0
 
     fun learn(edits: List<TasteEdit>, minEdits: Int = MIN_EDITS): LearnedGroupTaste {
+        // La même correction rendue plusieurs fois (autre format, nouvel essai) n'en est qu'une.
         val usable = edits.filter { e -> e.groups.isNotEmpty() && e.groups.any { it.action != GroupAction.NONE } }
+            .distinctBy { e -> listOf(e.profile, e.music, e.excluded.toSet(), e.forced.toSet(), e.groups) }
         val groups = usable.flatMap { it.groups }
         val actions = GroupTrait.entries.associateWith { t -> groups.count { t.key in it.traits && it.action != GroupAction.NONE } }
         if (usable.size < minEdits) return LearnedGroupTaste(emptyMap(), actions, usable.size, active = false)
@@ -127,7 +139,7 @@ object GroupTasteLearner {
         val baseline = mean(groups)
         val bonus = GroupTrait.entries.filter { actions.getValue(it) >= MIN_ACTIONS }.associateWith { t ->
             (GAIN * (mean(groups.filter { t.key in it.traits }) - baseline)).coerceIn(-MAX_BONUS, MAX_BONUS).roundTo(3)
-        }.filterValues { abs(it) >= MIN_BONUS }
+        }.filterValues { abs(it) >= MIN_BONUS }.mapValues { (_, b) -> (b * (usable.size.toDouble() / FULL_EDITS).coerceAtMost(1.0)).roundTo(3) }
         log.info { "Préférences de groupes apprises sur ${usable.size} corrections : $bonus" }
         return LearnedGroupTaste(bonus, actions, usable.size, active = true)
     }

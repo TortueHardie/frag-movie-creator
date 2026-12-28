@@ -11,9 +11,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Emplacement d'un clip dans la musique : temps [startBeat] inclus à [endBeat] exclu, coupes sur les temps.
- * [dropBeat] : la drop tombe dans ce slot, le kill doit y atterrir.
+ * [dropBeat] : la drop tombe dans ce slot, le kill doit y atterrir. [held] : plan tenu d'une partie rapide
+ * ([dev.highlights.core.model.FastParts.phraseBars]).
  */
-data class CutSlot(val startBeat: Int, val endBeat: Int, val section: Int, val dropBeat: Int? = null) {
+data class CutSlot(val startBeat: Int, val endBeat: Int, val section: Int, val dropBeat: Int? = null, val held: Boolean = false) {
     val beats: Int get() = endBeat - startBeat
 }
 
@@ -101,7 +102,34 @@ object CutGrid {
                 else -> tileForward(slots, s.startBeat, s.endBeat, l, si, minBeats)
             }
         }
-        return slots
+        return if (fast == null) slots else withHolds(slots, music, fast)
+    }
+
+    /**
+     * Respirations des parties rapides : la dernière mesure de chaque phrase ([FastSections.Rhythm.phraseBars]) devient un
+     * seul plan. Seulement où les plans font une demi-mesure ou moins : une partie déjà en plans d'une mesure respire.
+     */
+    internal fun withHolds(slots: List<CutSlot>, music: MusicAnalysis, fast: FastSections.Rhythm): List<CutSlot> {
+        if (fast.phraseBars < 2) return slots
+        val out = mutableListOf<CutSlot>()
+        var i = 0
+        while (i < slots.size) {
+            val s = slots[i]
+            val section = music.sections[s.section]
+            val bar = (s.startBeat - section.startBeat) / 4
+            if (s.section in fast.sections && s.dropBeat == null && s.beats <= 2 && (s.startBeat - section.startBeat) % 4 == 0 && bar % fast.phraseBars == fast.phraseBars - 1) {
+                val end = s.startBeat + 4
+                val run = slots.drop(i).takeWhile { it.section == s.section && it.dropBeat == null && it.endBeat <= end }
+                if (run.size > 1 && run.last().endBeat == end) {
+                    out += CutSlot(s.startBeat, end, s.section, held = true)
+                    i += run.size
+                    continue
+                }
+            }
+            out += s
+            i++
+        }
+        return out
     }
 
     /** Temps de contexte avant un kill ([CutSettings.minLead]), au moins un. */

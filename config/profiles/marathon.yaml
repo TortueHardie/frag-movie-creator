@@ -25,8 +25,9 @@ detectors:
   # le réticule : « COUREUR À TERRE | 21 EXP ». Une nouvelle ligne s'ajoute en haut et pousse les précédentes vers le
   # bas (maxDrop). Les lignes « [ASSISTANCE] » (mise à terre par un coéquipier) sont écartées ; « COUREUR ÉLIM. » et
   # « COUP DE GRÂCE » achèvent une mise à terre et ne comptent pas. Les bots (UESC, NID) ne sont pas des Coureurs.
-  # Zone mesurée sur des captures 21:9 (3440x1440, et 2560x1440 où la même image est resserrée). Jeu en français : pour
-  # une autre langue, la langue de l'OCR et les libellés traduits.
+  # Zone mesurée sur des captures 21:9 (3440x1440, et 2560x1440 où la même image est resserrée). Jeu en français ou en
+  # anglais (« RUNNER DOWN | +10 XP », « [ASSIST] », vérifié en 2580x1080, verite/marathon/) ; pour une autre langue, la
+  # langue de l'OCR et les libellés traduits.
   - id: game-events
     type: ocr-log
     weight: 0
@@ -45,7 +46,7 @@ detectors:
         # Règle sans type, en premier : la ligne est écartée. « ASSISTANCE » est souvent lu à moitié (« T NCE] »).
         - match: [ASSIST, SSISTAN, SISTANCE, TANCE, TERREASS]
         - kind: kill
-          match: [COUREURATERRE]
+          match: [COUREURATERRE, RUNNERDOWN]
       # Écart entre deux lignes du fil, en pixels de la zone agrandie (27 px de vidéo).
       rowPitch: 54
       rowTolerance: 20

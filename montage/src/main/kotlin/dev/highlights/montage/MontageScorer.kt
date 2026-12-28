@@ -42,6 +42,10 @@ data class MontageScore(
     val lull: Double? = null,
     /** Chaque plan est occupé par l'action (la mise en place, le kill, sa suite) plutôt que par l'attente. */
     val action: Double? = null,
+    /** On voit l'ennemi tomber : lisibilité des kills, la drop et l'ouverture comptant triple. Null si elle n'est pas mesurée. */
+    val picture: Double? = null,
+    /** Le montage respire : pas de longue suite de kills pressés sans un plan tenu. */
+    val relief: Double? = null,
     val details: Map<String, Double> = emptyMap(),
 ) {
     /** Les critères par nom (ceux de [MontageScorer.WEIGHTS]), null quand ils ne se mesurent pas sur ce montage. */
@@ -49,6 +53,7 @@ data class MontageScore(
         "sync" to sync, "accent" to accent, "restraint" to restraint,
         "variety" to variety, "fill" to fill, "pacing" to pacing, "coverage" to coverage,
         "opening" to opening, "lull" to lull, "action" to action,
+        "picture" to picture, "relief" to relief,
     )
 }
 
@@ -74,6 +79,14 @@ object MontageScorer {
     private val LULL_GOOD = 4.seconds
     private val LULL_BAD = 10.seconds
 
+    /** Kills à moins de [RUSH] l'un de l'autre : une suite pressée, un élan jusqu'à [RUSH_GOOD], une bouillie à [RUSH_BAD]. */
+    private val RUSH = 1.seconds
+    private val RUSH_GOOD = 8.seconds
+    private val RUSH_BAD = 24.seconds
+
+    /** Poids de la drop et de l'ouverture dans la lisibilité : ce sont les plans dont on se souvient. */
+    private const val KEY_SHOT_WEIGHT = 3.0
+
     /** Action autour d'un kill, en temps du montage : la mise en place qui y mène, puis l'impact et la notification. */
     private val ACTION_BEFORE = 1500.milliseconds
     private val ACTION_AFTER = 1.seconds
@@ -83,6 +96,7 @@ object MontageScorer {
         "sync" to 0.25, "restraint" to 0.20, "variety" to 0.15,
         "accent" to 0.10, "fill" to 0.10, "pacing" to 0.10, "coverage" to 0.10,
         "opening" to 0.10, "lull" to 0.10, "action" to 0.10,
+        "picture" to 0.20, "relief" to 0.15,
     )
 
     /** 1 jusqu'à [good], 0 à partir de [bad], linéaire entre les deux. */
@@ -197,11 +211,27 @@ object MontageScorer {
         }
         val action = 1.0 - idle.average()
 
+        // --- image : l'ennemi se voit-il ?
+        val views = plan.clips.mapIndexedNotNull { i, c ->
+            c.kills.mapNotNull { c.group.traitsOf(it).view }.takeIf { it.isNotEmpty() }
+                ?.let { it.average() to (if (i == 0 || c.slot.dropBeat != null) KEY_SHOT_WEIGHT else 1.0) }
+        }
+        val picture = if (views.isEmpty()) null else views.sumOf { it.first * it.second } / views.sumOf { it.second }
+
+        // --- relief : la plus longue suite de kills pressés.
+        var rushFrom = killTimes.firstOrNull() ?: Duration.ZERO
+        var longestRush = Duration.ZERO
+        killTimes.zipWithNext { a, b ->
+            if (b - a >= RUSH) rushFrom = b else longestRush = maxOf(longestRush, b - rushFrom)
+        }
+        val relief = falloff(longestRush, RUSH_GOOD, RUSH_BAD)
+
         val total = total(
             mapOf(
                 "sync" to sync, "accent" to accent, "restraint" to restraint,
                 "variety" to variety, "fill" to fill, "pacing" to pacing, "coverage" to coverage,
                 "opening" to opening, "lull" to lull, "action" to action,
+                "picture" to picture, "relief" to relief,
             ),
             plan.settings.scoreWeights ?: WEIGHTS,
         )
@@ -217,6 +247,8 @@ object MontageScorer {
             opening = opening.roundTo(3),
             lull = lull.roundTo(3),
             action = action.roundTo(3),
+            picture = picture?.roundTo(3),
+            relief = relief.roundTo(3),
             details = mapOf(
                 "clips" to plan.clips.size.toDouble(),
                 "ancreEcartMoyenMs" to anchorGaps.map { it.inWholeMicroseconds / 1000.0 }.average().roundTo(1),
@@ -229,6 +261,7 @@ object MontageScorer {
                 "gelSecondes" to (frozen.inWholeMilliseconds / 1000.0).roundTo(2),
                 "premierKillSecondes" to (firstKill.inWholeMilliseconds / 1000.0).roundTo(2),
                 "plusLongTrouSecondes" to (longestLull.inWholeMilliseconds / 1000.0).roundTo(2),
+                "plusLongueSuitePresseeSecondes" to (longestRush.inWholeMilliseconds / 1000.0).roundTo(2),
                 "horsActionParPlan" to idle.average().roundTo(3),
                 "horsActionMax" to (idle.maxOrNull() ?: 0.0).roundTo(3),
             ),

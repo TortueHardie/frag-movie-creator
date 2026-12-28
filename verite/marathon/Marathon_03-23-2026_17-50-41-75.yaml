@@ -1,0 +1,18 @@
+# Vérité terrain relevée à l'image (28/12/2026), deux images par seconde sur tout le clip. Un kill = une mise à terre par
+# le joueur (TAUPEHARDIE), vue à deux endroits de l'écran : la ligne « TAUPEHARDIE → adversaire » du journal des combats
+# (à gauche, que le détecteur ne lit pas) et « RUNNER DOWN | +10 XP » sous le réticule. Instants à 0,5 s près.
+# « RUNNER ELIM » à 14 s achève la seconde mise à terre : pas un kill de plus.
+capture: { name: Marathon_03-23-2026_17-50-41-75.mp4, sizeBytes: 28088613, duration: 18.027s }
+profile: marathon
+tolerance: 3s
+validated: null
+note: "Clip Outplayed entier, 2580x1080, jeu en anglais. Relevé à l'image, pas encore relu par le joueur."
+kinds: [kill]
+events:
+  - { at: "4.0s", kind: kill, note: "RUNNER DOWN, ГАЛИНА_УЗУРПАТОР à terre" }
+  - { at: "10.0s", kind: kill, note: "RUNNER DOWN, REDACTED2685 à terre" }
+# Seuils = état mesuré (28/12). 1 kill sur 2, aucun faux (0 sur 2 avant la lecture du jeu en anglais). Manqué : 10.0s, dont la
+# ligne prend la place de celle du premier kill moins d'une seconde après sa disparition ; retenue `hold: 4s`, elle passe
+# pour la même ligne.
+thresholds:
+  game-events: { kill: { precision: 1.0, recall: 0.5 } }

@@ -168,4 +168,17 @@ class KillLayoutTest : FunSpec({
         p.clips.map { it.group.kills.last() } shouldBe listOf(900.seconds, 420.seconds, 60.seconds)
         check(p, layout)
     }
+
+    test("coupes ajoutées entre deux kills proches : les premiers temps de mesure restent ceux du morceau") {
+        val grid = KillLayout.withCuts(music, listOf(10.2.seconds, 10.7.seconds, 30.3.seconds))
+        grid.beats.indices.filter { grid.isDownbeat(it) }.map { grid.beats[it] } shouldBe
+            music.beats.indices.filter { music.isDownbeat(it) }.map { music.beats[it] }
+        // Chaque vrai temps garde sa mesure ; un temps ajouté est dans celle du temps d'avant.
+        music.beats.forEachIndexed { b, at -> grid.barOf(grid.beats.indexOf(at)) shouldBe music.barOf(b) }
+        grid.barOf(grid.beats.indexOf(10.2.seconds)) shouldBe music.barOf(20)
+        // Ajoutés en deux fois : la même grille.
+        val twice = KillLayout.withCuts(KillLayout.withCuts(music, listOf(30.3.seconds)), listOf(10.2.seconds, 10.7.seconds))
+        twice.beats shouldBe grid.beats
+        twice.virtualBeats shouldBe grid.virtualBeats
+    }
 })

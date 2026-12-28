@@ -1,6 +1,7 @@
 package dev.highlights.montage
 
 import dev.highlights.core.model.AudioLayout
+import dev.highlights.core.model.KillPicture
 import dev.highlights.core.model.KillStyle
 import dev.highlights.core.model.MatchCut
 import dev.highlights.core.model.MediaInfo
@@ -43,6 +44,7 @@ class InspectionCache(private val dir: Path) {
     private class Entry(val file: Path, val stamp: Pair<Long, Long>?, val stored: StoredInspections) {
         val kills = ConcurrentHashMap(stored.kills)
         val aims = ConcurrentHashMap(stored.aims)
+        val pictures = ConcurrentHashMap(stored.pictures)
         @Volatile var changed = false
     }
 
@@ -73,6 +75,18 @@ class InspectionCache(private val dir: Path) {
         entry.changed = true
     }
 
+    /** Contour visible gardé pour le kill [kill] ([PictureInspector]) ; null s'il faut le mesurer. */
+    fun picture(media: MediaInfo, kill: Duration, settings: KillPicture): Double? = entry(media)?.pictures?.get(pictureKey(kill, settings))
+
+    fun putPicture(media: MediaInfo, kill: Duration, settings: KillPicture, share: Double) {
+        val entry = entry(media) ?: return
+        entry.pictures[pictureKey(kill, settings)] = share
+        entry.changed = true
+    }
+
+    /** Les seuils n'y sont pas : ils se relisent sur la mesure gardée. */
+    private fun pictureKey(kill: Duration, settings: KillPicture) = digest("${kill.inWholeNanoseconds}|${settings.region}|${settings.hue}")
+
     /** Écrit les captures dont une mesure a changé. Un échec n'empêche pas le montage : on remesurera la prochaine fois. */
     fun flush() {
         for ((media, entry) in entries) {
@@ -81,11 +95,32 @@ class InspectionCache(private val dir: Path) {
             runCatching {
                 dir.createDirectories()
                 val tmp = entry.file.resolveSibling(entry.file.fileName.toString() + ".tmp")
-                val stored = StoredInspections(VERSION, entry.stamp?.first ?: 0, entry.stamp?.second ?: 0, HashMap(entry.kills), HashMap(entry.aims))
+                val stored = StoredInspections(VERSION, entry.stamp?.first ?: 0, entry.stamp?.second ?: 0, HashMap(entry.kills), HashMap(entry.aims), HashMap(entry.pictures))
                 GZIPOutputStream(tmp.outputStream()).bufferedWriter().use { it.write(json.encodeToString(StoredInspections.serializer(), stored)) }
                 tmp.moveTo(entry.file, overwrite = true)
             }.onFailure { log.warn { "Inspections de ${media.fileName} non gardées ($dir) : ${it.message}" } }
         }
+    }
+
+    /**
+     * La capture [from] est maintenant en [to] (même fichier, déplacé) : ses mesures la suivent, rangées sous le nouveau
+     * chemin et la nouvelle date. Sans mesures gardées, ou si [to] en a déjà, rien ne change ; un échec ne coûte que de
+     * remesurer.
+     */
+    fun relocate(from: Path, to: Path) {
+        val target = to.toAbsolutePath().normalize()
+        val stamp = stamp(target) ?: return
+        val old = dir.resolve("${digest(from.toAbsolutePath().normalize().toString().lowercase())}.json.gz")
+        val new = dir.resolve("${digest(target.toString().lowercase())}.json.gz")
+        if (old == new || !old.exists() || load(target, stamp).stored.let { it.kills.isNotEmpty() || it.aims.isNotEmpty() }) return
+        runCatching {
+            val stored = GZIPInputStream(old.inputStream()).bufferedReader().use { json.decodeFromString(StoredInspections.serializer(), it.readText()) }
+            if (stored.version != VERSION || stored.sizeBytes != stamp.first) return
+            val tmp = new.resolveSibling(new.fileName.toString() + ".tmp")
+            GZIPOutputStream(tmp.outputStream()).bufferedWriter().use { it.write(json.encodeToString(StoredInspections.serializer(), stored.copy(modifiedAtMillis = stamp.second))) }
+            tmp.moveTo(new, overwrite = true)
+            entries.remove(target)
+        }.onFailure { log.warn { "Inspections de ${from.fileName} non reprises pour $target : ${it.message}" } }
     }
 
     /** Mesures gardées de la capture, chargées une fois ; null si on ne peut pas dater la capture (rien n'est gardé). */
@@ -107,9 +142,9 @@ class InspectionCache(private val dir: Path) {
         return Entry(file, stamp, stored ?: StoredInspections(VERSION, stamp.first, stamp.second))
     }
 
-    // La source d'un kill ne change rien à sa mesure : hors de la clé, les inspections déjà faites restent valables.
+    // La source d'un kill et sa lisibilité ne changent rien à sa mesure : hors de la clé, les inspections déjà faites restent valables.
     private fun killKey(kill: Duration, traits: KillTraits, align: ShotAlign, style: KillStyle, layout: AudioLayout) =
-        digest("${kill.inWholeNanoseconds}|${traits.copy(source = null)}|$align|${style.flick}|${style.flickFrom}|${style.flickTo}|$layout")
+        digest("${kill.inWholeNanoseconds}|${traits.copy(source = null, view = null).toString().replace(", view=null", "")}|$align|${style.flick}|${style.flickFrom}|${style.flickTo}|$layout")
 
     /** Le modèle d'arme en main compte par son contenu : le remplacer refait les poses. */
     private fun aimKey(group: KillGroup, settings: MatchCut): String {
@@ -138,6 +173,7 @@ internal data class StoredInspections(
     val modifiedAtMillis: Long,
     val kills: Map<String, StoredKill> = emptyMap(),
     val aims: Map<String, StoredAim> = emptyMap(),
+    val pictures: Map<String, Double> = emptyMap(),
 )
 
 @Serializable

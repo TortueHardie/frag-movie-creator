@@ -50,7 +50,9 @@ class GroupTasteTest : FunSpec({
     test("sortes d'un groupe : multi-kill, tête, one tap, flick, ace, clutch") {
         GroupTrait.of(group(10)) shouldBe emptySet()
         GroupTrait.of(group(10, listOf(KillTraits(headshot = true, shots = 1), KillTraits(headshot = true, flick = 0.6)), RoundOutcome(ace = true, clutch = true, traded = true))) shouldBe
-            GroupTrait.entries.toSet()
+            GroupTrait.entries.toSet() - GroupTrait.HIDDEN
+        GroupTrait.of(group(10, listOf(plain.copy(view = 0.0)))) shouldBe setOf(GroupTrait.HIDDEN)
+        GroupTrait.of(group(10, listOf(plain.copy(view = 0.8)))) shouldBe emptySet()
         // Un seul des deux kills à la tête : le groupe n'est pas « à la tête ».
         GroupTrait.of(group(10, listOf(KillTraits(headshot = true), plain))) shouldBe setOf(GroupTrait.MULTI_KILL)
     }
@@ -67,7 +69,7 @@ class GroupTasteTest : FunSpec({
 
     test("bornes : une sorte ±MAX_BONUS, un groupe ±MAX_TOTAL") {
         val extreme = List(10) {
-            TasteEdit("t", "wardogs", "m", groups = listOf(
+            TasteEdit("t", "wardogs", "m", excluded = listOf("partie.mp4@$it"), groups = listOf(
                 TasteGroup(listOf("flick", "headshot", "oneTap"), GroupAction.FORCED),
                 TasteGroup(emptyList(), GroupAction.EXCLUDED),
                 TasteGroup(emptyList(), GroupAction.EXCLUDED),
@@ -77,6 +79,15 @@ class GroupTasteTest : FunSpec({
         learned.bonus.values.forEach { (kotlin.math.abs(it) <= GroupTasteLearner.MAX_BONUS) shouldBe true }
         learned.bonus.getValue(GroupTrait.FLICK) shouldBe GroupTasteLearner.MAX_BONUS
         learned.of(group(10, listOf(KillTraits(headshot = true, shots = 1, flick = 0.9)))) shouldBe GroupTasteLearner.MAX_TOTAL
+    }
+
+    test("dès la première correction, une préférence qui grandit ; la même correction rendue deux fois n'en est qu'une") {
+        fun edit(n: Int) = TasteEdit("t$n", "wardogs", "m", excluded = listOf("partie.mp4@$n"), groups = List(5) { TasteGroup(listOf("hidden"), GroupAction.EXCLUDED) } + List(10) { TasteGroup(emptyList(), GroupAction.NONE) })
+        fun hidden(edits: List<TasteEdit>) = GroupTasteLearner.learn(edits).bonus.getValue(GroupTrait.HIDDEN)
+        val one = hidden(listOf(edit(1)))
+        (one < 0.0 && one > -0.2) shouldBe true
+        (hidden(List(5) { edit(it) }) < 2 * one) shouldBe true
+        hidden(List(4) { edit(1) }) shouldBe one
     }
 
     test("trop peu de corrections : inactif, groupes inchangés") {

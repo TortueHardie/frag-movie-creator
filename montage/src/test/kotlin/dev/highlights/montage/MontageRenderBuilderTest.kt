@@ -437,8 +437,10 @@ class MontageRenderBuilderTest : FunSpec({
         g shouldContain "setpts=(PTS-STARTPTS)/0.5000,minterpolate=fps=60"
         // Les portions à vitesse normale gardent une simple conversion de cadence.
         g shouldNotContain "PTS-STARTPTS,minterpolate"
-        // Par défaut, aucune image n'est inventée.
-        build(plan()).filterGraph shouldNotContain "minterpolate"
+        // Par défaut, seul le ralenti de la drop, et seulement si la capture manque d'images.
+        val drop = plan().clips.indexOfFirst { it.slot.dropBeat != null }
+        Regex("""\[g(\d+)s\d+\]trim[^;]*minterpolate""").findAll(build(plan()).filterGraph).map { it.groupValues[1].toInt() }.toSet() shouldBe setOf(drop)
+        build(plan(settings.copy(slowMotion = settings.slowMotion.copy(interpolateDrop = false)))).filterGraph shouldNotContain "minterpolate"
     }
 
     test("compteur de kills : absent par défaut ; par plan 1, 2 puis 1 ; cumulé 1, 2, puis 3") {

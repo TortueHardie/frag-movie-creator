@@ -20,6 +20,7 @@ import dev.highlights.editing.SourceCutter
 import dev.highlights.editing.SourceCuts
 import dev.highlights.editing.story.SfxBank
 import dev.highlights.export.ExportResult
+import dev.highlights.export.LoudnessMaster
 import dev.highlights.export.OutputNamer
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.async
@@ -180,11 +181,14 @@ data class MontageReportClip(
 
 class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoders: EncoderSelector) {
     private val json = Json { prettyPrint = true }
+    private val clipTones = ClipTones(ffmpeg)
 
     suspend fun export(plan: MontagePlan, request: MontageExportRequest, progress: ProgressReporter): ExportResult {
         if (request.formats.isEmpty()) throw HighlightsException(Message("error.export.noFormat"))
         // Aperçu : même plan (même empreinte, mêmes images), réglages de rendu ramenés à l'aperçu.
         val signature = MontageVariants.signature(plan)
+        // Sur les captures d'origine, avant les passages réduits : l'aperçu a les couleurs du rendu final.
+        val tones = clipTones.measure(plan)
         if (request.preview) {
             val edit = MontagePreview.edit(request.edit)
             // Proxies : les mêmes plans, lus dans les passages réduits (géométrie à leur taille) ; le rapport garde le plan d'origine.
@@ -192,14 +196,14 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
             return render(
                 proxied,
                 request.copy(formats = listOf(MontagePreview.format(request.formats)), edit = edit, audioBitrate = MontagePreview.AUDIO_BITRATE, hwaccel = null),
-                MontagePreview.ENCODER, signature, progress, cuts.takeUnless { it.isEmpty },
+                MontagePreview.ENCODER, signature, progress, tones, cuts.takeUnless { it.isEmpty },
             )
         }
-        return render(plan, request, encoders.select().withMaxBitrate(request.edit.maxBitrate), signature, progress)
+        return render(plan, request, encoders.select().withMaxBitrate(request.edit.maxBitrate), signature, progress, tones)
     }
 
     private suspend fun render(
-        plan: MontagePlan, request: MontageExportRequest, encoder: EncoderProfile, signature: String, progress: ProgressReporter,
+        plan: MontagePlan, request: MontageExportRequest, encoder: EncoderProfile, signature: String, progress: ProgressReporter, tones: List<Tone?>,
         /** Entrées déjà prêtes (proxies d'aperçu) : pas de pré-découpe, les passages sont déjà petits. */
         ready: SourceCuts? = null,
     ): ExportResult {
@@ -230,6 +234,7 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
         for (format in request.formats) {
             val target = paths.videos.getValue(format)
             val temp = OutputNamer.tempFor(target)
+            val mastered = temp.resolveSibling("son_${temp.fileName}")
             val step = progress.child(tr("format.${format.name.lowercase()}.short"), (1.0 - CUT_WEIGHT - MOTION_WEIGHT) / request.formats.size)
             val script = request.workDir.resolve("montage_${format.name.lowercase()}.txt")
             val render = MontageRenderBuilder.build(
@@ -240,6 +245,8 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
                     captions = captions,
                     roundScores = request.roundScores,
                     webcams = request.webcams,
+                    master = !request.preview,
+                    tones = tones,
                 ),
             )
             script.writeText(render.filterGraph)
@@ -259,8 +266,15 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
                     val software = args.filterIndexed { i, arg -> arg != "-hwaccel" && (i == 0 || args[i - 1] != "-hwaccel") }
                     ffmpeg.run(render.command.copy(args = software), StdoutHandler.Lines(onLine))
                 }
-                temp.moveTo(target)
+                if (request.preview) {
+                    temp.moveTo(target)
+                } else {
+                    LoudnessMaster.apply(ffmpeg, temp, mastered, plan.settings.audio.loudnessLufs, request.audioBitrate)
+                    mastered.moveTo(target)
+                    temp.deleteIfExists()
+                }
             } catch (e: Throwable) {
+                mastered.deleteIfExists()
                 temp.deleteIfExists()
                 throw e
             }

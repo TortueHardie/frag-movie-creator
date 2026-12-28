@@ -117,6 +117,7 @@ import dev.highlights.montage.MontageEdits
 import dev.highlights.montage.MontageExportRequest
 import dev.highlights.montage.MontagePlan
 import dev.highlights.montage.MontagePlanner
+import dev.highlights.montage.PictureInspector
 import dev.highlights.montage.ThumbnailStyle
 import dev.highlights.montage.MontageReportMusic
 import dev.highlights.montage.MusicAnalysis
@@ -467,6 +468,7 @@ class HighlightPipeline(
                 now.toString(), planned.profile.id, key,
                 LayoutTasteLearner.contexts(music, auto.values.toList()), LayoutTasteLearner.contexts(music, final.values.toList(), chosen),
                 moved.size, added.size, removed.size,
+                sources = sourcesOf(planned),
             ),
         )
         if (added.isEmpty() && removed.isEmpty()) return
@@ -482,6 +484,10 @@ class HighlightPipeline(
             ),
         )
     }
+
+    /** Captures où le montage prend ses kills : ce qui dit que deux validations sont celles du même montage. */
+    private fun sourcesOf(planned: PlannedMontage): List<String> =
+        planned.candidates.map { it.media.path.fileName.toString() }.distinct().sorted()
 
     /**
      * « Placer les plans » avec des repères (étape 1) : la proposition [auto] et les repères finaux [final], chaque
@@ -505,6 +511,7 @@ class HighlightPipeline(
                 moved, added, removed,
                 cuts = ctx(IntentKind.CUT), slows = ctx(IntentKind.SLOW), transitions = ctx(IntentKind.TRANSITION),
                 showcase = final.showcases.takeIf { it.isNotEmpty() }?.flatMap { listOf(it.start.inWholeMilliseconds, it.end.inWholeMilliseconds) },
+                sources = sourcesOf(planned),
             ),
         )
     }
@@ -572,6 +579,9 @@ class HighlightPipeline(
 
     /** Analyses déjà faites : une capture inchangée n'est pas réanalysée. */
     val library = AnalysisLibrary(config.outputDir.resolve("sessions").resolve("library.json"))
+
+    /** Rattache les analyses à leurs captures déplacées, sans réanalyser. */
+    val relocator = CaptureRelocator(library, inspections, ::probe)
 
     /** Publication sur YouTube ; [browse] ouvre la page de connexion de Google. */
     fun youtube(browse: (java.net.URI) -> Unit): YouTubePublisher = YouTubePublisher(config, ffmpeg, { profiles }, browse)
@@ -1714,7 +1724,8 @@ class HighlightPipeline(
             }
         musicStep.complete()
         // Ressenti de chaque musique : dit par l'utilisateur, appris de ses réponses, ou la règle par défaut.
-        val feels = MusicFeels(musicFeelStore).let { f -> musics.associate { it.file to f.resolve(it) } }
+        val musicFeels = MusicFeels(musicFeelStore, settings.learnTaste)
+        val feels = musics.associate { it.file to musicFeels.resolve(it) }
         feels.forEach { (file, r) -> if (r.source != FeelSource.DEFAULT) log.info { "Ressenti de ${file.fileName} : ${r.feel} (${r.source}${r.probability?.let { p -> ", %.2f".format(p) } ?: ""})" } }
         fun feelOf(file: Path) = feels[file]?.feel ?: MusicFeel.AUTO
         // Montage des réactions : les réactions au micro deviennent les ancres des plans, classées par leur force.
@@ -1735,15 +1746,22 @@ class HighlightPipeline(
         val found = oneTaps?.groups ?: available
         // Les multi-kills étalés deviennent plusieurs plans (classement, aces et clutchs déjà tirés du groupe entier).
         val inspected = MontagePlanner.split(KillInspector(ffmpeg, inspections).inspect(found, settings, profile.audio, progress.child(tr("progress.kills"), 0.06)), settings)
+        // L'ennemi se voit-il au kill ? Le classement en tient compte.
+        val seen = PictureInspector(ffmpeg, inspections).inspect(inspected, settings)
         // Corrections de l'utilisateur : kills exclus retirés, groupes forcés ou épinglés marqués pour le planificateur.
         // Préférences de groupes apprises des corrections passées (sans effet sous GroupTasteLearner.MIN_EDITS).
-        val edited = groupTaste(settings).applyTo(MontageEdits.apply(inspected, options.constraints, settings.killStyle))
+        val corrected = groupTaste(settings).applyTo(MontageEdits.apply(seen, options.constraints, settings.killStyle))
             .let { KillTimingLearner.applyTo(it, timing, profile.id) }
+        // Kills choisis ou posés à la main : aucun n'est écarté. L'éditeur montre toujours tous les kills ([inspected]).
+        val byHand = options.onlyKills != null || options.constraints.layout != null || options.constraints.intents != null
+        val edited = if (byHand) corrected else PictureInspector.withoutHidden(corrected, settings.picture)
+        if (edited.size < corrected.size) log.info { "Image : ${corrected.size - edited.size} groupe(s) écarté(s), ennemi invisible au kill" }
         if (edited.isEmpty()) throw InputException(Message("error.montage.edit.allExcluded"))
         // La pose de l'arme ne sert qu'aux groupes qui peuvent entrer dans le montage : la lire coûte un décodage par groupe.
         // Ouverture vitrine : sa place est réservée dans la durée maximale, les kills se planifient dans le reste.
-        val planning = if (!settings.showcase.enabled) settings
-        else settings.copy(maxDuration = (settings.maxDuration - settings.showcase.length).coerceAtLeast(settings.maxDuration / 2))
+        val leaning = if (musicFeels.lean == 0.0) settings else settings.copy(fastParts = settings.fastParts.copy(lean = musicFeels.lean))
+        val planning = if (!settings.showcase.enabled) leaning
+        else leaning.copy(maxDuration = (settings.maxDuration - settings.showcase.length).coerceAtLeast(settings.maxDuration / 2))
         val groups = MatchCutter(ffmpeg, inspections).inspect(edited, settings, progress.child(tr("progress.aim"), 0.02), MontagePlanner.placeable(edited, musics, planning))
         val fromStart = options.fromStartMusics.map { it.toAbsolutePath().normalize() }.toSet()
         // Le réglage « depuis le début » de chaque musique, sauf si l'appel l'impose à toutes.

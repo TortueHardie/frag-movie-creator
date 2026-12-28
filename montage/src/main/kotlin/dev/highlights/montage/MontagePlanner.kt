@@ -108,6 +108,8 @@ data class KillTraits(
      * l'instant annoncé, jusqu'à 0,6 s en retard. [KillInspector] y cale le kill.
      */
     val fatal: Duration? = null,
+    /** Ennemi visible à l'image, de 0 (fumée, mur, flash) à 1 (net) ; null : pas regardé (voir [PictureInspector]). */
+    val view: Double? = null,
 ) {
     /** Un seul tir, à la tête : le kill des edits « onetaps ». */
     val oneTap: Boolean get() = headshot && shots == 1
@@ -149,12 +151,11 @@ data class RoundOutcome(val traded: Boolean = false, val ace: Boolean = false, v
     }
 }
 
-/** Origine d'un changement de vitesse : ralenti du kill d'ancrage, ou rampe qui ramène un kill sur un temps. */
 /**
- * [SLOW] : ralenti ; [RAMP] : rampe de vitesse d'un multi-kill ; [JUMP] : saut dans la source (jump cut à l'intérieur
- * d'un plan), joué en un instant : la portion n'est pas montrée.
+ * Origine d'un changement de vitesse. [SLOW] : ralenti du kill d'ancrage ; [RAMP] : rampe qui ramène un kill d'un
+ * multi-kill sur un temps ; [JUMP] : saut dans la source (jump cut à l'intérieur d'un plan), joué en un instant : la
+ * portion n'est pas montrée ; [FREEZE] : image figée du montage des morts (une image étirée, voir [FailMontage]).
  */
-/** [FREEZE] : image figée du montage des morts (une image de la source étirée, voir [FailMontage]). */
 enum class SpeedKind { SLOW, RAMP, JUMP, FREEZE }
 
 /** Portion de la source jouée à une vitesse différente de 1 : 0,5 = ralenti ×2, 1,1 = légèrement accéléré (speed ramp). */
@@ -242,8 +243,9 @@ data class MontageClip(
 }
 
 /** Variante d'un plan : échelle de grille imposée (null : choisie par [CutGrid.select]) et décalage de la place de la drop. */
-data class PlanVariant(val scale: Double? = null, val dropShift: Double = 0.0) {
-    override fun toString() = "grille ×${scale?.let { "%.0f".format(it) } ?: "auto"}, drop ${"%+.2f".format(dropShift)}"
+data class PlanVariant(val scale: Double? = null, val dropShift: Double = 0.0, val take: Take = Take.BASE) {
+    override fun toString() = "grille ×${scale?.let { "%.0f".format(it) } ?: "auto"}, drop ${"%+.2f".format(dropShift)}" +
+        (if (take == Take.BASE) "" else ", ${take.name.lowercase()}")
 
     companion object {
         val BASE = PlanVariant()
@@ -300,6 +302,9 @@ object MontagePlanner {
 
     /** Recul d'importance d'un slot dont un voisin porte déjà un clip qui se ressemble. */
     private const val MONOTONY_PENALTY = 0.5
+
+    /** Avance d'un plan tenu ([CutSlot.held]) sur les plans rapides de sa partie, dans le choix de la place d'un kill. */
+    private const val HELD_IMPORTANCE = 0.3
 
     /** Fenêtre où chercher la balle qui tue sur le compteur de munitions, autour de l'instant annoncé (voir [hudShots]). */
     private val HUD_FATAL_BEFORE = 1.seconds
@@ -362,7 +367,7 @@ object MontagePlanner {
      * Écart d'importance ([KillGroup.rank], en kills) en deçà duquel deux groupes peuvent échanger leurs places pour se
      * raccorder : un kill de plus, c'est une autre place dans la montée en puissance.
      */
-    private const val ORDER_TOLERANCE = 0.5
+    internal const val ORDER_TOLERANCE = 0.5
 
     /** Gain de note en dessous duquel le plan de base est gardé : on ne change pas pour du bruit. */
     internal const val MIN_GAIN = 0.005
@@ -457,13 +462,6 @@ object MontagePlanner {
         }
     }
 
-    /**
-     * Multi-kills découpés pour le montage (voir [MontageSettings.splitGap]) : un groupe dont deux kills consécutifs sont
-     * plus éloignés que l'écart voulu devient autant de parties, chacune un plan calé sur la musique. Chaque partie garde
-     * l'importance du combat entier (un triplé reste mis en avant, découpé ou non) ; l'issue du round (ace, clutch)
-     * revient à la dernière, celle qui le finit, les précédentes ne gardent que l'échange. La visée avant le premier kill
-     * va à la première partie, celle après le dernier à la dernière.
-     */
     /**
      * Ouverture « vitrine » ([ShowcaseOpening]) : plans sans kill ajoutés avant le premier plan, sur les temps de musique
      * qui le précèdent. Un passage par plan du montage, dans l'ordre, pris dans le calme qui précède ce qu'il montre ;
@@ -573,6 +571,13 @@ object MontagePlanner {
     private fun jumpable(c: MontageClip, cuts: CutSettings): Boolean =
         c.beats >= cuts.jumpMinBeats && c.slot.dropBeat == null && !c.matchCut && !c.leadIn.isPositive() && !c.group.marked
 
+    /**
+     * Multi-kills découpés pour le montage (voir [MontageSettings.splitGap]) : un groupe dont deux kills consécutifs sont
+     * plus éloignés que l'écart voulu devient autant de parties, chacune un plan calé sur la musique. Chaque partie garde
+     * l'importance du combat entier (un triplé reste mis en avant, découpé ou non) ; l'issue du round (ace, clutch)
+     * revient à la dernière, celle qui le finit, les précédentes ne gardent que l'échange. La visée avant le premier kill
+     * va à la première partie, celle après le dernier à la dernière.
+     */
     fun split(groups: List<KillGroup>, settings: MontageSettings): List<KillGroup> {
         if (!settings.splitGap.isPositive()) return groups
         return groups.flatMap { g ->
@@ -735,6 +740,7 @@ object MontagePlanner {
     /** Bonus de spectacle d'un groupe, en kills : tirs à la tête, flicks, kills enchaînés, ace, clutch ; une mort aussitôt après le coûte. */
     fun style(kills: List<Duration>, traits: List<KillTraits>, outcome: RoundOutcome, style: KillStyle): Double =
         traits.sumOf { (if (it.headshot) style.headshotBonus else 0.0) + style.flickBonus * it.flick } +
+            style.pictureBonus * (traits.mapNotNull { it.view }.takeIf { it.isNotEmpty() }?.average()?.let { 2 * it - 1 } ?: 0.0) +
             style.quickBonus * kills.zipWithNext().count { (a, b) -> b - a <= style.quickGap } +
             (if (outcome.ace) style.aceBonus else 0.0) + (if (outcome.clutch) style.clutchBonus else 0.0) -
             (if (outcome.traded) style.deathPenalty else 0.0)
@@ -941,7 +947,7 @@ object MontagePlanner {
             val offset = preferred[cell.first.section to cell.first.beats]
             // Partie rapide : contexte du rythme rapide autour du kill, jamais de ralenti (pas la place dans un temps). Le
             // plan de la drop en fait partie (« fast from the drop », 18/11) : le meilleur kill y tombe, sans ralenti.
-            val inFast = fast != null && cell.first.section in fast.sections
+            val inFast = fast != null && cell.first.section in fast.sections && !cell.first.held
             val s = if (inFast) fast!!.settings else settings
             val lead = if (inFast) beatsCeil(s.cuts.minLead, period).coerceAtLeast(1) else minLeadBeats
             val tail = if (inFast) beatsCeil(s.cuts.minTail, period).coerceAtLeast(1) else minTailBeats
@@ -1059,10 +1065,10 @@ object MontagePlanner {
     private fun chronological(groups: List<KillGroup>): List<KillGroup> =
         groups.sortedWith(compareBy(MediaInfo.RECORDING_ORDER) { g: KillGroup -> g.media }.thenBy { it.kills.first() })
 
-    private class Cell(var startBeat: Int, var endBeat: Int, val section: Int, val dropBeat: Int?) {
+    private class Cell(var startBeat: Int, var endBeat: Int, val section: Int, val dropBeat: Int?, val held: Boolean = false) {
         var group: KillGroup? = null
         val beats: Int get() = endBeat - startBeat
-        fun toSlot() = CutSlot(startBeat, endBeat, section, dropBeat)
+        fun toSlot() = CutSlot(startBeat, endBeat, section, dropBeat, held)
     }
 
     /** Attribue un groupe à chaque slot ; les multi-kills et réactions fusionnent des slots libres voisins. */
@@ -1077,7 +1083,7 @@ object MontagePlanner {
     ): List<Pair<CutSlot, KillGroup>> {
         val cuts = settings.cuts
         val period = music.beatPeriod
-        val cells = window.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat) }.toMutableList()
+        val cells = window.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat, it.held) }.toMutableList()
 
         fun inFast(section: Int) = fast != null && section in fast.sections
 
@@ -1090,7 +1096,8 @@ object MontagePlanner {
                 need(g, settings, period, minLeadBeats, minTailBeats, onDrop)
             }
 
-        fun importance(c: Cell) = (if (c.dropBeat != null) 10.0 else 0.0) + music.sections[c.section].intensity + 1e-4 * c.startBeat
+        // Un plan tenu se regarde : les meilleurs kills d'abord.
+        fun importance(c: Cell) = (if (c.dropBeat != null) 10.0 else 0.0) + (if (c.held) HELD_IMPORTANCE else 0.0) + music.sections[c.section].intensity + 1e-4 * c.startBeat
 
         /**
          * Recul d'un slot pour ce groupe : ses voisins déjà pourvus viennent-ils de la même capture, au même moment de
@@ -1100,7 +1107,7 @@ object MontagePlanner {
             if (!settings.varietyGap.isPositive()) return 0.0
             val similar = listOf(index - 1, index + 1).count { i ->
                 val neighbour = cells.getOrNull(i)?.group ?: return@count false
-                neighbour.media.path == g.media.path && (neighbour.kills.first() - g.kills.first()).absoluteValue < settings.varietyGap
+                Lookalikes.alike(neighbour, g, settings.varietyGap)
             }
             return MONOTONY_PENALTY * similar
         }
@@ -1256,7 +1263,7 @@ object MontagePlanner {
                         ?: victims.minByOrNull { cells[it].group!!.rank } ?: break
                     cells[index].group = g
                 }
-                pairUp(cells.filter { it.group != null }, settings, ::need)
+                pairUp(cells.filter { it.group != null }, settings) { g, c -> need(g, c.dropBeat != null, c.section) }
             }
             MontageOrder.CHRONOLOGICAL -> {
                 // Les groupes que l'utilisateur impose d'abord, puis les meilleurs.
@@ -1266,7 +1273,7 @@ object MontagePlanner {
                 val best = kept.firstOrNull { it.pin == MontagePin.Drop } ?: kept.maxByOrNull { it.rank }
                 // Le meilleur groupe sur la drop, les autres dans l'ordre de part et d'autre : possible si chaque côté a
                 // assez de plans. Sinon (grille qui ne s'y prête pas), l'ordre seul, comme avant.
-                val snapshot = cells.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat) }
+                val snapshot = cells.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat, it.held) }
                 fun sequential(from: Int, until: () -> Int, list: List<KillGroup>): Boolean {
                     var i = from
                     for (g in list) {
@@ -1281,7 +1288,7 @@ object MontagePlanner {
                 fun bestAt() = cells.indexOfFirst { it.group === best }
                 fun restore() {
                     cells.clear()
-                    cells += snapshot.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat) }
+                    cells += snapshot.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat, it.held) }
                 }
                 fun align(list: List<KillGroup>): Boolean {
                     val before = list.indexOf(best)
@@ -1336,7 +1343,7 @@ object MontagePlanner {
      * la montée en puissance tient), hors drop et accroche, sans qu'aucun ne perde la place dont il a besoin, et sans
      * mettre côte à côte deux plans du même moment d'une partie.
      */
-    private fun pairUp(cells: List<Cell>, settings: MontageSettings, need: (KillGroup) -> Int) {
+    private fun pairUp(cells: List<Cell>, settings: MontageSettings, need: (KillGroup, Cell) -> Int) {
         val scope = settings.matchCut
         if (!scope.enabled || cells.size < 3) return
         val groups = cells.map { it.group!! }
@@ -1349,7 +1356,8 @@ object MontagePlanner {
                     (groups[a].kills.first() - groups[b].kills.first()).absoluteValue < settings.varietyGap
             }
         }
-        val needs = IntArray(n) { need(groups[it]) }
+        // Place demandée par chaque groupe dans chaque plan : elle dépend du rythme de la section où il irait.
+        val needs = Array(n) { g -> IntArray(n) { c -> need(groups[g], cells[c]) } }
         val ranks = DoubleArray(n) { groups[it].rank }
         val beats = IntArray(n) { cells[it].beats }
         val fixed = BooleanArray(n) { it == 0 || cells[it].dropBeat != null || groups[it].pin != null || groups[it].marked }
@@ -1389,7 +1397,7 @@ object MontagePlanner {
             val b = order[j]
             if (abs(ranks[a] - ranks[b]) > ORDER_TOLERANCE) return false
             // Un groupe ne perd pas de place à l'échange : le nouveau slot le contient, ou n'est pas plus court que l'ancien.
-            return (needs[a] <= beats[j] || beats[j] >= beats[i]) && (needs[b] <= beats[i] || beats[i] >= beats[j])
+            return (needs[a][j] <= beats[j] || beats[j] >= beats[i]) && (needs[b][i] <= beats[i] || beats[i] >= beats[j])
         }
         /** Échange [i] et [j], et l'effet sur les raccords et la monotonie ([Pair] des écarts). */
         fun swapDelta(i: Int, j: Int): Pair<Int, Int> {
@@ -1477,7 +1485,7 @@ object MontagePlanner {
     internal fun allowsSlow(settings: MontageSettings, index: Int, slot: CutSlot, visibleKills: Int, flick: Boolean = false): Boolean =
         when (settings.effectDensity) {
             EffectDensity.SOBER -> slot.dropBeat != null
-            EffectDensity.BALANCED -> isStrong(index, slot, visibleKills, flick)
+            EffectDensity.BALANCED -> isStrong(index, slot, visibleKills, flick) || slot.held
             EffectDensity.HEAVY -> true
         }
 

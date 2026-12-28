@@ -141,6 +141,21 @@ class MusicFeels(private val store: MusicFeelStore, private val learnEnabled: Bo
         }
     }
 
+    /**
+     * Penchant pour le rapide tiré des premières réponses, avant que le modèle ait ses [MusicFeelLearner.MIN_SONGS]
+     * musiques : chaque « pas assez rapide » de plus que de « trop rapide » baisse le seuil des parties rapides de
+     * [LEAN_STEP] sur les musiques jamais notées, [MAX_LEAN] au plus. Zéro dès que le modèle sert.
+     */
+    val lean: Double by lazy {
+        if (!learnEnabled || learned.active) 0.0
+        else ((stored.songs.count { it.vote == FeelVote.TOO_FAST } - stored.songs.count { it.vote == FeelVote.NOT_FAST_ENOUGH }) * LEAN_STEP).coerceIn(-MAX_LEAN, MAX_LEAN)
+    }
+
+    private companion object {
+        const val LEAN_STEP = 0.03
+        const val MAX_LEAN = 0.12
+    }
+
     /** Modèle appris des ressentis gardés (pour `app musique-ressenti`). */
     fun learned(): LearnedFeel = learned
 }

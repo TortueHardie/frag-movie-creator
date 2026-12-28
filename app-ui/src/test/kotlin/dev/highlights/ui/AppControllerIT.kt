@@ -236,6 +236,10 @@ class AppControllerIT : FunSpec({
 internal class RecordingPlatform : Platform {
     val opened: MutableList<Path> = Collections.synchronizedList(mutableListOf())
     override fun chooseVideos(initialDir: Path?): List<Path> = emptyList()
+    /** Réponse à « où est cette vidéo ? » ; [asked] garde les questions posées. */
+    var video: Path? = null
+    val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    override fun chooseVideo(initialDir: Path?, title: String): Path? = video.also { asked += title }
     override fun chooseAudio(initialDir: Path?): Path? = null
     override fun chooseSessions(initialDir: Path?): List<Path> = emptyList()
     var directory: Path? = null

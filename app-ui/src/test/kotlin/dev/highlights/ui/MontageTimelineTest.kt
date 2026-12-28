@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalComposeUiApi::class)
 class MontageTimelineTest : FunSpec({
     val media = MediaInfo(Path("D:/Vidéo/WARDOGS_1/WARDOGS_partie1.mp4"), 1, 40.minutes, video = VideoStream(0, "h264", 3440, 1440, 60.0))
-    val noop = java.lang.reflect.Proxy.newProxyInstance(UiActions::class.java.classLoader, arrayOf(UiActions::class.java)) { _, _, _ -> null } as UiActions
+    val noop = java.lang.reflect.Proxy.newProxyInstance(UiActions::class.java.classLoader, arrayOf(UiActions::class.java)) { _, m, _ -> if (m.returnType == java.lang.Boolean.TYPE) false else null } as UiActions
     fun group(vararg kills: Double, rank: Double = 1.0) = PlanGroup(media, kills.map { it.seconds }, rank)
 
     test("corrections depuis la frise : écarter tout le groupe, forcer et épingler par son dernier kill, annuler") {

@@ -51,7 +51,7 @@ object MontagePreview {
     fun plan(plan: MontagePlan): MontagePlan = plan.copy(
         settings = plan.settings.copy(
             motionBlur = plan.settings.motionBlur.copy(vectors = false, cuts = false),
-            slowMotion = plan.settings.slowMotion.copy(interpolate = false),
+            slowMotion = plan.settings.slowMotion.copy(interpolate = false, interpolateDrop = false),
         ),
     )
 

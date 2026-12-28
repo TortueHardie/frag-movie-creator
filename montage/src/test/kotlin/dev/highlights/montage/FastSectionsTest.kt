@@ -12,6 +12,7 @@ import dev.highlights.core.model.WindowGrid
 import dev.highlights.core.session.Session
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import java.time.Instant
 import kotlin.io.path.Path
@@ -66,7 +67,10 @@ class FastSectionsTest : FunSpec({
 
     test("avant la drop, le rythme du style ; après, un kill par temps, sans ralenti ni rampe") {
         val p = plan()
-        val (fast, calm) = p.clips.partition { it.fastPart }
+        val (held, others) = p.clips.partition { it.slot.held }
+        val (fast, calm) = others.partition { it.fastPart }
+        // Les respirations de la partie rapide : une mesure, au rythme du style.
+        held.all { it.slot.section == 2 && it.beats == 4 && !it.fastPart } shouldBe true
         fast.shouldNotBeEmpty()
         calm.shouldNotBeEmpty()
         // Les plans rapides sont dans la partie intense, les autres avant. Le rythme rapide part de la drop elle-même
@@ -83,6 +87,28 @@ class FastSectionsTest : FunSpec({
         fast.all { it.slow == null && it.ramps.isEmpty() } shouldBe true
         // Plans plus longs avant la drop.
         (calm.minOf { it.beats } > fast.maxOf { it.beats }) shouldBe true
+    }
+
+    test("partie rapide : la dernière mesure de chaque phrase est un plan tenu, avec un des meilleurs kills") {
+        val m = music(126.0)
+        fun grid(s: MontageSettings) = FastSections.of(m, s)!!.let { r -> CutGrid.build(r.music, s.cuts, 2, 1.0, r) }
+        val slots = grid(settings)
+        val held = slots.filter { it.held }
+        held.shouldNotBeEmpty()
+        held.all { it.beats == 4 && (it.startBeat - 64) % 16 == 12 } shouldBe true
+        // Rien ne bouge autour : la grille reste contiguë.
+        slots.zipWithNext().all { (a, b) -> a.endBeat == b.startBeat } shouldBe true
+        // Réglage à zéro : jamais ; musique ressentie rapide : une phrase sur deux.
+        grid(settings.copy(fastParts = settings.fastParts.copy(phraseBars = 0))).none { it.held } shouldBe true
+        grid(settings.copy(fastParts = settings.fastParts.copy(feel = MusicFeel.FAST))).filter { it.held }.all { (it.startBeat - 64) % 32 == 28 } shouldBe true
+    }
+
+    test("morceau dont aucune partie ne se détache : le seuil suit la partie la plus forte") {
+        fun songOf(vararg intensity: Double) = music(126.0).let { m -> m.copy(sections = m.sections.take(intensity.size).mapIndexed { i, s -> s.copy(intensity = intensity[i]) }) }
+        val parts = settings.fastParts
+        FastSections.threshold(parts, songOf(0.09, 0.64, 0.71)) shouldBe (0.59 plusOrMinus 1e-9)
+        FastSections.threshold(parts, songOf(0.1, 0.5, 0.95)) shouldBe parts.minIntensity
+        FastSections.threshold(parts, songOf(0.1, 0.3, 0.5)) shouldBe parts.fastIntensity
     }
 
     test("réglage coupé : tout le montage au rythme du style, comme avant") {

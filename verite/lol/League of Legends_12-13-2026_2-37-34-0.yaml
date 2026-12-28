@@ -1,0 +1,30 @@
+# Vérité terrain relevée à l'image (28/12/2026) sur le compteur personnel « kills/morts/assistances » en haut à droite de
+# l'écran, une image par seconde : planche des changements du bandeau sur toute la partie, puis chaque seconde entre deux
+# valeurs différentes, lues à l'œil (le compteur ne fait que monter : même valeur aux deux bouts, rien entre).
+# Aucun détecteur ni événement Outplayed n'a servi au relevé. Instant = première image où le compteur a changé (à 1 s
+# près) ; l'horloge du jeu affichée à côté avance de 36 s sur la vidéo. Score final du joueur : 7/8/20 (équipes : 51 à 30).
+# Le compteur disparaît à 13:59, quand le Nexus tombe : ni kill ni mort du joueur ensuite (images vérifiées).
+capture: { name: League of Legends_12-13-2026_2-37-34-0.mp4, sizeBytes: 3221092965, duration: 848.983s }
+profile: lol
+tolerance: 3s
+validated: null
+note: "ARAM entière, 3440x1440, enregistrée par Outplayed. Relevé à l'image, pas encore relu par le joueur."
+kinds: [kill, death]
+events:
+  - { at: "01:27", kind: kill, note: "kills 0→1" }
+  - { at: "01:37", kind: kill, note: "kills 1→2" }
+  - { at: "01:37", kind: death, note: "morts 0→1" }
+  - { at: "02:27", kind: death, note: "morts 1→2" }
+  - { at: "03:32", kind: kill, note: "kills 2→3" }
+  - { at: "04:37", kind: kill, note: "kills 3→4" }
+  - { at: "04:46", kind: death, note: "morts 2→3" }
+  - { at: "05:28", kind: kill, note: "kills 4→5" }
+  - { at: "05:39", kind: death, note: "morts 3→4" }
+  - { at: "06:21", kind: kill, note: "kills 5→6" }
+  - { at: "06:50", kind: death, note: "morts 4→5" }
+  - { at: "08:49", kind: death, note: "morts 5→6" }
+  - { at: "09:08", kind: kill, note: "kills 6→7" }
+  - { at: "11:52", kind: death, note: "morts 6→7" }
+  - { at: "13:24", kind: death, note: "morts 7→8" }
+thresholds:
+  game-events: { kill: { precision: 1.0, recall: 1.0 }, death: { precision: 1.0, recall: 1.0 } }

@@ -232,6 +232,7 @@ internal fun LibraryItemRow(item: LibraryItem, profileName: String, checked: Boo
                     Text(tr("ui.library.missingVideo"), style = MaterialTheme.typography.bodySmall, color = Palette.danger)
                 }
             }
+            if (!item.sourceExists) TextButton(onClick = { actions.findCapture(listOf(item.sessionFile)) }, enabled = enabled) { Text(tr("ui.relocate.find")) }
             TextButton(onClick = { actions.askForget(item.sessionFile) }, enabled = enabled) { Text(tr("ui.library.forget")) }
         }
     }

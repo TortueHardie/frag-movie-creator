@@ -13,6 +13,10 @@ pas d'Outplayed (OBS…), le signal est simplement absent.
 - `kinds` choisit les types retenus (ex. `kill: kill`) ; `offsets` corrige le retard de l'événement (VALORANT : −390 ms,
   mesuré sur une partie complète : l'instant tombe alors sur l'image où le kill apparaît dans le killfeed).
 - Sur une partie VALORANT de 50 min : 22 kills, 22 morts, 8 assistances, exactement le tableau de fin.
+- League of Legends : seule source des kills et des morts. Mesuré le 28/12 sur deux ARAM entières contre le compteur du
+  joueur relevé à l'image (`verite/lol/`) : 10 kills sur 10, 17 morts sur 17, aucun en trop, à moins de 2 s du
+  changement du compteur. Avant, le profil n'en lisait aucun. Les assistances sont enregistrées mais ne favorisent pas un moment (une
+  vingtaine par ARAM). Sans Outplayed, les kills ne sont pas lus. Non mesuré : la Faille de l'invocateur.
 
 ## Ajouter un jeu : l'assistant « nouveau jeu »
 
@@ -218,7 +222,7 @@ recompter (sans lui, une élimination poussée par un « KNOCKED DOWN » comptai
 
 ## Fil de récompenses (Marathon)
 
-Le profil `marathon` lit avec `ocr-log` le fil de récompenses affiché sous le réticule. Jeu en français.
+Le profil `marathon` lit avec `ocr-log` le fil de récompenses affiché sous le réticule. Jeu en français ou en anglais.
 
 Vitesse (16/12/2026, partie de 2 h 41 en 3440x1440) : `-hwaccel auto` rapatriait les 60 images par seconde avant de n'en garder que 2. Le décodage D3D11 qui garde les images sur le GPU jusqu'à `fps` donne les mêmes pixels (même empreinte) en 23 s au lieu de 80 s sur 5 min, à 7 s de processeur ; le logiciel (`hwaccel: none`) fait 29 s mais mobilise 90 % du processeur (kills identiques). C'est le défaut de `hwaccel: auto`, rien à régler.
 
@@ -230,8 +234,12 @@ Vitesse (16/12/2026, partie de 2 h 41 en 3440x1440) : `-hwaccel auto` rapatriait
 - La nouvelle ligne arrive en haut et pousse les anciennes vers le bas (`maxDrop: 2`). Sur fond clair, l'OCR ne lit
   parfois la ligne qu'une image sur six : une lecture suffit (`minSightings: 1`) et une ligne est retenue `hold: 4s`
   sans être relue, pour ne pas la recompter.
-- Zone mesurée sur des captures 3440x1440 et 2560x1440 (21:9 écrasé) en français. Le 16:9 natif et l'anglais ne sont
-  pas vérifiés.
+- Zone mesurée sur des captures 3440x1440 et 2560x1440 (21:9 écrasé) en français. Le 16:9 natif n'est pas vérifié.
+- Jeu en anglais (« RUNNER DOWN », « [ASSIST] ») mesuré le 28/12 sur trois clips Outplayed de 20 s en 2580x1080
+  (`verite/marathon/`) : 3 kills sur 5, aucun faux, l'assistance écartée (0 sur 5 avant). Les 2 manqués ont la même
+  cause : la ligne du second kill prend la place de celle du premier moins d'une seconde après sa disparition, et
+  `hold` la prend pour la même ligne. Baisser `hold` ferait recompter les lignes mal lues sur fond clair : pas touché,
+  faute de capture française pour le vérifier (les longues parties de décembre ne sont plus sur le disque).
 - L'environnement et les menus affichent aussi « Coureur » et « à terre » : seule la zone du fil est lue.
 
 ## Voix et rires

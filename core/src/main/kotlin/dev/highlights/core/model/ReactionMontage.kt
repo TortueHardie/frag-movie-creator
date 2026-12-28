@@ -98,6 +98,7 @@ fun MontageSettings.forReactions(): MontageSettings {
         anchorEvents = emptySet(),
         killOffset = Duration.ZERO,
         reactionMontage = r.copy(enabled = true),
+        picture = picture.copy(enabled = false),
         mergeGap = Duration.ZERO,
         splitGap = Duration.ZERO,
         preRoll = r.preRoll,
@@ -125,7 +126,7 @@ fun MontageSettings.forReactions(): MontageSettings {
         zoom = zoom.copy(approach = 0.0),
         text = text.copy(multiKillLabels = emptyList(), killCounter = KillCounterMode.OFF),
         // `MontageAudio.musicUnderVoice` est une fraction du volume de la musique : 0,12 / 0,35 donne bien 0,12 sous la voix.
-        audio = audio.copy(musicVolume = r.musicVolume, musicUnderVoice = if (r.musicVolume > 0.0) (r.musicUnderVoice / r.musicVolume).coerceAtMost(1.0) else 1.0),
+        audio = audio.copy(levelMusic = false, musicVolume = r.musicVolume, musicUnderVoice = if (r.musicVolume > 0.0) (r.musicUnderVoice / r.musicVolume).coerceAtMost(1.0) else 1.0),
         killStyle = killStyle.copy(deathEvent = "", headshotEvent = "", shotEvent = "", hudShotEvent = "", confirmEvent = "", clutchEvent = "", allyDeathEvent = "", clutchBannerEvent = "", flick = false),
     )
 }

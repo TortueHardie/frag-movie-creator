@@ -48,6 +48,11 @@ thresholds:
   game-events: { kill: { precision: 1.0, recall: 1.0 } }
 ```
 
+Captures relevées par jeu : VALORANT, WARDOGS, Apex, CS2 (1), Fortnite (1), League of Legends (2 parties entières),
+Marathon (3 clips de 20 s, jeu en anglais). Les vidéos de CS2 et de Fortnite ne sont plus sur le PC du joueur (28/12) :
+leurs vérités ne peuvent plus être remesurées sans les retélécharger. Celles de LoL et de Marathon sont dans d'autres dossiers que
+`D:\Vidéo` : donner un `--videos` pour chacun (dossiers des captures Outplayed).
+
 ## Construire l'installeur
 
 ```powershell

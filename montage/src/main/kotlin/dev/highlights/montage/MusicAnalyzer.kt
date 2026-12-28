@@ -201,7 +201,24 @@ data class MusicAnalysis(
     /** Instant du contretemps qui suit le temps [beat]. */
     fun halfTime(beat: Int): Duration = (beatTime(beat) + beatTime(beat + 1)) / 2
 
-    fun isDownbeat(beat: Int): Boolean = ((beat - downbeatPhase) % 4 + 4) % 4 == 0
+    /** Temps ajoutés ([virtualBeats]) dans l'ordre, pour retrouver le rang d'un temps dans le vrai morceau. */
+    private val virtualOrder: IntArray by lazy(LazyThreadSafetyMode.PUBLICATION) { virtualBeats.sorted().toIntArray() }
+
+    /** Rang du temps [beat] parmi les vrais temps du morceau : un temps de coupe ajouté avant lui ne compte pas. */
+    private fun realIndex(beat: Int): Int {
+        if (virtualBeats.isEmpty()) return beat
+        val at = virtualOrder.binarySearch(beat)
+        return beat - (if (at >= 0) at else -at - 1)
+    }
+
+    /**
+     * Mesure du temps [beat]. Un temps de coupe ajouté est dans celle du vrai temps qui le précède. [downbeatPhase]
+     * compte en vrais temps : sans [realIndex], chaque coupe ajoutée entre deux kills proches décalait d'un temps
+     * toutes les mesures d'après, et les kills visaient de faux premiers temps.
+     */
+    fun barOf(beat: Int): Int = ((if (beat in virtualBeats) realIndex(beat) - 1 else realIndex(beat)) - downbeatPhase).floorDiv(4)
+
+    fun isDownbeat(beat: Int): Boolean = beat !in virtualBeats && (realIndex(beat) - downbeatPhase).mod(4) == 0
 
     /** Instant du temps [beat], extrapolé au tempo moyen hors des temps détectés. */
     fun beatTime(beat: Int): Duration = when {

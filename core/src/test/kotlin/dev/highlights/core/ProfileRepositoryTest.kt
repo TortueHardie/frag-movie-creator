@@ -144,6 +144,14 @@ class ProfileRepositoryTest : FunSpec({
         events.eventBoosts.keys shouldBe setOf("kill")
     }
 
+    test("lol : kills et morts viennent des événements Outplayed de la capture") {
+        val lol = ProfileRepository.loadDirectory(Path("../config/profiles")).byId("lol")
+        val events = lol.detectors.single { it.id == "game-events" }
+        events.type shouldBe "outplayed-events"
+        events.weight shouldBe 0.0
+        events.eventBoosts.keys shouldBe setOf("kill")
+    }
+
     test("une capture de Counter-Strike 2 prend le profil cs2") {
         val repo = ProfileRepository.loadDirectory(Path("../config/profiles"))
         repo.resolve(Path("D:/Vidéo/CS2- 33 Kills On Dust 2.mp4")).id shouldBe "cs2"
