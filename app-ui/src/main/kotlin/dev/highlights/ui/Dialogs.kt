@@ -69,9 +69,16 @@ fun ErrorDialog(error: ErrorInfo, actions: UiActions) {
                 }
             }
         },
-        confirmButton = { Button(onClick = actions::dismissError) { Text(tr("ui.common.ok")) } },
+        confirmButton = {
+            if (error.lost.isNotEmpty()) {
+                Button(onClick = { actions.findCapture(error.lost) }) { Text(tr("ui.relocate.find")) }
+            } else {
+                Button(onClick = actions::dismissError) { Text(tr("ui.common.ok")) }
+            }
+        },
         dismissButton = {
             Row {
+                if (error.lost.isNotEmpty()) TextButton(onClick = actions::dismissError) { Text(tr("ui.common.close")) }
                 TextButton(onClick = actions::reportError) { Text(tr("ui.error.report")) }
                 if (error.details.isNotEmpty()) {
                     TextButton(onClick = {

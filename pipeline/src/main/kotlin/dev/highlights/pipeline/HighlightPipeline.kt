@@ -573,6 +573,9 @@ class HighlightPipeline(
     /** Analyses déjà faites : une capture inchangée n'est pas réanalysée. */
     val library = AnalysisLibrary(config.outputDir.resolve("sessions").resolve("library.json"))
 
+    /** Rattache les analyses à leurs captures déplacées, sans réanalyser. */
+    val relocator = CaptureRelocator(library, inspections, ::probe)
+
     /** Publication sur YouTube ; [browse] ouvre la page de connexion de Google. */
     fun youtube(browse: (java.net.URI) -> Unit): YouTubePublisher = YouTubePublisher(config, ffmpeg, { profiles }, browse)
 

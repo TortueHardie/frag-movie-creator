@@ -65,6 +65,7 @@ fun MomentsFlowContent(step: MomentsStep, state: UiState, session: SessionState,
     Surface(modifier, color = Palette.background) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MomentsHeader(step, state, session, actions)
+            LostCaptureCard(state, actions)
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (step) {

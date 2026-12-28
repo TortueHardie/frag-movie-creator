@@ -122,6 +122,8 @@ fun ClipsRow(row: LibraryRow.Clips, profileName: String, selection: Set<Path>, f
                         Text(tr("ui.library.missingClips"), style = MaterialTheme.typography.bodySmall, color = Palette.danger)
                     }
                 }
+                val lost = row.items.filter { !it.sourceExists }.map { it.sessionFile }
+                if (lost.isNotEmpty()) TextButton(onClick = { actions.findCapture(lost) }, enabled = enabled) { Text(tr("ui.relocate.find")) }
                 TextButton(onClick = { actions.toggleClipGroup(row.key) }) {
                     Text(if (open) tr("ui.library.clipsHide") else tr("ui.library.clipsShow"))
                 }

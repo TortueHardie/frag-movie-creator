@@ -88,6 +88,27 @@ class InspectionCache(private val dir: Path) {
         }
     }
 
+    /**
+     * La capture [from] est maintenant en [to] (même fichier, déplacé) : ses mesures la suivent, rangées sous le nouveau
+     * chemin et la nouvelle date. Sans mesures gardées, ou si [to] en a déjà, rien ne change ; un échec ne coûte que de
+     * remesurer.
+     */
+    fun relocate(from: Path, to: Path) {
+        val target = to.toAbsolutePath().normalize()
+        val stamp = stamp(target) ?: return
+        val old = dir.resolve("${digest(from.toAbsolutePath().normalize().toString().lowercase())}.json.gz")
+        val new = dir.resolve("${digest(target.toString().lowercase())}.json.gz")
+        if (old == new || !old.exists() || load(target, stamp).stored.let { it.kills.isNotEmpty() || it.aims.isNotEmpty() }) return
+        runCatching {
+            val stored = GZIPInputStream(old.inputStream()).bufferedReader().use { json.decodeFromString(StoredInspections.serializer(), it.readText()) }
+            if (stored.version != VERSION || stored.sizeBytes != stamp.first) return
+            val tmp = new.resolveSibling(new.fileName.toString() + ".tmp")
+            GZIPOutputStream(tmp.outputStream()).bufferedWriter().use { it.write(json.encodeToString(StoredInspections.serializer(), stored.copy(modifiedAtMillis = stamp.second))) }
+            tmp.moveTo(new, overwrite = true)
+            entries.remove(target)
+        }.onFailure { log.warn { "Inspections de ${from.fileName} non reprises pour $target : ${it.message}" } }
+    }
+
     /** Mesures gardées de la capture, chargées une fois ; null si on ne peut pas dater la capture (rien n'est gardé). */
     private fun entry(media: MediaInfo): Entry? {
         val path = media.path.toAbsolutePath().normalize()
