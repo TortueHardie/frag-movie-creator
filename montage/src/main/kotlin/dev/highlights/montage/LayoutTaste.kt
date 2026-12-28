@@ -51,7 +51,7 @@ data class LayoutExample(
     val moved: Int,
     val added: Int,
     val removed: Int,
-    /** Repères de l'étape 1 autres que les kills (contexte musical de chacun) et la vitrine (début, fin en ms). */
+    /** Repères de l'étape 1 autres que les kills (contexte musical de chacun) et les plages de vitrine (début, fin en ms, à la suite). */
     val cuts: List<KillContext> = emptyList(),
     val slows: List<KillContext> = emptyList(),
     val transitions: List<KillContext> = emptyList(),

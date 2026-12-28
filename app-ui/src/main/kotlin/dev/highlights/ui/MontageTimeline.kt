@@ -95,6 +95,9 @@ data class MontagePlanState(
 /** Groupes écartés dont on cherche la vignette : au-delà, une rangée qu'on ne fait plus défiler. */
 internal const val PLAN_THUMBNAILS = 40
 
+/** Largeur des images de kills : en 3b elles remplissent la hauteur des plans (~270 px en 21:9) ; à 320 px elles étaient floues. */
+internal const val CLIP_IMAGE_WIDTH = 720
+
 /** Correction d'un groupe depuis la frise. */
 enum class KillEdit { EXCLUDE, FORCE, DROP, CLEAR }
 

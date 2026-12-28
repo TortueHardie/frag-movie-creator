@@ -374,12 +374,12 @@ class MontageCommand : PipelineCommand("montage") {
         val value = text.substringAfter('@', "")
         kind to (DropTime.parse(value) ?: Durations.parseOrNull(value) ?: throw BadParameterValue("instant invalide dans '$text' (attendu « kill@0:31.200 »)"))
     }.multiple()
-    private val showcaseAt by option("--showcase-at", help = "Montage sur la musique : plage de la vitrine sur le morceau, « 0:22.900..0:24.810 »").convert { text ->
+    private val showcaseAt by option("--showcase-at", help = "Montage sur la musique : plage de vitrine sur le morceau, « 0:22.900..0:24.810 » (répétable)").convert { text ->
         val parts = text.split("..")
         fun at(v: String) = DropTime.parse(v.trim()) ?: Durations.parseOrNull(v.trim()) ?: throw BadParameterValue("instant invalide dans '$text' (attendu « 0:22.900..0:24.810 »)")
         if (parts.size != 2) throw BadParameterValue("plage invalide '$text' (attendu « 0:22.900..0:24.810 »)")
         IntentRange(at(parts[0]), at(parts[1]), byHand = true)
-    }
+    }.multiple()
     private val extraMarks by option("--extra-marks", help = "Repères « kill » en trop (plus que de kills) : showcase (plans de vitrine, défaut) ou empty (laissés vides)")
         .choice("showcase" to ExtraMarks.SHOWCASE, "empty" to ExtraMarks.EMPTY)
     private val putKill by option("--put", help = "Montage sur la musique, étape 2 : met un kill sur le repère « kill » numéro N (dans l'ordre du morceau), « 3=capture@7:00.000 » ; répétable")
