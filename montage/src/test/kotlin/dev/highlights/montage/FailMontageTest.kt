@@ -66,19 +66,19 @@ class FailMontageTest : FunSpec({
 
     test("sélection : les morts seulement, chacune son groupe ; une mort juste après un kill (échange) reste") {
         val s = session(100 to "kill", 101 to "death", 300 to "death", 302 to "death", 500 to "kill", 700 to "downed")
-        val groups = MontagePlanner.groups(listOf(s), fails)
+        val groups = KillGrouping.groups(listOf(s), fails)
         groups.map { g -> g.kills.map { it.inWholeSeconds } } shouldContainExactly listOf(listOf(101L), listOf(300L), listOf(302L))
         // Morts à terre comptées comme des morts : le plan de 700 s s'ajoute.
         val downed = base.copy(killStyle = base.killStyle.copy(downedAsDeath = true)).forFails()
-        MontagePlanner.groups(listOf(s), downed).map { it.kills.single().inWholeSeconds } shouldContainExactly listOf(101L, 300L, 302L, 700L)
+        KillGrouping.groups(listOf(s), downed).map { it.kills.single().inWholeSeconds } shouldContainExactly listOf(101L, 300L, 302L, 700L)
         // Montage kills normal : les morts n'ancrent rien.
-        MontagePlanner.groups(listOf(s), base).flatMap { g -> g.kills.map { it.inWholeSeconds } } shouldContainExactly listOf(100L, 500L)
+        KillGrouping.groups(listOf(s), base).flatMap { g -> g.kills.map { it.inWholeSeconds } } shouldContainExactly listOf(100L, 500L)
     }
 
     test("ancrage : la mort tombe sur son temps, ralenti puis image figée, le plan remplit exactement son slot") {
         val m = music()
         val deaths = listOf(120, 400, 700, 1000, 1300)
-        val plan = MontagePlanner.plan(MontagePlanner.groups(listOf(session(*deaths.map { it to "death" }.toTypedArray())), fails), m, fails)
+        val plan = MontagePlanner.plan(KillGrouping.groups(listOf(session(*deaths.map { it to "death" }.toTypedArray())), fails), m, fails)
         plan.clips.size shouldNotBe 0
         // Chaque mort a son image figée ; le ralenti, un tiers d'entre elles (arrondi au-dessus), au moins une.
         plan.clips.all { c -> c.speeds.any { it.kind == SpeedKind.FREEZE } } shouldBe true
@@ -107,7 +107,7 @@ class FailMontageTest : FunSpec({
             300 to "death", 598 to "kill", 600 to "death", 890 to "kill", 900 to "death",
             1198 to "kill", 1200 to "death", 1500 to "death", 1800 to "death",
         )
-        val groups = MontagePlanner.groups(listOf(s), fails)
+        val groups = KillGrouping.groups(listOf(s), fails)
         groups.filter { it.trade }.map { it.kills.single().inWholeSeconds } shouldContainExactly listOf(600L, 1200L)
         val plan = MontagePlanner.plan(groups, m, fails)
         val slowed = plan.clips.filter { it.slow != null }.map { it.anchor.inWholeSeconds }.toSet()
@@ -115,25 +115,25 @@ class FailMontageTest : FunSpec({
         // Les échanges présents dans le montage ont le ralenti.
         plan.clips.filter { it.group.trade }.forEach { (it.anchor.inWholeSeconds in slowed) shouldBe true }
         // Au moins une, même pour une seule mort ; toutes avec slowShare = 1.
-        val one = MontagePlanner.plan(MontagePlanner.groups(listOf(session(300 to "death")), fails), m, fails)
+        val one = MontagePlanner.plan(KillGrouping.groups(listOf(session(300 to "death")), fails), m, fails)
         one.clips.single().slow shouldNotBe null
         val all = base.copy(fails = FailMontage(slowShare = 1.0)).forFails()
-        MontagePlanner.plan(MontagePlanner.groups(listOf(s), all), m, all).clips.all { it.slow != null } shouldBe true
+        MontagePlanner.plan(KillGrouping.groups(listOf(s), all), m, all).clips.all { it.slow != null } shouldBe true
     }
 
     test("force d'une mort : échange, drop, intensité, ouverture") {
         val slot = CutSlot(0, 8, 0, dropBeat = null)
-        val g = MontagePlanner.groups(listOf(session(300 to "death")), fails).single()
-        MontagePlanner.failStrength(1, slot, g.copy(score = 0.0)) shouldBe 0.0
-        MontagePlanner.failStrength(1, slot, g.copy(score = 0.0, trade = true)) shouldBe 1.0
-        MontagePlanner.failStrength(1, slot.copy(dropBeat = 4), g.copy(score = 0.0)) shouldBe 0.75
-        MontagePlanner.failStrength(1, slot, g.copy(score = 2.0)) shouldBe 0.5
-        MontagePlanner.failStrength(0, slot, g.copy(score = 0.0)) shouldBe 0.25
+        val g = KillGrouping.groups(listOf(session(300 to "death")), fails).single()
+        ClipBuilder.failStrength(1, slot, g.copy(score = 0.0)) shouldBe 0.0
+        ClipBuilder.failStrength(1, slot, g.copy(score = 0.0, trade = true)) shouldBe 1.0
+        ClipBuilder.failStrength(1, slot.copy(dropBeat = 4), g.copy(score = 0.0)) shouldBe 0.75
+        ClipBuilder.failStrength(1, slot, g.copy(score = 2.0)) shouldBe 0.5
+        ClipBuilder.failStrength(0, slot, g.copy(score = 0.0)) shouldBe 0.25
     }
 
     test("sans gel demandé, aucun segment figé") {
         val noFreeze = base.copy(fails = FailMontage(freeze = Duration.ZERO)).forFails()
-        val plan = MontagePlanner.plan(MontagePlanner.groups(listOf(session(120 to "death", 600 to "death")), noFreeze), music(), noFreeze)
+        val plan = MontagePlanner.plan(KillGrouping.groups(listOf(session(120 to "death", 600 to "death")), noFreeze), music(), noFreeze)
         plan.clips.flatMap { it.speeds }.none { it.kind == SpeedKind.FREEZE } shouldBe true
     }
 
@@ -141,7 +141,7 @@ class FailMontageTest : FunSpec({
         val m = music()
         val deaths = (1..12).map { it * 120 }
         fun texts(): List<String?> {
-            val plan = MontagePlanner.plan(MontagePlanner.groups(listOf(session(*deaths.map { it to "death" }.toTypedArray())), fails), m, fails)
+            val plan = MontagePlanner.plan(KillGrouping.groups(listOf(session(*deaths.map { it to "death" }.toTypedArray())), fails), m, fails)
             return FailLabels.assign(plan.clips, FailLabels.available(fails.fails))
         }
         I18n.withLanguage("fr") {
@@ -155,14 +155,14 @@ class FailMontageTest : FunSpec({
         I18n.withLanguage("en") { FailLabels.available(fails.fails).first() shouldBe "OOPS" }
         // Libellés du profil : ceux-là ; liste vide : pas de texte.
         FailLabels.available(FailMontage(labels = listOf("NOOB"))) shouldContainExactly listOf("NOOB")
-        val plan = MontagePlanner.plan(MontagePlanner.groups(listOf(session(120 to "death", 600 to "death")), fails), m, fails)
+        val plan = MontagePlanner.plan(KillGrouping.groups(listOf(session(120 to "death", 600 to "death")), fails), m, fails)
         FailLabels.assign(plan.clips, emptyList()) shouldHaveSize plan.clips.size
         FailLabels.assign(plan.clips, emptyList()).all { it == null } shouldBe true
     }
 
     test("la même mort garde son texte quand la musique change : il tient à la mort, pas à sa place") {
-        val clipsA = MontagePlanner.plan(MontagePlanner.groups(listOf(session(120 to "death")), fails), music(120.0), fails).clips
-        val clipsB = MontagePlanner.plan(MontagePlanner.groups(listOf(session(120 to "death")), fails), music(95.0), fails).clips
+        val clipsA = MontagePlanner.plan(KillGrouping.groups(listOf(session(120 to "death")), fails), music(120.0), fails).clips
+        val clipsB = MontagePlanner.plan(KillGrouping.groups(listOf(session(120 to "death")), fails), music(95.0), fails).clips
         FailLabels.seed(clipsA.single()) shouldBe FailLabels.seed(clipsB.single())
     }
 })

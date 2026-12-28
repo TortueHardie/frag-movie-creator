@@ -48,7 +48,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
                             ?.also { cache?.putPicture(g.media, kill, picture, it) }
                         g.traitsOf(kill).copy(view = share?.let { view(it, picture) })
                     }
-                    MontagePlanner.withTraits(g, g.kills, traits, settings.killStyle)
+                    KillGrouping.withTraits(g, g.kills, traits, settings.killStyle)
                 }
             }.awaitAll()
         }

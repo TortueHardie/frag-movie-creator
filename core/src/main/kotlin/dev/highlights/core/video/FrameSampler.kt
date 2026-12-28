@@ -11,6 +11,8 @@ import dev.highlights.core.progress.ProgressReporter
 import dev.highlights.core.serialization.Durations
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -18,6 +20,9 @@ import kotlinx.coroutines.sync.withLock
 import java.io.DataInputStream
 import java.io.EOFException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -26,6 +31,10 @@ private val log = KotlinLogging.logger {}
 /** API et format des images GPU gardées en mémoire vidéo jusqu'au filtre `fps` (Windows : Direct3D 11). */
 private const val GPU_API = "d3d11va"
 private const val GPU_FORMAT = "d3d11"
+
+/** Parties d'une passe décodées en même temps : au-delà de deux, la carte (RX 9070 XT) ne va pas plus vite. */
+private const val PARALLEL_PARTS = 2
+private val SHOWINFO = Regex("""\bn:\s*(\d+)\b.*\bpts_time:\s*(-?[\d.]+)""")
 private val GPU_AVAILABLE = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
 
 /**
@@ -194,13 +203,9 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
         return Layout(zones, offsets, zones.maxOf { it.width }, y)
     }
 
-    /**
-     * [gpu] : les images restent dans la mémoire du GPU jusqu'à `fps`, et seules celles gardées (2 par seconde sur 60)
-     * sont rapatriées. Avec `-hwaccel auto` FFmpeg rapatrie les 60 images par seconde avant de les jeter : 80 s au lieu
-     * de 23 s sur 5 min de 3440x1440, pour des pixels identiques (même empreinte).
-     */
-    private fun filterGraph(layout: Layout, spec: FrameSpec, gpu: Boolean = false): String {
-        val head = "[0:v:0]" + (if (spec.keyframes) "" else "fps=${spec.fps},") + (if (gpu) "hwdownload,format=nv12|p010le," else "") + "setsar=1"
+    /** [download] : filtres qui rapatrient du GPU les seules images gardées par `fps` ([gpuDecoding]) ; vide ailleurs. */
+    private fun filterGraph(layout: Layout, spec: FrameSpec, download: String): String {
+        val head = "[0:v:0]" + (if (spec.keyframes) "" else "fps=${spec.fps},") + download + "setsar=1"
         fun chain(z: FrameZone, first: Boolean) = buildString {
             append("crop=${z.cropWidth}:${z.cropHeight}:${z.cropX}:${z.cropY},scale=${z.width}:${z.height}:flags=area,")
             append(z.color?.let(::colorFilter) ?: "format=gray")
@@ -255,30 +260,123 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
     private suspend fun extract(spec: FrameSpec, subs: List<Subscription>, range: Pair<Duration, Duration>?): List<Duration> {
         val layout = layout(subs)
         val label = subs.joinToString("+") { it.label }
-        val times = ConcurrentHashMap<Int, Duration>()
-        val showinfo = Regex("""\bn:\s*(\d+)\b.*\bpts_time:\s*(-?[\d.]+)""")
         val expected = ((range?.second ?: media.duration) / spec.interval).coerceAtLeast(1.0)
-        // Avec -ss, FFmpeg compte les instants depuis le point de départ.
-        val origin = range?.first ?: Duration.ZERO
-        var count = 0
+        val times = mutableListOf<Duration>()
 
         // Un tampon par zone unique, réutilisé à chaque image et redistribué à chaque abonné.
         val buffers = layout.zones.map { ZoneFrame(it.width, it.height, ByteArray(it.width * it.height)) }
         val perSub = subs.map { sub -> sub.zones.map { buffers[layout.zones.indexOf(it)] } }
+        var count = 0
+        fun deliver(frame: ByteArray) {
+            layout.zones.forEachIndexed { k, zone ->
+                val target = buffers[k].pixels
+                for (row in 0 until zone.height) {
+                    System.arraycopy(frame, (layout.offsets[k] + row) * layout.width, target, row * zone.width, zone.width)
+                }
+            }
+            subs.forEachIndexed { s, sub -> sub.onFrame(count, perSub[s]) }
+            count++
+            if (count % 20 == 0) {
+                val fraction = (count / expected).coerceAtMost(0.99)
+                subs.forEach { it.progress.update(fraction, tr("progress.frames", "count" to count)) }
+            }
+        }
 
-        suspend fun run(hwaccel: String?, gpu: Boolean = false) = ffmpeg.run(
+        suspend fun whole(decoding: Decoding) {
+            val read = decode(spec, layout, decoding, range, label, ::deliver)
+            if (read.size < count) log.warn { "$label : ${count - read.size} horodatage(s) manquant(s), estimation par l'intervalle" }
+            val origin = range?.first ?: Duration.ZERO
+            times += List(count) { i -> read[i] ?: (origin + spec.interval * i) }
+        }
+
+        // Du plus rapide au plus sûr : au moindre échec, la passe est rejouée de la façon suivante.
+        val gpu = gpuDecoding(spec)
+        val attempts = buildList<Pair<String, suspend () -> Unit>> {
+            if (gpu != null) {
+                val split = if (range == null) PartPlan.of(spec.fps, media.duration, layout.bytes) else null
+                if (split != null) add("GPU, $PARALLEL_PARTS parties à la fois" to { parts(spec, layout, gpu, split, label) { at, frame -> times += at; deliver(frame) } })
+                add("GPU" to { whole(gpu) })
+            } else if (spec.hwaccel != null) {
+                add("-hwaccel ${spec.hwaccel}" to { whole(Decoding.Transfer(spec.hwaccel)) })
+            }
+            add("logiciel" to { whole(Decoding.Software) })
+        }
+        for ((i, attempt) in attempts.withIndex()) {
+            try {
+                attempt.second()
+                break
+            } catch (e: FfmpegException) {
+                if (i == attempts.lastIndex) throw e
+                log.warn { "$label : échec du décodage ${attempt.first} (${e.message}), nouvel essai : ${attempts[i + 1].first}" }
+            } catch (e: PartsMismatch) {
+                log.warn { "$label : ${e.message}, nouvel essai : ${attempts[i + 1].first}" }
+            }
+            times.clear()
+            count = 0
+            subs.forEach { it.onReset() }
+        }
+        subs.forEach { it.progress.complete() }
+        return times
+    }
+
+    /** Façon de décoder une passe. */
+    private sealed interface Decoding {
+        data object Software : Decoding
+
+        /** `-hwaccel` classique : toutes les images décodées reviennent en mémoire. */
+        data class Transfer(val hwaccel: String) : Decoding
+
+        /** Images gardées sur le GPU jusqu'à `fps`, puis rapatriées par [download] (filtres). */
+        data class Gpu(val download: String) : Decoding
+    }
+
+    /**
+     * Décodage sur le GPU sans rapatrier chaque image (Windows) : 80 s avec `-hwaccel auto` contre 23 s sur 5 min de
+     * 3440x1440. null : pas pour cette passe (images clés, cadence imposée en logiciel, format que le GPU ne rend pas).
+     *
+     * Une cadence sans `hwaccel` demande les pixels exacts du décodage logiciel. Le H.264 décodé par la carte est le
+     * même au bit près ; c'est la conversion de `nv12` en RVB, quand la zone n'est pas mise à l'échelle (480p), qui
+     * ternissait les traits d'un pixel. Repasser d'abord au format de la capture rend les pixels identiques (28/12).
+     */
+    private fun gpuDecoding(spec: FrameSpec): Decoding.Gpu? {
+        if (spec.keyframes || !GPU_AVAILABLE || !(spec.hwaccel == null || spec.hwaccel.equals(Hwaccel.AUTO, ignoreCase = true))) return null
+        return when (val source = media.video?.pixelFormat ?: "yuv420p") {
+            // hwdownload ne propose que le format de la surface : p010le pour du 10 bits, nv12 sinon.
+            "yuv420p", "yuvj420p" -> Decoding.Gpu("hwdownload,format=nv12," + if (spec.hwaccel == null) "format=yuv420p," else "")
+            "yuv420p10le" -> Decoding.Gpu("hwdownload,format=p010le,format=$source,")
+            else -> null
+        }
+    }
+
+    /** Lit une passe, ou sa portion [range] ; chaque image va à [onFrame], dans l'ordre. Rend l'instant de chacune par son numéro. */
+    private suspend fun decode(
+        spec: FrameSpec,
+        layout: Layout,
+        decoding: Decoding,
+        range: Pair<Duration, Duration?>?,
+        label: String,
+        onFrame: (ByteArray) -> Unit,
+    ): Map<Int, Duration> {
+        val times = ConcurrentHashMap<Int, Duration>()
+        // Avec -ss, FFmpeg compte les instants depuis le point de départ.
+        val origin = range?.first ?: Duration.ZERO
+        ffmpeg.run(
             FfmpegCommand(
                 buildList {
-                    if (gpu) addAll(listOf("-hwaccel", GPU_API, "-hwaccel_output_format", GPU_FORMAT))
-                    else hwaccel?.let { addAll(listOf("-hwaccel", it)) }
+                    when (decoding) {
+                        is Decoding.Gpu -> addAll(listOf("-hwaccel", GPU_API, "-hwaccel_output_format", GPU_FORMAT))
+                        is Decoding.Transfer -> addAll(listOf("-hwaccel", decoding.hwaccel))
+                        Decoding.Software -> {}
+                    }
                     // Images clés : les autres paquets sont écartés dès le démultiplexage (le décodeur ne les voit
                     // même pas), deux fois plus rapide que -skip_frame pour des images identiques au pixel près.
                     if (spec.keyframes) addAll(listOf("-discard", "nokey"))
                     range?.let { (from, length) ->
-                        addAll(listOf("-ss", Durations.ffmpegSecondsPrecise(from), "-t", Durations.ffmpegSecondsPrecise(length)))
+                        addAll(listOf("-ss", Durations.ffmpegSecondsPrecise(from)))
+                        length?.let { addAll(listOf("-t", Durations.ffmpegSecondsPrecise(it))) }
                     }
                     addAll(listOf("-i", media.path.toString(), "-an", "-sn", "-dn"))
-                    addAll(listOf("-filter_complex", filterGraph(layout, spec, gpu)))
+                    addAll(listOf("-filter_complex", filterGraph(layout, spec, (decoding as? Decoding.Gpu)?.download.orEmpty())))
                     addAll(listOf("-map", "[out]", "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"))
                 },
                 "$label : zones vidéo",
@@ -286,61 +384,95 @@ class FrameSampler(private val ffmpeg: FfmpegService, private val media: MediaIn
             StdoutHandler.Binary { input ->
                 val data = DataInputStream(input.buffered(layout.bytes * 4))
                 val frame = ByteArray(layout.bytes)
-                var index = 0
                 while (true) {
                     try {
                         data.readFully(frame)
                     } catch (_: EOFException) {
                         break
                     }
-                    layout.zones.forEachIndexed { k, zone ->
-                        val target = buffers[k].pixels
-                        for (row in 0 until zone.height) {
-                            System.arraycopy(frame, (layout.offsets[k] + row) * layout.width, target, row * zone.width, zone.width)
-                        }
-                    }
-                    subs.forEachIndexed { s, sub -> sub.onFrame(index, perSub[s]) }
-                    index++
-                    if (index % 20 == 0) {
-                        val fraction = (index / expected).coerceAtMost(0.99)
-                        subs.forEach { it.progress.update(fraction, tr("progress.frames", "count" to index)) }
-                    }
+                    onFrame(frame)
                 }
-                count = index
             },
             onStderrLine = { line ->
                 if (line.contains("showinfo")) {
-                    showinfo.find(line)?.let { m -> times[m.groupValues[1].toInt()] = origin + m.groupValues[2].toDouble().seconds }
+                    SHOWINFO.find(line)?.let { m -> times[m.groupValues[1].toInt()] = origin + m.groupValues[2].toDouble().seconds }
                 }
             },
         )
+        return times
+    }
 
-        val hwaccel = spec.hwaccel
-        // Décodage GPU sans rapatrier chaque image (Windows, `auto` seulement) ; au moindre échec on retombe sur
-        // `-hwaccel auto` classique, puis sur le logiciel.
-        val gpuFirst = hwaccel.equals(Hwaccel.AUTO, ignoreCase = true) && !spec.keyframes && GPU_AVAILABLE
-        fun reset() {
-            times.clear()
-            count = 0
-            subs.forEach { it.onReset() }
+    /**
+     * Même passe lue en parties, [PARALLEL_PARTS] à la fois, rendues dans l'ordre : un seul décodage n'occupe pas toute
+     * la carte (240 s de 3440x1440 : 34 s d'un trait, 21 s en deux, 21 s en trois ou quatre ; 42 s en logiciel).
+     * Mêmes images qu'une passe d'un trait, sinon [PartsMismatch].
+     */
+    private suspend fun parts(spec: FrameSpec, layout: Layout, gpu: Decoding.Gpu, plan: PartPlan, label: String, onFrame: (Duration, ByteArray) -> Unit): Unit = coroutineScope {
+        suspend fun read(part: Int): List<ByteArray> {
+            val from = plan.from(part)
+            val frames = mutableListOf<ByteArray>()
+            val read = decode(spec, layout, gpu, from to plan.length(part), "$label (${part + 1}/${plan.count})") { frames += it.copyOf() }
+            val byIndex = frames.indices.mapNotNull { i -> read[i]?.let { (it.inWholeMicroseconds / 1e6 * spec.fps).roundToInt() to frames[i] } }
+            if (byIndex.size < frames.size) throw PartsMismatch("instants manquants dans la partie ${part + 1}")
+            return byIndex.filter { it.first in plan.frames(part) }.onEachIndexed { i, (n, _) ->
+                if (n != plan.frames(part).first + i) throw PartsMismatch("image $n inattendue dans la partie ${part + 1}")
+            }.map { it.second }
         }
-        try {
-            try {
-                if (gpuFirst) run(hwaccel, gpu = true) else run(hwaccel)
-            } catch (e: FfmpegException) {
-                if (!gpuFirst) throw e
-                log.warn { "$label : échec du décodage GPU sans rapatriement (${e.message}), nouvel essai avec -hwaccel $hwaccel" }
-                reset()
-                run(hwaccel)
-            }
-        } catch (e: FfmpegException) {
-            if (hwaccel == null) throw e
-            log.warn { "$label : échec avec -hwaccel $hwaccel (${e.message}), nouvel essai en décodage logiciel" }
-            reset()
-            run(null)
+        val running = ArrayDeque<Deferred<List<ByteArray>>>()
+        var next = 0
+        fun start() {
+            if (next < plan.count) (next++).let { part -> running += async { read(part) } }
         }
-        subs.forEach { it.progress.complete() }
-        if (times.size < count) log.warn { "$label : ${count - times.size} horodatage(s) manquant(s), estimation par l'intervalle" }
-        return List(count) { i -> times[i] ?: (origin + spec.interval * i) }
+        repeat(PARALLEL_PARTS) { start() }
+        var part = 0
+        var ended = false
+        while (running.isNotEmpty()) {
+            val frames = running.removeFirst().await()
+            start()
+            // La vidéo peut finir avant le fichier ; un trou au milieu (capture figée) se lit d'un trait.
+            if (ended && frames.isNotEmpty()) throw PartsMismatch("images manquantes avant la partie ${part + 1}")
+            if (part < plan.count - 1 && frames.size < plan.framesPerPart) ended = true
+            val first = plan.frames(part).first
+            frames.forEachIndexed { i, frame -> onFrame(((first + i) / spec.fps).seconds, frame) }
+            part++
+        }
+    }
+
+    /** Les parties ne redonnent pas les images d'une passe d'un trait : elle est relue ainsi. */
+    private class PartsMismatch(message: String) : Exception(message)
+}
+
+/**
+ * Découpe d'une passe en parties de [framesPerPart] images. Chacune commence sur une seconde ronde qui est aussi un
+ * instant de la cadence : le filtre `fps` y retient les mêmes images que d'un trait. Elle est lue depuis [LEAD] plus tôt
+ * (la première image retenue peut précéder la partie) ; ce qui dépasse est jeté.
+ */
+internal class PartPlan(private val fps: Double, val framesPerPart: Int, val count: Int) {
+    private val seconds = (framesPerPart / fps).roundToInt()
+
+    fun frames(part: Int): IntRange = if (part == count - 1) part * framesPerPart..Int.MAX_VALUE else part * framesPerPart until (part + 1) * framesPerPart
+
+    fun from(part: Int): Duration = (part * seconds).seconds - if (part == 0) Duration.ZERO else LEAD
+
+    /** null : jusqu'au bout de la vidéo, quelle que soit la durée annoncée. */
+    fun length(part: Int): Duration? = if (part == count - 1) null else (part * seconds + seconds + 1).seconds - from(part)
+
+    companion object {
+        /** Pair, comme les parties : une cadence d'une image toutes les deux secondes tombe encore juste. */
+        private val LEAD = 2.seconds
+        private const val LONGEST = 60
+        private const val SHORTEST = 16
+
+        /** Images d'une partie gardées en mémoire jusqu'à leur tour. */
+        private const val MAX_BYTES = 48L * 1024 * 1024
+
+        /** null : passe trop courte, images trop lourdes ou cadence qui ne tombe pas sur des secondes rondes. */
+        fun of(fps: Double, duration: Duration, frameBytes: Int): PartPlan? {
+            val perTwoSeconds = fps * 2
+            if (fps <= 0 || abs(perTwoSeconds - perTwoSeconds.roundToInt()) > 1e-9) return null
+            val fits = (MAX_BYTES / frameBytes / fps).toInt().coerceAtMost(LONGEST) / 2 * 2
+            if (fits < SHORTEST || duration < (2 * fits).seconds) return null
+            return PartPlan(fps, (fits * fps).roundToInt(), ceil(duration / fits.seconds).toInt())
+        }
     }
 }

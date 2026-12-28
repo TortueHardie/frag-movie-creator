@@ -67,7 +67,7 @@ class KillInspector(private val ffmpeg: FfmpegService, private val cache: Inspec
                         progress.update(done.incrementAndGet().toDouble() / total, tr("progress.kill", "done" to done.get(), "total" to total))
                         result
                     }
-                    MontagePlanner.withTraits(group, results.map { it.first }, results.map { it.second }, style)
+                    KillGrouping.withTraits(group, results.map { it.first }, results.map { it.second }, style)
                 }
             }.awaitAll()
         }
@@ -88,7 +88,7 @@ class KillInspector(private val ffmpeg: FfmpegService, private val cache: Inspec
     private fun atFatal(group: KillGroup, style: KillStyle): KillGroup {
         if (group.kills.none { group.traitsOf(it).fatal != null }) return group
         val traits = group.kills.map { k -> group.traitsOf(k).let { t -> t.fatal?.let { f -> t.copy(shift = f - k) } ?: t } }
-        return MontagePlanner.withTraits(group, group.kills.map { k -> group.traitsOf(k).fatal ?: k }, traits, style)
+        return KillGrouping.withTraits(group, group.kills.map { k -> group.traitsOf(k).fatal ?: k }, traits, style)
     }
 
     /** Instant recalé et traits mesurés du kill, et vrai si rien n'a échoué (mesure à garder pour les montages suivants). */

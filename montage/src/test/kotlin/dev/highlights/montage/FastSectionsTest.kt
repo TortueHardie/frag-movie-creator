@@ -54,7 +54,7 @@ class FastSectionsTest : FunSpec({
     // Vitrine coupée : elle ajoute des plans sans kill devant, sans rapport avec ce qui est vérifié ici.
     val settings = MontageSettings(killOffset = Duration.ZERO, maxDuration = 40.seconds).let { it.copy(showcase = it.showcase.copy(enabled = false)) }
     fun plan(bpm: Double = 126.0, s: MontageSettings = settings, calm: IntRange = IntRange.EMPTY) =
-        MontagePlanner.plan(MontagePlanner.groups(listOf(session), s), music(bpm, calm), s)
+        MontagePlanner.plan(KillGrouping.groups(listOf(session), s), music(bpm, calm), s)
 
     test("parties rapides : la drop et ce qui suit, si elles sont intenses, quel que soit le tempo") {
         FastSections.of(music(126.0), settings)!!.sections shouldBe setOf(2)
@@ -148,15 +148,15 @@ class FastSectionsTest : FunSpec({
     test("peu de kills : le montage garde une longueur normale au lieu de tenir en quelques temps") {
         // Trois kills isolés sur une musique lente : un plan d'un temps chacun ferait 2 s, sous montage.length.min.
         val few = session.copy(timeline = session.timeline.copy(events = session.timeline.events.take(3)))
-        val p = MontagePlanner.plan(MontagePlanner.groups(listOf(few), settings), music(90.0), settings)
+        val p = MontagePlanner.plan(KillGrouping.groups(listOf(few), settings), music(90.0), settings)
         p.clips.none { it.fastPart } shouldBe true
         p.clips.sumOf { it.kills.size } shouldBe 3
         // Le montage au rythme du style, tel quel (10,7 s ici : trois plans de 4, 8 et 4 temps à 90 BPM).
         val styled = settings.copy(fastParts = settings.fastParts.copy(enabled = false))
-        p.clips.map { it.slot } shouldBe MontagePlanner.plan(MontagePlanner.groups(listOf(few), styled), music(90.0), styled).clips.map { it.slot }
+        p.clips.map { it.slot } shouldBe MontagePlanner.plan(KillGrouping.groups(listOf(few), styled), music(90.0), styled).clips.map { it.slot }
         (p.duration >= 10.seconds) shouldBe true
         // Même entrée, même plan : le garde-fou ne dépend que du plan.
-        MontagePlanner.plan(MontagePlanner.groups(listOf(few), settings), music(90.0), settings).clips.map { it.slot } shouldBe p.clips.map { it.slot }
+        MontagePlanner.plan(KillGrouping.groups(listOf(few), settings), music(90.0), settings).clips.map { it.slot } shouldBe p.clips.map { it.slot }
         // Avec assez de kills, le rythme rapide reste.
         plan(bpm = 90.0).clips.any { it.fastPart } shouldBe true
     }

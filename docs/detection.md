@@ -226,6 +226,8 @@ Le profil `marathon` lit avec `ocr-log` le fil de récompenses affiché sous le 
 
 Vitesse (16/12/2026, partie de 2 h 41 en 3440x1440) : `-hwaccel auto` rapatriait les 60 images par seconde avant de n'en garder que 2. Le décodage D3D11 qui garde les images sur le GPU jusqu'à `fps` donne les mêmes pixels (même empreinte) en 23 s au lieu de 80 s sur 5 min, à 7 s de processeur ; le logiciel (`hwaccel: none`) fait 29 s mais mobilise 90 % du processeur (kills identiques). C'est le défaut de `hwaccel: auto`, rien à régler.
 
+Vitesse (28/12/2026) : la lecture se fait en deux parties à la fois, et les détecteurs réglés sur `hwaccel: null` passent aussi par la carte graphique, avec les pixels exacts du décodage logiciel (`hwaccel: none` garde le processeur). VALORANT sans Outplayed : 20 à 30 % de temps en moins, détections identiques (docs/developpement.md).
+
 - **Le kill, c'est la mise à terre** (choix du joueur, comme Apex) : « COUREUR À TERRE » donne le `kill`. L'élimination
   et le coup de grâce qui suivent ne comptent pas. Les ennemis de l'environnement (UESC) ne sont pas comptés.
 - **Les assistances sont écartées** : « COUREUR À TERRE [ASSISTANCE] » est la même ligne rallongée, et le mot est

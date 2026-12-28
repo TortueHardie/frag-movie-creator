@@ -50,7 +50,7 @@ class MontageVariantsTest : FunSpec({
 
     val settings = MontageSettings(killOffset = Duration.ZERO, maxDuration = 60.seconds)
     val kills = listOf(60, 180, 183, 186, 300, 420, 540, 660, 780, 900, 1020, 1140, 1260)
-    val groups = MontagePlanner.groups(listOf(session(kills)), settings)
+    val groups = KillGrouping.groups(listOf(session(kills)), settings)
 
     test("la première variante est le montage que best aurait rendu") {
         val m = music()

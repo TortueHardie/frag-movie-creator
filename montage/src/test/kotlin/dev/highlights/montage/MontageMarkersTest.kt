@@ -49,7 +49,7 @@ class MontageMarkersTest : FunSpec({
         it.copy(slowMotion = it.slowMotion.copy(enabled = false), speedRamp = it.speedRamp.copy(enabled = false), cuts = it.cuts.copy(jumpCuts = false))
     }
     val kills = listOf(60, 180, 300, 420, 540, 660, 780, 900)
-    fun groups() = MontagePlanner.groups(listOf(session(kills)), settings)
+    fun groups() = KillGrouping.groups(listOf(session(kills)), settings)
     fun ref(second: Int) = KillRef("partie.mp4", second.seconds)
     fun s(d: Duration) = d.inWholeMicroseconds / 1e6
     fun plan(c: MontageConstraints) = MontagePlanner.plan(MontageEdits.apply(groups(), c, settings.killStyle), music(), settings)

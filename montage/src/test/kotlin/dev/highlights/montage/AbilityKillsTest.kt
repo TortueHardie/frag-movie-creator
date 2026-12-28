@@ -34,7 +34,7 @@ class AbilityKillsTest : FunSpec({
         )
     }
 
-    fun groups(s: Session) = MontagePlanner.groups(listOf(s), settings)
+    fun groups(s: Session) = KillGrouping.groups(listOf(s), settings)
     fun ability(s: Session, g: List<KillGroup> = groups(s)) = AbilityKills.find(g, listOf(s), settings).map { it.second }
 
     test("un kill sans balle au compteur est une capacité, pas un kill au fusil") {

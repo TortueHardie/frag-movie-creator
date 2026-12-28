@@ -64,7 +64,7 @@ class MontagePlannerTest : FunSpec({
     val filling = settings.copy(length = settings.length.copy(fitKills = false))
     fun seconds(d: Duration) = d.inWholeMicroseconds / 1e6
     fun plan(kills: List<Int>, m: MusicAnalysis = music(), s: MontageSettings = settings, speech: List<TimeRange> = emptyList()) =
-        MontagePlanner.plan(MontagePlanner.groups(listOf(session(kills, speech)), s), m, s)
+        MontagePlanner.plan(KillGrouping.groups(listOf(session(kills, speech)), s), m, s)
 
     val manyKills = listOf(60, 180, 183, 186, 300, 420, 540, 660, 780, 900, 1020, 1140, 1260)
 
@@ -163,7 +163,7 @@ class MontagePlannerTest : FunSpec({
     test("plans longs : l'attente coupée sur un temps, sa première partie prise plus tôt, kills et longueurs intacts") {
         // Peu de clips sur toute la durée : des plans de 8 temps et plus.
         val p = plan(listOf(100, 400, 700), s = filling)
-        val cut = MontagePlanner.jumpCuts(p)
+        val cut = JumpCuts.jumpCuts(p)
         check(cut)
         val jumped = cut.clips.filter { it.jumps.isNotEmpty() }
         jumped.isNotEmpty() shouldBe true
@@ -184,14 +184,14 @@ class MontagePlannerTest : FunSpec({
             seconds(parts.fold(Duration.ZERO) { acc, part -> acc + part.outputLength }) shouldBe (seconds(c.outputLength) plusOrMinus 1e-6)
         }
         // Désactivé, ou drop : plans d'un seul tenant.
-        MontagePlanner.jumpCuts(p.copy(settings = p.settings.copy(cuts = p.settings.cuts.copy(jumpCuts = false)))).clips.none { it.jumps.isNotEmpty() } shouldBe true
+        JumpCuts.jumpCuts(p.copy(settings = p.settings.copy(cuts = p.settings.cuts.copy(jumpCuts = false)))).clips.none { it.jumps.isNotEmpty() } shouldBe true
         cut.clips.filter { it.slot.dropBeat != null }.none { it.jumps.isNotEmpty() } shouldBe true
     }
 
     test("ouverture vitrine : passages calmes sans kill avant le premier plan, sur les temps qui le précèdent") {
         val s = settings.copy(showcase = settings.showcase.copy(enabled = true))
         val p = plan(manyKills, s = s)
-        val opened = MontagePlanner.showcase(p)
+        val opened = JumpCuts.showcase(p)
         val intro = opened.clips.takeWhile { it.showcase }
         intro.isNotEmpty() shouldBe true
         opened.clips.drop(intro.size) shouldBe p.clips
@@ -215,7 +215,7 @@ class MontagePlannerTest : FunSpec({
             MontageRenderRequest(opened, dev.highlights.core.model.OutputFormat.SOURCE, dev.highlights.core.model.EditSettings(), dev.highlights.core.ffmpeg.EncoderProfile("libx264", listOf("-c:v", "libx264"), false), kotlin.io.path.Path("o.mp4"), kotlin.io.path.Path("f.txt")),
         ).filterGraph.isNotEmpty() shouldBe true
         // Désactivée : rien ne change.
-        plan(manyKills).let { MontagePlanner.showcase(it) shouldBe it }
+        plan(manyKills).let { JumpCuts.showcase(it) shouldBe it }
     }
 
     test("tempo variable : les coupes suivent les temps détectés, pas une période moyenne") {
@@ -255,17 +255,17 @@ class MontagePlannerTest : FunSpec({
     test("durée visée : clips, kills en plus, réaction gardée, bornée par le minimum et le maximum") {
         val s = settings.copy(slowMotion = settings.slowMotion.copy(enabled = false))
         fun target(groups: List<KillGroup>, st: MontageSettings = s) = seconds(MontagePlanner.targetDuration(groups, st))
-        val many = MontagePlanner.groups(listOf(session((1..8).map { it * 100 })), s)
+        val many = KillGrouping.groups(listOf(session((1..8).map { it * 100 })), s)
         target(many) shouldBe (20.0 plusOrMinus 1e-6)
-        val triple = MontagePlanner.groups(listOf(session((1..7).map { it * 100 } + listOf(701, 702))), s)
+        val triple = KillGrouping.groups(listOf(session((1..7).map { it * 100 } + listOf(701, 702))), s)
         target(triple) shouldBe (6 * 2.5 + 2.5 + 2 * 1.0 plusOrMinus 1e-6)
         // Trop peu : le minimum ; beaucoup : la durée maximale.
         target(many.take(2)) shouldBe (12.0 plusOrMinus 1e-6)
-        target(MontagePlanner.groups(listOf(session((1..40).map { it * 100 })), s)) shouldBe (60.0 plusOrMinus 1e-6)
+        target(KillGrouping.groups(listOf(session((1..40).map { it * 100 })), s)) shouldBe (60.0 plusOrMinus 1e-6)
         target(many, s.copy(length = s.length.copy(fitKills = false))) shouldBe (60.0 plusOrMinus 1e-6)
         // La phrase qui suit un kill compte, quand les réactions sont mises en avant.
         val talk = s.copy(reactions = true)
-        val withSpeech = MontagePlanner.groups(listOf(session((1..8).map { it * 100 }, listOf(TimeRange(800.5.seconds, 804.seconds)))), talk)
+        val withSpeech = KillGrouping.groups(listOf(session((1..8).map { it * 100 }, listOf(TimeRange(800.5.seconds, 804.seconds)))), talk)
         target(withSpeech, talk) shouldBe (20.0 + 4.0 plusOrMinus 1e-6)
     }
 
@@ -368,7 +368,7 @@ class MontagePlannerTest : FunSpec({
 
     test("par défaut la voix ne décide de rien : plans et son comme sans micro") {
         val speech = listOf(TimeRange(700.5.seconds, 705.seconds))
-        val groups = MontagePlanner.groups(listOf(session(listOf(100, 400, 700), speech)), settings)
+        val groups = KillGrouping.groups(listOf(session(listOf(100, 400, 700), speech)), settings)
         groups.all { it.voiceSegments.isEmpty() && it.protectedSegments.isEmpty() } shouldBe true
         plan(listOf(100, 400, 700), speech = speech).clips.map { it.end } shouldBe plan(listOf(100, 400, 700)).clips.map { it.end }
     }
@@ -384,7 +384,7 @@ class MontagePlannerTest : FunSpec({
         val session = session(emptyList()).let { s ->
             s.copy(timeline = s.timeline.copy(events = kills.map { TimelineEvent((it.toDouble() * 1000).toLong().let { ms -> Duration.parse("${ms}ms") }, "kill", 1.0, "n") }))
         }
-        val p = MontagePlanner.plan(MontagePlanner.groups(listOf(session), settings), music(), settings)
+        val p = MontagePlanner.plan(KillGrouping.groups(listOf(session), settings), music(), settings)
         check(p)
         val triple = p.clips.single { it.group.kills.size == 3 }
         triple.kills shouldHaveSize 3
@@ -392,7 +392,7 @@ class MontagePlannerTest : FunSpec({
         triple.outputKills().forEach { k -> offBeat(p, triple, k) shouldBe (0.0 plusOrMinus 1e-3) }
         // Sans rampe : seul le dernier kill est sur un temps.
         val off = settings.copy(speedRamp = SpeedRampEffect(enabled = false))
-        val q = MontagePlanner.plan(MontagePlanner.groups(listOf(session), off), music(), off)
+        val q = MontagePlanner.plan(KillGrouping.groups(listOf(session), off), music(), off)
         val plain = q.clips.single { it.group.kills.size == 3 }
         plain.ramps shouldHaveSize 0
         offBeat(q, plain, plain.toOutput(plain.anchor)) shouldBe (0.0 plusOrMinus 1e-3)
@@ -405,7 +405,7 @@ class MontagePlannerTest : FunSpec({
         }
         // Ramener le premier kill sur un temps demanderait bien plus de 1 % de vitesse : on le laisse où il est.
         val tight = settings.copy(speedRamp = SpeedRampEffect(maxChange = 0.01))
-        val p = MontagePlanner.plan(MontagePlanner.groups(listOf(session), tight), music(), tight)
+        val p = MontagePlanner.plan(KillGrouping.groups(listOf(session), tight), music(), tight)
         check(p)
         p.clips.single { it.group.kills.size == 2 }.ramps shouldHaveSize 0
     }
@@ -413,19 +413,19 @@ class MontagePlannerTest : FunSpec({
     test("accroche : le meilleur groupe hors drop ouvre le montage") {
         // Scores croissants : les derniers kills sont les mieux notés, donc placés en fin de montage sans accroche.
         val s = session(manyKills, scores = { it / 2000.0 })
-        val on = MontagePlanner.plan(MontagePlanner.groups(listOf(s), settings), music(), settings)
+        val on = MontagePlanner.plan(KillGrouping.groups(listOf(s), settings), music(), settings)
         check(on)
         on.clips.first().rank shouldBe on.clips.filter { it.slot.dropBeat == null }.maxOf { it.rank }
 
         val without = settings.copy(hook = false)
-        val off = MontagePlanner.plan(MontagePlanner.groups(listOf(s), without), music(), without)
+        val off = MontagePlanner.plan(KillGrouping.groups(listOf(s), without), music(), without)
         check(off)
         (off.clips.first().rank < on.clips.first().rank) shouldBe true
     }
 
     test("le montage finit sur le meilleur groupe restant, sans règle dédiée") {
         // L'importance d'un slot croît avec sa position dans la section : les meilleurs atterrissent déjà à la fin.
-        val p = MontagePlanner.plan(MontagePlanner.groups(listOf(session(manyKills, scores = { it / 2000.0 })), settings), music(), settings)
+        val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(manyKills, scores = { it / 2000.0 })), settings), music(), settings)
         check(p)
         val ordinary = p.clips.drop(1).filter { it.slot.dropBeat == null }
         ordinary.last().rank shouldBe ordinary.maxOf { it.rank }
@@ -435,14 +435,14 @@ class MontagePlannerTest : FunSpec({
         // Scores croissants : les kills du début de partie sont les plus faibles.
         val weakFirst = session(manyKills, scores = { it / 2000.0 })
         val floor = settings.copy(minScore = 0.3)
-        val p = MontagePlanner.plan(MontagePlanner.groups(listOf(weakFirst), floor), music(), floor)
+        val p = MontagePlanner.plan(KillGrouping.groups(listOf(weakFirst), floor), music(), floor)
         check(p)
         p.clips.forEach { (it.group.score >= 0.3) shouldBe true }
         (p.clips.size < manyKills.size) shouldBe true
 
         // Plancher inatteignable : le montage n'est pas vide pour autant.
         val impossible = settings.copy(minScore = 1.0)
-        val q = MontagePlanner.plan(MontagePlanner.groups(listOf(weakFirst), impossible), music(), impossible)
+        val q = MontagePlanner.plan(KillGrouping.groups(listOf(weakFirst), impossible), music(), impossible)
         check(q)
         q.clips.isNotEmpty() shouldBe true
     }
@@ -451,7 +451,7 @@ class MontagePlannerTest : FunSpec({
         val kills = listOf(60, 90, 120, 150, 600, 900, 1200, 1500)
         fun neighbours(gap: Duration): List<Long> {
             val s = settings.copy(varietyGap = gap, mergeGap = 5.seconds)
-            val p = MontagePlanner.plan(MontagePlanner.groups(listOf(session(kills)), s), music(), s)
+            val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(kills)), s), music(), s)
             check(p)
             return p.clips.map { it.group.kills.first().inWholeSeconds }
         }
@@ -492,7 +492,7 @@ class MontagePlannerTest : FunSpec({
         // Un plan ordinaire (ni drop, ni multi-kill, ni accroche) n'est pas ralenti : son emphase sera le zoom.
         p.clips.forEachIndexed { i, c ->
             withClue("clip $i") {
-                if (!MontagePlanner.isStrong(i, c.slot, c.kills.size)) (c.slow == null) shouldBe true
+                if (!ClipBuilder.isStrong(i, c.slot, c.kills.size)) (c.slow == null) shouldBe true
             }
         }
         val strong = p.clips.count { it.slow != null }
@@ -535,7 +535,7 @@ class MontagePlannerTest : FunSpec({
 
     test("ralenti : un seul palier et sans calage redonnent le changement de vitesse net") {
         val blunt = settings.copy(slowMotion = settings.slowMotion.copy(rampSteps = 1, snapToBeat = false))
-        val p = MontagePlanner.plan(MontagePlanner.groups(listOf(session(listOf(100, 300, 500))), blunt), music(), blunt)
+        val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(listOf(100, 300, 500))), blunt), music(), blunt)
         check(p)
         val clip = p.clips.first { it.slow != null }
         clip.slowSteps shouldHaveSize 1
@@ -564,7 +564,7 @@ class MontagePlannerTest : FunSpec({
         val s = session(listOf(100, 400)).let {
             it.copy(timeline = it.timeline.copy(events = it.timeline.events + TimelineEvent(400.1.seconds, "headshot", 1.0, "n")))
         }
-        val groups = MontagePlanner.groups(listOf(s), settings)
+        val groups = KillGrouping.groups(listOf(s), settings)
         groups.map { it.traits.single().headshot } shouldBe listOf(false, true)
         groups[1].style shouldBe (settings.killStyle.headshotBonus plusOrMinus 1e-9)
         (groups[1].rank > groups[0].rank) shouldBe true
@@ -580,7 +580,7 @@ class MontagePlannerTest : FunSpec({
         val s = session(listOf(100, 200, 300, 400, 500)).let {
             it.copy(timeline = it.timeline.copy(events = (it.timeline.events + event(400.4, settings.killEvent) + hud + heard).sortedBy { e -> e.at }))
         }
-        val traits = MontagePlanner.groups(listOf(s), settings.copy(mergeGap = Duration.ZERO)).flatMap { g -> g.kills.map { g.traitsOf(it) } }
+        val traits = KillGrouping.groups(listOf(s), settings.copy(mergeGap = Duration.ZERO)).flatMap { g -> g.kills.map { g.traitsOf(it) } }
         traits.map { it.shots } shouldBe listOf(1, 4, 0, 1, 1, 2)
         // La balle qui tue, où le montage calera le kill.
         traits.map { it.fatal?.inWholeMilliseconds } shouldBe listOf(99_500L, 200_200L, null, 399_950L, 400_350L, 499_900L)
@@ -609,14 +609,14 @@ class MontagePlannerTest : FunSpec({
         // Trois kills à 100, 102,5 et 103 s : les deux derniers enchaînés restent ensemble, le premier part seul.
         val g = KillGroup(media, listOf(100.seconds, 102.5.seconds, 103.seconds), 0.8, emptyList(), emptyList(),
             outcome = RoundOutcome(clutch = true), style = 0.4)
-        val parts = MontagePlanner.split(listOf(g), settings)
+        val parts = KillGrouping.split(listOf(g), settings)
         parts.map { it.kills } shouldBe listOf(listOf(100.seconds), listOf(102.5.seconds, 103.seconds))
         parts.forEach { it.rank shouldBe (g.rank plusOrMinus 1e-9) }
         parts.map { it.outcome.clutch } shouldBe listOf(false, true)
         // Désactivé, ou kills enchaînés : rien ne change.
-        MontagePlanner.split(listOf(g), settings.copy(splitGap = Duration.ZERO)) shouldBe listOf(g)
+        KillGrouping.split(listOf(g), settings.copy(splitGap = Duration.ZERO)) shouldBe listOf(g)
         val tight = g.copy(kills = listOf(100.seconds, 100.8.seconds, 101.5.seconds))
-        MontagePlanner.split(listOf(tight), settings) shouldBe listOf(tight)
+        KillGrouping.split(listOf(tight), settings) shouldBe listOf(tight)
     }
 
     test("cadence continue : de la section la plus calme à la plus intense, sans paliers") {
@@ -640,10 +640,10 @@ class MontagePlannerTest : FunSpec({
             it.copy(timeline = it.timeline.copy(events = (it.timeline.events + hud + confirm).sortedBy { e -> e.at }))
         }
         val confirmed = settings.copy(killStyle = settings.killStyle.copy(confirmEvent = "feed-kill"))
-        val fatal = MontagePlanner.groups(listOf(s), confirmed).flatMap { g -> g.kills.map { g.traitsOf(it).fatal?.inWholeMilliseconds } }
+        val fatal = KillGrouping.groups(listOf(s), confirmed).flatMap { g -> g.kills.map { g.traitsOf(it).fatal?.inWholeMilliseconds } }
         fatal shouldBe listOf(199_850L, 300_235L)
         // Sans confirmation : la dernière balle jusqu'à 0,3 s après l'annonce, prise dans la rafale.
-        MontagePlanner.groups(listOf(s), settings).first().traitsOf(200.seconds).fatal?.inWholeMilliseconds shouldBe 200_250L
+        KillGrouping.groups(listOf(s), settings).first().traitsOf(200.seconds).fatal?.inWholeMilliseconds shouldBe 200_250L
     }
 
     test("one taps : tirs entendus comptés jusqu'au tir qui tue, sans remonter au kill d'avant") {
@@ -653,7 +653,7 @@ class MontagePlannerTest : FunSpec({
         val s = session(listOf(100, 200, 300, 400)).let {
             it.copy(timeline = it.timeline.copy(events = (it.timeline.events + event(100.5, settings.killEvent) + shots + headshots).sortedBy { e -> e.at }))
         }
-        val traits = MontagePlanner.groups(listOf(s), settings).flatMap { g -> g.kills.map { g.traitsOf(it) } }
+        val traits = KillGrouping.groups(listOf(s), settings).flatMap { g -> g.kills.map { g.traitsOf(it) } }
         // Double kill d'une balle chacun, rafale finie à la tête, kill sans tir entendu, one-shot au corps.
         traits.map { it.shots } shouldBe listOf(1, 1, 4, null, 1)
         traits.map { it.oneTap } shouldBe listOf(true, true, false, false, false)
@@ -663,7 +663,7 @@ class MontagePlannerTest : FunSpec({
         val s = session(listOf(100)).let {
             it.copy(timeline = it.timeline.copy(events = it.timeline.events + TimelineEvent(100.seconds, "headshot", 1.0, "n")))
         }
-        val traits = MontagePlanner.groups(listOf(s), settings).single().traits.single()
+        val traits = KillGrouping.groups(listOf(s), settings).single().traits.single()
         traits.shots shouldBe null
         traits.oneTap shouldBe false
     }
@@ -673,7 +673,7 @@ class MontagePlannerTest : FunSpec({
 
     test("rounds : une mort clôt le sien, un long silence aussi") {
         val kills = listOf(100, 110, 200, 205, 400).map { it.seconds }
-        val rounds = MontagePlanner.rounds(kills, listOf(112.seconds, 600.seconds), 40.seconds)
+        val rounds = KillGrouping.rounds(kills, listOf(112.seconds, 600.seconds), 40.seconds)
         rounds.map { r -> r.kills.map { it.inWholeSeconds } to r.died } shouldBe listOf(
             listOf(100L, 110L) to true,
             listOf(200L, 205L) to false,
@@ -682,7 +682,7 @@ class MontagePlannerTest : FunSpec({
     }
 
     test("un kill aussitôt suivi de sa propre mort recule") {
-        val groups = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 400)), listOf(101.5))), settings)
+        val groups = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 400)), listOf(101.5))), settings)
         groups.map { it.outcome.traded } shouldBe listOf(true, false)
         groups[0].style shouldBe (-settings.killStyle.deathPenalty plusOrMinus 1e-9)
         (groups[0].rank < groups[1].rank) shouldBe true
@@ -693,34 +693,34 @@ class MontagePlannerTest : FunSpec({
             s.copy(timeline = s.timeline.copy(events = (s.timeline.events + TimelineEvent(101.5.seconds, "downed", 1.0, "n")).sortedBy { it.at }))
         }
         settings.killStyle.downedAsDeath shouldBe false
-        MontagePlanner.groups(listOf(downed), settings).map { it.outcome.traded } shouldBe listOf(false, false)
+        KillGrouping.groups(listOf(downed), settings).map { it.outcome.traded } shouldBe listOf(false, false)
         val counted = settings.copy(killStyle = settings.killStyle.copy(downedAsDeath = true))
         counted.killStyle.deathKinds shouldBe setOf("death", "downed")
-        MontagePlanner.groups(listOf(downed), counted).map { it.outcome.traded } shouldBe listOf(true, false)
+        KillGrouping.groups(listOf(downed), counted).map { it.outcome.traded } shouldBe listOf(true, false)
         // Sans rounds (deathEvent vide), à terre ne compte pas non plus.
         counted.killStyle.copy(deathEvent = "").deathKinds shouldBe emptySet()
     }
 
     test("une mort qui tombe bien plus tard ne coûte rien") {
-        val group = MontagePlanner.groups(listOf(withDeaths(session(listOf(100)), listOf(110.0))), settings).single()
+        val group = KillGrouping.groups(listOf(withDeaths(session(listOf(100)), listOf(110.0))), settings).single()
         group.outcome shouldBe RoundOutcome.NONE
     }
 
     test("ace : le groupe qui finit un round de cinq kills monte devant les autres") {
         // Cinq kills espacés de 10 s : cinq groupes, un seul round (pas de mort, pas de silence de 40 s).
-        val groups = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 110, 120, 130, 140, 400)), listOf(145.0))), settings)
+        val groups = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 110, 120, 130, 140, 400)), listOf(145.0))), settings)
         groups.map { it.outcome.ace } shouldBe listOf(false, false, false, false, true, false)
         groups.maxBy { it.rank } shouldBe groups[4]
         // Le joueur meurt au milieu : deux rounds, pas d'ace.
-        val split = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 110, 120, 130, 140)), listOf(125.0))), settings)
+        val split = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 110, 120, 130, 140)), listOf(125.0))), settings)
         split.none { it.outcome.ace } shouldBe true
     }
 
     test("clutch : un round survécu fini sur un multi-kill monte, pas s'il meurt ensuite") {
-        val survived = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 130, 132)), listOf(300.0))), settings)
+        val survived = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 130, 132)), listOf(300.0))), settings)
         survived.map { it.outcome.clutch } shouldBe listOf(false, true)
         survived[1].style shouldBe (settings.killStyle.clutchBonus plusOrMinus 1e-9)
-        val died = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 130, 132)), listOf(133.0))), settings)
+        val died = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 130, 132)), listOf(133.0))), settings)
         died.map { it.outcome } shouldBe listOf(RoundOutcome.NONE, RoundOutcome(traded = true))
     }
 
@@ -730,19 +730,19 @@ class MontagePlannerTest : FunSpec({
             s.copy(timeline = s.timeline.copy(events = (s.timeline.events + at.map { TimelineEvent(it.seconds, "clutch", 1.0, "n") }).sortedBy { it.at }))
         val base = withDeaths(session(listOf(100, 130, 132, 200)), listOf(300.0))
         // Déduit : 130-132 serait un clutch (round survécu fini sur un doublé). Annoncé : seul ce que le jeu dit compte.
-        MontagePlanner.groups(listOf(base), settings).map { it.outcome.clutch } shouldBe listOf(false, true, false)
-        MontagePlanner.groups(listOf(base), announced).map { it.outcome.clutch } shouldBe listOf(false, false, false)
+        KillGrouping.groups(listOf(base), settings).map { it.outcome.clutch } shouldBe listOf(false, true, false)
+        KillGrouping.groups(listOf(base), announced).map { it.outcome.clutch } shouldBe listOf(false, false, false)
         // 20 ms après le kill qui conclut, ou au désamorçage du spike 10 s plus tard : même groupe.
-        MontagePlanner.groups(listOf(withClutches(base, listOf(200.02))), announced).map { it.outcome.clutch } shouldBe listOf(false, false, true)
-        MontagePlanner.groups(listOf(withClutches(base, listOf(210.0))), announced).map { it.outcome.clutch } shouldBe listOf(false, false, true)
+        KillGrouping.groups(listOf(withClutches(base, listOf(200.02))), announced).map { it.outcome.clutch } shouldBe listOf(false, false, true)
+        KillGrouping.groups(listOf(withClutches(base, listOf(210.0))), announced).map { it.outcome.clutch } shouldBe listOf(false, false, true)
         // Un kill entre le groupe et l'annonce : c'est le groupe suivant qui a conclu.
-        MontagePlanner.groups(listOf(withClutches(base, listOf(201.0))), announced).map { it.outcome.clutch } shouldBe listOf(false, false, true)
+        KillGrouping.groups(listOf(withClutches(base, listOf(201.0))), announced).map { it.outcome.clutch } shouldBe listOf(false, false, true)
         // Une mort entre les deux, ou trop tard (au-delà de l'écart entre rounds) : pas ce groupe.
-        MontagePlanner.announcedClutch(listOf(100.seconds), listOf(120.seconds), listOf(100.seconds), listOf(110.seconds), 40.seconds) shouldBe false
-        MontagePlanner.announcedClutch(listOf(100.seconds), listOf(150.seconds), listOf(100.seconds), emptyList(), 40.seconds) shouldBe false
+        KillGrouping.announcedClutch(listOf(100.seconds), listOf(120.seconds), listOf(100.seconds), listOf(110.seconds), 40.seconds) shouldBe false
+        KillGrouping.announcedClutch(listOf(100.seconds), listOf(150.seconds), listOf(100.seconds), emptyList(), 40.seconds) shouldBe false
         // Sans mort détectée (pas de killfeed), le clutch annoncé compte quand même, et monte le groupe.
         val noDeaths = withClutches(session(listOf(100, 101)), listOf(101.02))
-        MontagePlanner.groups(listOf(noDeaths), announced).single().let {
+        KillGrouping.groups(listOf(noDeaths), announced).single().let {
             it.outcome.clutch shouldBe true
             // Bonus du clutch, plus celui des kills enchaînés (à 1 s d'écart).
             it.style shouldBe (announced.killStyle.clutchBonus + announced.killStyle.quickBonus plusOrMinus 1e-9)
@@ -750,7 +750,7 @@ class MontagePlannerTest : FunSpec({
     }
 
     test("une mort sépare deux kills rapprochés en deux groupes") {
-        val groups = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 103)), listOf(101.0))), settings)
+        val groups = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 103)), listOf(101.0))), settings)
         groups.map { g -> g.kills.map { it.inWholeSeconds } } shouldBe listOf(listOf(100L), listOf(103L))
     }
 
@@ -767,10 +767,10 @@ class MontagePlannerTest : FunSpec({
         // Deux adversaires tombent (100, 105), puis les quatre alliés (110-125) : seul contre trois. Les trois derniers
         // tombent à 129, 130 et 132 : le doublé conclut le round, c'est lui le clutch.
         val clutch = withTeams(base, listOf(110.0, 115.0, 120.0, 125.0), listOf(100.0, 105.0, 129.0, 130.0, 132.0))
-        MontagePlanner.groups(listOf(clutch), announced).map { it.outcome.clutch } shouldBe listOf(false, true, false)
+        KillGrouping.groups(listOf(clutch), announced).map { it.outcome.clutch } shouldBe listOf(false, true, false)
         // Un allié encore en vie (trois lignes alliées seulement) : round gagné, mais pas un clutch.
         val notAlone = withTeams(base, listOf(110.0, 115.0, 120.0), listOf(100.0, 105.0, 129.0, 130.0, 132.0))
-        MontagePlanner.groups(listOf(notAlone), announced).map { it.outcome.clutch } shouldBe listOf(false, false, false)
+        KillGrouping.groups(listOf(notAlone), announced).map { it.outcome.clutch } shouldBe listOf(false, false, false)
     }
 
     test("bandeau « CLUTCH » : il revient au groupe du joueur qui finit le round, pas au clutch d'un coéquipier") {
@@ -779,45 +779,45 @@ class MontagePlannerTest : FunSpec({
             s.copy(timeline = s.timeline.copy(events = (s.timeline.events + TimelineEvent(at.seconds, "clutch-banner", 1.0, "teams")).sortedBy { it.at }))
         // Spike désamorcé 12 s après le dernier kill du joueur : clutch.
         val spike = withBanner(withDeaths(session(listOf(100, 130, 132)), listOf(300.0)), 144.0)
-        MontagePlanner.groups(listOf(spike), announced).map { it.outcome.clutch } shouldBe listOf(false, true)
+        KillGrouping.groups(listOf(spike), announced).map { it.outcome.clutch } shouldBe listOf(false, true)
         // Le joueur meurt à 135 s, un coéquipier clutche à 150 s : pas le clutch du joueur.
         val mate = withBanner(withDeaths(session(listOf(100, 130, 132)), listOf(135.0)), 150.0)
-        MontagePlanner.groups(listOf(mate), announced).map { it.outcome.clutch } shouldBe listOf(false, false)
+        KillGrouping.groups(listOf(mate), announced).map { it.outcome.clutch } shouldBe listOf(false, false)
     }
 
     test("mort pendant l'ultime de Phoenix : le kill d'avant n'est pas « aussitôt payé »") {
         val revived = withDeaths(session(listOf(100)), listOf(101.0)).let { s ->
             s.copy(timeline = s.timeline.copy(events = (s.timeline.events + TimelineEvent(101.1.seconds, "ally-run-it-back", 1.0, "teams")).sortedBy { it.at }))
         }
-        MontagePlanner.groups(listOf(withDeaths(session(listOf(100)), listOf(101.0))), settings).single().outcome.traded shouldBe true
-        MontagePlanner.groups(listOf(revived), settings).single().outcome.traded shouldBe false
+        KillGrouping.groups(listOf(withDeaths(session(listOf(100)), listOf(101.0))), settings).single().outcome.traded shouldBe true
+        KillGrouping.groups(listOf(revived), settings).single().outcome.traded shouldBe false
     }
 
     test("sans événement de mort : ni round, ni ace, ni clutch") {
         val off = settings.copy(killStyle = settings.killStyle.copy(deathEvent = ""))
-        val groups = MontagePlanner.groups(listOf(withDeaths(session(listOf(100, 110, 120, 130, 140)), listOf(141.0))), off)
+        val groups = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 110, 120, 130, 140)), listOf(141.0))), off)
         groups.all { it.outcome == RoundOutcome.NONE } shouldBe true
     }
 
     test("le bilan du round survit au recalage des kills") {
-        val group = MontagePlanner.groups(listOf(withDeaths(session(listOf(100)), listOf(101.0))), settings).single()
-        val inspected = MontagePlanner.withTraits(group, listOf(99.8.seconds), listOf(KillTraits(headshot = true)), settings.killStyle)
+        val group = KillGrouping.groups(listOf(withDeaths(session(listOf(100)), listOf(101.0))), settings).single()
+        val inspected = KillGrouping.withTraits(group, listOf(99.8.seconds), listOf(KillTraits(headshot = true)), settings.killStyle)
         inspected.outcome.traded shouldBe true
         inspected.style shouldBe (settings.killStyle.headshotBonus - settings.killStyle.deathPenalty plusOrMinus 1e-9)
     }
 
     test("kills enchaînés : bonus par kill qui suit le précédent de près") {
-        val group = MontagePlanner.groups(listOf(session(listOf(100))), settings).single()
-        val quick = MontagePlanner.withTraits(group, listOf(100.seconds, 100.6.seconds, 103.seconds), List(3) { KillTraits() }, settings.killStyle)
+        val group = KillGrouping.groups(listOf(session(listOf(100))), settings).single()
+        val quick = KillGrouping.withTraits(group, listOf(100.seconds, 100.6.seconds, 103.seconds), List(3) { KillTraits() }, settings.killStyle)
         quick.style shouldBe (settings.killStyle.quickBonus plusOrMinus 1e-9)
     }
 
     test("un one-tap en flick passe devant un double kill ordinaire et décroche la drop") {
         val m = music()
-        val double = MontagePlanner.groups(listOf(session(listOf(100, 102))), settings).single()
-        val others = MontagePlanner.groups(listOf(session(listOf(500, 800))), settings)
+        val double = KillGrouping.groups(listOf(session(listOf(100, 102))), settings).single()
+        val others = KillGrouping.groups(listOf(session(listOf(500, 800))), settings)
         val single = others.first()
-        val flick = MontagePlanner.withTraits(single, single.kills, listOf(KillTraits(headshot = true, flick = 1.0)), settings.killStyle)
+        val flick = KillGrouping.withTraits(single, single.kills, listOf(KillTraits(headshot = true, flick = 1.0)), settings.killStyle)
         (flick.rank > double.rank) shouldBe true
         val p = MontagePlanner.plan(listOf(double, flick, others.last()), m, settings)
         check(p)
@@ -827,12 +827,12 @@ class MontagePlannerTest : FunSpec({
     test("flick : le plan a droit au ralenti même hors drop, accroche et multi-kill") {
         // Sans bonus, le flick ne change pas la place des groupes : seul le ralenti diffère.
         val s = settings.copy(killStyle = settings.killStyle.copy(flickBonus = 0.0))
-        val groups = MontagePlanner.groups(listOf(session(listOf(100, 400, 700))), s)
+        val groups = KillGrouping.groups(listOf(session(listOf(100, 400, 700))), s)
         val before = MontagePlanner.plan(groups, music(), s)
         val ordinary = before.clips.withIndex().first { (i, c) -> i > 0 && c.slot.dropBeat == null && c.kills.size == 1 }
         ordinary.value.slow shouldBe null
         val flicky = groups.map { g ->
-            if (g == ordinary.value.group) MontagePlanner.withTraits(g, g.kills, listOf(KillTraits(flick = 0.8)), s.killStyle) else g
+            if (g == ordinary.value.group) KillGrouping.withTraits(g, g.kills, listOf(KillTraits(flick = 0.8)), s.killStyle) else g
         }
         val after = MontagePlanner.plan(flicky, music(), s)
         check(after)
@@ -855,18 +855,18 @@ class MontagePlannerTest : FunSpec({
             val at = seconds(p.musicStart + p.clipOffsets().single() + clip.toOutput(100.seconds))
             return at / 0.5
         }
-        val onHits = MontagePlanner.plan(MontagePlanner.groups(listOf(session), s), m, s)
+        val onHits = MontagePlanner.plan(KillGrouping.groups(listOf(session), s), m, s)
         check(onHits)
         (beatPosition(onHits) % 1.0) shouldBe (0.5 plusOrMinus 1e-3)
         val beatsOnly = s.copy(speedRamp = SpeedRampEffect(onHits = false))
-        val plain = MontagePlanner.plan(MontagePlanner.groups(listOf(session), beatsOnly), m, beatsOnly)
+        val plain = MontagePlanner.plan(KillGrouping.groups(listOf(session), beatsOnly), m, beatsOnly)
         val position = beatPosition(plain)
         (position - Math.round(position)) shouldBe (0.0 plusOrMinus 1e-3)
     }
 
     test("variantes : le plan retenu est au moins aussi bien noté que le plan de base, sans perdre de clips") {
         val m = music()
-        val groups = MontagePlanner.groups(listOf(session(manyKills)), settings)
+        val groups = KillGrouping.groups(listOf(session(manyKills)), settings)
         val base = MontagePlanner.plan(groups, m, settings)
         val best = MontagePlanner.best(groups, m, settings)
         check(best)
@@ -879,7 +879,7 @@ class MontagePlannerTest : FunSpec({
 
     test("variante imposée : échelle de grille et place de la drop") {
         val m = music()
-        val groups = MontagePlanner.groups(listOf(session(manyKills)), settings)
+        val groups = KillGrouping.groups(listOf(session(manyKills)), settings)
         val coarse = MontagePlanner.plan(groups, m, settings, PlanVariant(scale = 4.0))
         check(coarse)
         coarse.variant.scale shouldBe 4.0
@@ -899,7 +899,7 @@ class MontagePlannerTest : FunSpec({
         val music = music(bpm = 155.0, seconds = 180)
         val base = settings.copy(maxDuration = 30.seconds)
         for (s in listOf(base, base.forFast(), base.copy(order = MontageOrder.CHRONOLOGICAL), base.copy(length = base.length.copy(fitKills = false)))) {
-            val groups = MontagePlanner.groups(listOf(session(kills, scores = scores)), s)
+            val groups = KillGrouping.groups(listOf(session(kills, scores = scores)), s)
             val placeable = MontagePlanner.placeable(groups, listOf(music), s).toSet()
             (placeable.size < groups.size) shouldBe true
             var planned = 0
@@ -915,7 +915,7 @@ class MontagePlannerTest : FunSpec({
     // ------------------------------------------------------------ corrections de l'utilisateur (MontageConstraints)
 
     fun edited(kills: List<Int>, constraints: MontageConstraints, s: MontageSettings = settings, m: MusicAnalysis = music()) =
-        MontagePlanner.plan(MontageEdits.apply(MontagePlanner.groups(listOf(session(kills)), s), constraints, s.killStyle), m, s)
+        MontagePlanner.plan(MontageEdits.apply(KillGrouping.groups(listOf(session(kills)), s), constraints, s.killStyle), m, s)
     fun ref(second: Int) = KillRef("partie.mp4", second.seconds)
     fun MontagePlan.shows(second: Int) = clips.any { c -> c.kills.any { (it - second.seconds).absoluteValue < 1.seconds } }
 

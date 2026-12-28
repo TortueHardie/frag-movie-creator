@@ -9,7 +9,7 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 private val log = KotlinLogging.logger {}
 
 /**
- * Kills d'un montage « onetaps » : une balle, à la tête. Les groupes viennent de [MontagePlanner.groups] avec les
+ * Kills d'un montage « onetaps » : une balle, à la tête. Les groupes viennent de [KillGrouping.groups] avec les
  * réglages de [MontageSettings.forOneTaps] (un kill par groupe, sauf deux kills au même instant).
  */
 object OneTaps {

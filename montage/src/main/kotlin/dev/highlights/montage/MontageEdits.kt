@@ -205,7 +205,7 @@ object MontageEdits {
             val trimmed = when {
                 kept.size == g.kills.size -> g
                 g.traits.isEmpty() -> g.copy(kills = kept.map { g.kills[it] })
-                else -> MontagePlanner.withTraits(g, kept.map { g.kills[it] }, kept.map { g.traits[it] }, style)
+                else -> KillGrouping.withTraits(g, kept.map { g.kills[it] }, kept.map { g.traits[it] }, style)
             }
             fun designates(ref: KillRef) = trimmed.kills.any { hit(listOf(ref), g, it) }
             val pins = constraints.pins.filterKeys(::designates).values.distinct()

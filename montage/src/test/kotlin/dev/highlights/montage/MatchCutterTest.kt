@@ -213,12 +213,12 @@ class MatchCutterTest : FunSpec({
         val slot = CutSlot(104, 112, 1, null)
         fun pre(c: MontageClip) = music.beatTime(c.anchorBeat) - music.beatTime(c.slot.startBeat)
         fun post(c: MontageClip) = music.beatTime(c.slot.endBeat) - music.beatTime(c.anchorBeat)
-        val free = MontagePlanner.clipFor(slot to group, music, settings, 2, 1)
+        val free = ClipBuilder.clipFor(slot to group, music, settings, 2, 1)
         (post(free) > 600.milliseconds) shouldBe true
         (pre(free) > 1200.milliseconds) shouldBe true
-        val tail = MontagePlanner.clipFor(slot to group, music, settings, 2, 1, aim = MontagePlanner.AimFit(post = Duration.ZERO..600.milliseconds))
+        val tail = ClipBuilder.clipFor(slot to group, music, settings, 2, 1, aim = ClipBuilder.AimFit(post = Duration.ZERO..600.milliseconds))
         (post(tail) <= 600.milliseconds) shouldBe true
-        val head = MontagePlanner.clipFor(slot to group, music, settings, 2, 1, aim = MontagePlanner.AimFit(pre = Duration.ZERO..1200.milliseconds))
+        val head = ClipBuilder.clipFor(slot to group, music, settings, 2, 1, aim = ClipBuilder.AimFit(pre = Duration.ZERO..1200.milliseconds))
         (pre(head) <= 1200.milliseconds) shouldBe true
     }
 
@@ -234,7 +234,7 @@ class MatchCutterTest : FunSpec({
     test("planification : sans voisin qui vise, rien ne change") {
         val lone = groups.mapIndexed { i, g -> if (i == 0) aimed(g) else g }
         MontagePlanner.plan(lone, music, settings).clips.map { it.anchorBeat } shouldBe plan.clips.map { it.anchorBeat }
-        MontagePlanner.aimFit(null, aimed(groups[0]), groups[1], settings) shouldBe MontagePlanner.AimFit.NONE
+        ClipBuilder.aimFit(null, aimed(groups[0]), groups[1], settings) shouldBe ClipBuilder.AimFit.NONE
     }
 
     test("coupe raccordée : ni flash ni whip") {

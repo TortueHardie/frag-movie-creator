@@ -41,7 +41,7 @@ class IntentLayoutTest : FunSpec({
     )
     val settings = MontageSettings(killOffset = Duration.ZERO, maxDuration = 60.seconds).earlierDefaults()
     // Les kills seuls rangés par score : 900 le meilleur, puis 780, 660…
-    val groups = MontagePlanner.groups(listOf(session), settings).map { g -> g.copy(score = g.kills.last().inWholeSeconds / 1000.0) }
+    val groups = KillGrouping.groups(listOf(session), settings).map { g -> g.copy(score = g.kills.last().inWholeSeconds / 1000.0) }
     fun s(d: Duration) = d.inWholeMicroseconds / 1e6
     fun kill(id: Int, at: Double, kind: IntentKind = IntentKind.KILL) = IntentMark(id, kind, at.seconds, byHand = true)
 

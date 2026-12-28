@@ -165,9 +165,9 @@ data class MontageReportClip(
     val onMusicMoment: Boolean = false,
     /** Le kill d'ancrage tombe sur un contretemps syncopé (un demi-temps après [anchorBeat]). */
     val offbeat: Boolean = false,
-    /** L'attente avant le kill est coupée en deux plans (voir [MontagePlanner.jumpCuts]). */
+    /** L'attente avant le kill est coupée en deux plans (voir [JumpCuts.jumpCuts]). */
     val jumpCut: Boolean = false,
-    /** Plan de l'ouverture vitrine, sans kill (voir [MontagePlanner.showcase]). */
+    /** Plan de l'ouverture vitrine, sans kill (voir [JumpCuts.showcase]). */
     val showcase: Boolean = false,
     /** La coupe qui ouvre le plan est un whip pan (voir [MontageRenderBuilder.whips]). */
     val whip: Boolean = false,

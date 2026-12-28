@@ -245,7 +245,7 @@ data class FailMontage(
     /** Image figée juste après la mort ou son ralenti (durée dans le montage) ; zéro : aucune. */
     val freeze: SerialDuration = 700.milliseconds,
     /**
-     * Part des morts qui ont le ralenti, les plus fortes (voir `MontagePlanner.failSlows`), au moins une : un ralenti
+     * Part des morts qui ont le ralenti, les plus fortes (voir `ClipBuilder.failSlows`), au moins une : un ralenti
      * sur chaque mort lassait (choix du joueur, 18/11). Les autres gardent l'image figée et le texte. 1 : toutes.
      */
     val slowShare: Double = 1.0 / 3,
