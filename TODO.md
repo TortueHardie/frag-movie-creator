@@ -35,7 +35,10 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
   ultis d'arme (Jett, Chamber, Raze) non vérifiés.
 - [ ] Clutch réel : rounds gagnés au spike invisibles dans le killfeed ; vérifier en 1080p et 1440p.
 - [ ] Apex : lire les morts du joueur, vérifier sur une capture non montée en 1080p.
-- [ ] Marathon : vérifier une capture 16:9 et le jeu en anglais (zone et libellés mesurés en 21:9 français).
+- [ ] Marathon : vérifier une capture 16:9 ; relever la vérité d'une partie entière en français (aucune sur le disque au 28/12).
+- [ ] Marathon : deux mises à terre à 6 s d'écart, la seconde ligne prenant la place de la première, n'en comptent qu'une
+  (`verite/marathon/`, 2 kills sur 5) : distinguer une ligne disparue puis remplacée d'une ligne mal lue.
+- [ ] LoL : kills sans Outplayed (compteur K/D/A en haut à droite, lisible à l'œil en 3440x1440) ; mesurer une partie sur la Faille.
 - [ ] CS2 : assistances restantes (9:26 et 16:43) ; une seule capture 480p mesurée.
 - [ ] Fortnite : capture 1080p, joueur mort qui regarde un coéquipier.
 - [ ] WARDOGS et captures sans compteur lisible : nombre de balles au son seulement, moins sûr dans les rafales.
