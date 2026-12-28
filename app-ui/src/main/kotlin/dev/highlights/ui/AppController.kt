@@ -197,45 +197,52 @@ interface UiActions {
     /** Oublie ce qui a été appris des kills posés sur la musique (`kill-pins.json` mis de côté). */
     fun resetPins() {}
     /**
-     * « Montage sur la musique » ([MusicEditorUi]) : ouvrir (aussi tout seul après le choix d'une musique), fermer, vue
-     * (zoom de [factor] autour de [center] s, défiler de [seconds], centrer), lecture (bascule, tête de lecture, écouter
-     * autour), aimant, choisir un kill ([kill] : désignation de son groupe, null : aucun), glisser ([kind] : KILL, NEW ou
-     * DROP ; [free] : Alt, sans aimant ; [over] : au-dessus de la musique) puis lâcher, retirer, tout remettre en auto,
-     * aperçu 360p du montage tel quel.
+     * « Sur la musique » ([MusicEditorUi], étape 3 du parcours) : ouvrir, fermer, zoom de [factor] autour de la tête de
+     * lecture ; écoute (bascule, arrêt, aller à [seconds], avancer de [count] temps, écouter autour, vitesse) ;
+     * [editorPosition] : secondes entendues en ce moment, lues par la frise à chaque image (null sans écoute).
      */
     fun openMusicEditor() {}
     fun closeMusicEditor() {}
-    fun zoomEditor(factor: Double, center: Double) {}
-    fun scrollEditor(seconds: Double) {}
-    fun centerEditor(seconds: Double) {}
+    fun zoomEditor(factor: Double) {}
     fun toggleEditorPlayback() {}
+    fun stopEditorPlayback() {}
     fun seekEditor(seconds: Double) {}
+    fun stepEditorBeats(count: Int) {}
     fun listenEditorAround(seconds: Double) {}
-    fun toggleEditorMagnet() {}
-    fun selectEditorKill(kill: String?) {}
-    fun dragEditor(kind: String, key: String?, seconds: Double, free: Boolean, over: Boolean) {}
-    fun dropEditor() {}
-    fun removeEditorKill(kill: String) {}
+    fun setEditorSpeed(speed: Double) {}
+    fun editorPosition(): Double? = null
+    /** Sur quoi se calent les repères ([EditorSnap]) ; choisir un repère, une plage ou un kill ([key], null : aucun). */
+    fun setEditorSnap(snap: String) {}
+    fun selectEditor(key: String?) {}
+    /** « Kill ici » (touche K) : à l'écoute, la prise remplace ce qu'elle recouvre ; un repère [kind] à [seconds] ([free] : Alt, sans calage). */
+    fun tapEditorKill() {}
+    fun addEditorMark(kind: String, seconds: Double, free: Boolean) {}
+    /** Une plage sans kill de [from] à [to] secondes ; en 3b aussi, entre deux plans. */
+    fun addEditorShowcase(from: Double, to: Double, free: Boolean) {}
+    /** Lâcher après un glisser ([EditorMove]) ; ralenti d'un kill ou transition d'une coupe ; flèches ; retirer. */
+    fun moveEditor(kind: String, key: String?, seconds: Double, free: Boolean) {}
+    fun toggleEditorOption(key: String) {}
+    fun nudgeEditor(direction: Int) {}
+    fun removeEditorMark(key: String) {}
+    /** 3b : retirer un plan, son repère avec. */
+    fun removeEditorClip(kill: String) {}
+    /** Repères « kill » en trop ([dev.highlights.montage.ExtraMarks]) ; tout remettre en auto ; annuler, rétablir. */
+    fun setEditorExtras(mode: String) {}
     fun resetEditorAuto() {}
+    fun undoEditor() {}
+    fun redoEditor() {}
     fun previewEditedMontage() {}
     /** Oublie ce qui a été appris des placements de l'étape 1 (`kill-layout.json` mis de côté). */
     fun resetLayoutTaste() {}
-    /** Étape 1 → 2 : les plans se construisent autour des kills posés ; étape 2 → 1 : revenir aux kills. */
+    /** 3a → 3b : les plans se construisent autour des repères ; 3b → 3a : revenir aux repères. */
     fun placeEditorClips() {}
+    fun backEditorToKills() {}
     /** Parcours du montage ([MontageStep]) : aller à une étape, suivante, précédente, tout en auto, musique changée. */
     fun goMontageStep(step: String) {}
     fun nextMontageStep() {}
     fun previousMontageStep() {}
     fun montageAllAuto() {}
     fun montageMusicChanged() {}
-    /** Étape 3b : retirer un plan (son repère avec), ajouter un passage sans kill à [seconds]. */
-    fun removeEditorClip(kill: String) {}
-    fun addEditorShowcase(seconds: Double) {}
-    /** Étape 1 : l'outil d'un double-clic ([EditorTool]), poser un repère, repères « kill » en trop ([dev.highlights.montage.ExtraMarks]). */
-    fun setEditorTool(tool: String) {}
-    fun addEditorMark(seconds: Double, free: Boolean) {}
-    fun setEditorExtras(mode: String) {}
-    fun backEditorToKills() {}
     val killTimingPlayer: dev.highlights.ui.player.VideoPlayer? get() = null
     /** Oublie les calages appris (`kill-timing.json` mis de côté, comme les goûts). */
     fun resetTiming() {}
@@ -1376,32 +1383,38 @@ class AppController(
         planJob?.cancel()
         musicEditor.close()
     }
-    override fun zoomEditor(factor: Double, center: Double) = musicEditor.zoom(factor, center)
-    override fun scrollEditor(seconds: Double) = musicEditor.scroll(seconds)
-    override fun centerEditor(seconds: Double) = musicEditor.center(seconds)
+    override fun zoomEditor(factor: Double) = musicEditor.zoom(factor)
     override fun toggleEditorPlayback() = musicEditor.toggle()
+    override fun stopEditorPlayback() = musicEditor.stopPlayback()
     override fun seekEditor(seconds: Double) = musicEditor.seek(seconds)
+    override fun stepEditorBeats(count: Int) = musicEditor.stepBeats(count)
     override fun listenEditorAround(seconds: Double) = musicEditor.listenAround((seconds * 1000).toLong().milliseconds)
-    override fun toggleEditorMagnet() = musicEditor.toggleMagnet()
-    override fun selectEditorKill(kill: String?) = musicEditor.select(kill)
-    override fun dragEditor(kind: String, key: String?, seconds: Double, free: Boolean, over: Boolean) {
-        val k = runCatching { EditorDragKind.valueOf(kind) }.getOrNull() ?: return
-        musicEditor.drag(k, key, seconds, free, over)
+    override fun setEditorSpeed(speed: Double) = musicEditor.setSpeed(speed)
+    override fun editorPosition(): Double? = musicEditor.position?.let { it.inWholeMicroseconds / 1e6 }
+    override fun setEditorSnap(snap: String) {
+        runCatching { EditorSnap.valueOf(snap) }.getOrNull()?.let(musicEditor::setSnap)
     }
-    override fun dropEditor() = musicEditor.drop()
-    override fun removeEditorKill(kill: String) = musicEditor.remove(kill)
-    override fun resetEditorAuto() = musicEditor.resetAuto()
-    override fun placeEditorClips() = musicEditor.placeClips()
-    override fun setEditorTool(tool: String) {
-        runCatching { EditorTool.valueOf(tool) }.getOrNull()?.let(musicEditor::setTool)
+    override fun selectEditor(key: String?) = musicEditor.select(key)
+    override fun tapEditorKill() = musicEditor.tap()
+    override fun addEditorMark(kind: String, seconds: Double, free: Boolean) {
+        runCatching { dev.highlights.montage.IntentKind.valueOf(kind) }.getOrNull()?.let { musicEditor.addMark(it, seconds, free) }
     }
-    override fun addEditorMark(seconds: Double, free: Boolean) = musicEditor.addMark(seconds, free)
+    override fun addEditorShowcase(from: Double, to: Double, free: Boolean) = musicEditor.addShowcase(from, to, free)
+    override fun moveEditor(kind: String, key: String?, seconds: Double, free: Boolean) {
+        runCatching { EditorMove.valueOf(kind) }.getOrNull()?.let { musicEditor.move(it, key, seconds, free) }
+    }
+    override fun toggleEditorOption(key: String) = musicEditor.toggleOption(key)
+    override fun nudgeEditor(direction: Int) = musicEditor.nudge(direction)
+    override fun removeEditorMark(key: String) = musicEditor.remove(key)
+    override fun removeEditorClip(kill: String) = musicEditor.removeClip(kill)
     override fun setEditorExtras(mode: String) {
         runCatching { dev.highlights.montage.ExtraMarks.valueOf(mode) }.getOrNull()?.let(musicEditor::setExtras)
     }
+    override fun resetEditorAuto() = musicEditor.resetAuto()
+    override fun undoEditor() = musicEditor.undo()
+    override fun redoEditor() = musicEditor.redo()
+    override fun placeEditorClips() = musicEditor.placeClips()
     override fun backEditorToKills() = musicEditor.backToKills()
-    override fun removeEditorClip(kill: String) = musicEditor.removeClip(kill)
-    override fun addEditorShowcase(seconds: Double) = musicEditor.addShowcase(seconds)
 
     private val flow = MontageFlowController(
         scope, _state, { backend?.pipeline }, ::replanMontage,
@@ -1535,7 +1548,7 @@ class AppController(
                 musicEditor.planned(view)
                 val known = state.value.montage?.plan?.thumbnails.orEmpty()
                 for (g in (view.clips.mapNotNull { it.group } + view.left.take(PLAN_THUMBNAILS)).filter { it.key !in known }) {
-                    val image = runCatching { withContext(Dispatchers.IO) { p.thumbnail(g.media, g.kills.last()) } }.getOrNull() ?: continue
+                    val image = runCatching { withContext(Dispatchers.IO) { p.thumbnail(g.media, g.kills.last(), CLIP_IMAGE_WIDTH) } }.getOrNull() ?: continue
                     updatePlan { it.copy(thumbnails = it.thumbnails + (g.key to image)) }
                 }
             } catch (e: CancellationException) {

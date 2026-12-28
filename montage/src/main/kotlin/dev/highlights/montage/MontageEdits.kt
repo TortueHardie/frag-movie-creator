@@ -113,7 +113,7 @@ data class MontageConstraints(
 
     /** Nombre de corrections posées (ce que la ligne du dialogue de montage annonce). */
     val count: Int get() = excluded.size + forced.size + pins.size + anchors.size + beatShifts.size + cuts.size + ranges.size + (layout?.size ?: 0) +
-        (intents?.let { i -> i.marks.count { it.byHand } + i.fixed.size + (if (i.showcase?.byHand == true) 1 else 0) } ?: 0)
+        (intents?.let { i -> i.marks.count { it.byHand } + i.fixed.size + i.showcases.count { it.byHand } } ?: 0)
 
     /** Début ([start]) ou fin ([end]) du plan du kill [ref] posés à la main ; les bornes déjà posées restent. */
     fun cut(ref: KillRef, start: Duration? = null, end: Duration? = null): MontageConstraints {

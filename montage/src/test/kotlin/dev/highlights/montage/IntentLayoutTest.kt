@@ -94,7 +94,7 @@ class IntentLayoutTest : FunSpec({
     test("coupe ici : un plan commence exactement au repère ; vitrine sur sa plage") {
         val intents = MusicIntents(
             listOf(kill(1, 30.0), IntentMark(2, IntentKind.CUT, 33.0.seconds, true), kill(3, 36.0)),
-            showcase = IntentRange(22.0.seconds, 25.0.seconds, true),
+            showcases = listOf(IntentRange(22.0.seconds, 25.0.seconds, true)),
         )
         val p = IntentLayout.plan(groups, music, settings, intents)
         p.clips.map { s(p.music.beatTime(it.slot.startBeat)) }.contains(33.0) shouldBe true
@@ -105,12 +105,26 @@ class IntentLayoutTest : FunSpec({
         check(p, IntentLayout.assign(groups, music, intents))
     }
 
+    test("coupe et vitrine entre deux temps : gardées à l'instant exact, les kills restent sur leurs repères") {
+        val intents = MusicIntents(
+            listOf(kill(1, 30.0), IntentMark(2, IntentKind.CUT, 33.17.seconds, true), kill(3, 36.0)),
+            showcases = listOf(IntentRange(22.13.seconds, 25.31.seconds, true)),
+        )
+        val p = IntentLayout.plan(groups, music, settings, intents)
+        s(p.musicStart) shouldBe 22.13
+        s(p.music.beatTime(p.clips.takeWhile { it.showcase }.last().slot.endBeat)) shouldBe 25.31
+        p.clips.map { s(p.music.beatTime(it.slot.startBeat)) }.contains(33.17) shouldBe true
+        // Pas d'éclat de plan entre le bord et le temps voisin.
+        p.clips.forEach { c -> (s(p.music.beatTime(c.slot.endBeat)) - s(p.music.beatTime(c.slot.startBeat)) >= 0.25) shouldBe true }
+        check(p, IntentLayout.assign(groups, music, intents))
+    }
+
     test("vitrine sur tout le début, qui recouvre les premiers kills : gardée jusqu'à l'approche du premier (22/11 : 4,8 s au lieu de 31)") {
         // Comme le montage de « life kinda sucks » : vitrine tirée du début jusqu'après la drop (32 s), kills un temps
         // sur deux à partir de la drop ; la vitrine en recouvrait deux, elle était abandonnée en entier.
         val intents = MusicIntents(
             (0 until 6).map { kill(it + 1, 32.0 + it) },
-            showcase = IntentRange(0.seconds, 33.5.seconds, true),
+            showcases = listOf(IntentRange(0.seconds, 33.5.seconds, true)),
         )
         val p = IntentLayout.plan(groups, music, settings, intents)
         s(p.musicStart) shouldBe 0.0

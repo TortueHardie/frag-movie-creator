@@ -162,7 +162,7 @@ class CommandOptionsTest : FunSpec({
         val i = c.intents!!
         i.marks.map { it.kind } shouldBe listOf(IntentKind.KILL, IntentKind.SLOW, IntentKind.CUT, IntentKind.TRANSITION, IntentKind.KILL, IntentKind.MULTI)
         i.killMarks.map { it.at } shouldBe listOf(30.5.seconds, 36.seconds, 40.seconds)
-        i.showcase shouldBe IntentRange(22.9.seconds, 24.81.seconds, byHand = true)
+        i.showcases shouldBe listOf(IntentRange(22.9.seconds, 24.81.seconds, byHand = true))
         i.extras shouldBe ExtraMarks.EMPTY
         i.fixed shouldBe mapOf(i.killMarks[1].id to KillRef("partie.mp4", 420.seconds))
         parse(MontageCommand(), "montage", session.toString(), "-m", music.toString()) { it.constraints().intents } shouldBe null

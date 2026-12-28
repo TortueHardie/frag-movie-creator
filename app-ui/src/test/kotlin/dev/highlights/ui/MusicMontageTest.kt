@@ -10,9 +10,10 @@ import dev.highlights.montage.ExtraMarks
 import dev.highlights.montage.IntentRange
 import dev.highlights.montage.IntentMark
 import dev.highlights.montage.IntentKind
-import dev.highlights.montage.MontagePin
+import dev.highlights.montage.MusicPcm
 import dev.highlights.montage.SectionKind
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
@@ -55,125 +56,281 @@ class MusicMontageTest : FunSpec({
         sections = listOf(PlanSection(0.seconds, 5.7.seconds, SectionKind.BUILD_UP, 0.3), PlanSection(5.7.seconds, 22.8.seconds, SectionKind.DROP, 1.0)),
         dropAt = 5.713.seconds, clips = clips, left = left, musicPath = Path("D:/Musique/Rome Is Burning.mp3"), proposal = proposal,
     )
-    val peaks = (0 until MusicEditorUi.PEAKS).map { i -> val t = i * 234.0 / MusicEditorUi.PEAKS; ((if (t < 30.5) 0.3 else 0.85) * (0.6 + 0.4 * sin(t * 13.2))).toFloat().coerceAtLeast(0.05f) }
+    val rate = dev.highlights.montage.SongWave.PER_SECOND
+    val low = FloatArray(234 * rate) { i -> val t = i.toDouble() / rate; val since = ((t - 0.046) % period) / period; ((if (t < 30.5) 0.3 else 0.95) * kotlin.math.exp(-since * 5)).toFloat() }
+    val wave = dev.highlights.montage.SongWave(rate, low, FloatArray(low.size) { i -> (0.35 + 0.2 * sin(i * 0.05)).toFloat() * (if (i < 30.5 * rate) 0.4f else 1f) })
     val editor = MusicEditorUi(
-        loading = false, duration = 234.seconds, peaks = peaks, beats = beats, notes = beats.map { it + 11.milliseconds },
+        beatPeriod = period.seconds,
+        loading = false, duration = 234.seconds, wave = wave, beats = beats, notes = beats.map { it + 11.milliseconds },
         sections = listOf(SongSection(0.seconds, 8.6.seconds, SectionKind.INTRO, 0.1), SongSection(8.6.seconds, 30.522.seconds, SectionKind.BUILD_UP, 0.3), SongSection(30.522.seconds, 92.4.seconds, SectionKind.DROP, 1.0), SongSection(92.4.seconds, 234.seconds, SectionKind.BODY, 0.5)),
     )
 
-    fun controller(initial: MontageConstraints = MontageConstraints.NONE, step: EditorStep = EditorStep.KILLS): Pair<MusicEditorController, MutableStateFlow<UiState>> {
+    fun controller(initial: MontageConstraints = MontageConstraints.NONE, step: EditorStep = EditorStep.KILLS, sound: FakeSound? = null): Pair<MusicEditorController, MutableStateFlow<UiState>> {
         val state = MutableStateFlow(UiState(montage = MontageUiState(constraints = initial, plan = MontagePlanState(loading = false, view = view), editor = editor.copy(step = step))))
         val c = MusicEditorController(
             CoroutineScope(Dispatchers.Unconfined), state, { null },
-            { change -> state.value = state.value.copy(montage = state.value.montage?.let(change)) }, {}, sinks = { null },
+            { change -> state.value = state.value.copy(montage = state.value.montage?.let(change)) }, {}, sinks = { sound },
         )
         c.planned(view)
         return c to state
     }
     fun ed(state: MutableStateFlow<UiState>) = state.value.montage!!.editor!!
 
-    test("étape 1 : les repères proposés (aucun kill nommé), sur tout le morceau ; les groupes comptés pour « kills disponibles »") {
-        val (c, state) = controller()
+    fun sec(d: Duration) = d.inWholeMicroseconds / 1e6
+
+    test("3a : les repères proposés, tous les groupes comptés, la tête de lecture au début du passage") {
+        val (_, state) = controller()
         val e = ed(state)
         e.intents shouldBe proposal
         e.proposal shouldBe proposal
-        e.intents!!.killMarks.map { it.at } shouldBe placed.indices.map { i -> musicStart + ((i * 8 + 2) * period).seconds }
         e.groups.size shouldBe placed.size + left.size
         e.extraMarks() shouldBe emptyList()
-        c.window() shouldBe (Duration.ZERO to 234.seconds)
-        // Étape 2 : le passage du montage, avec une marge.
-        val (c2, _) = controller(step = EditorStep.CLIPS)
-        c2.window() shouldBe ((musicStart - MusicEditorUi.MARGIN) to (musicStart + view.duration + MusicEditorUi.MARGIN))
+        e.playhead shouldBe musicStart
+        e.canUndo shouldBe false
     }
 
-    test("aimant : la note la plus proche (ou le temps) à 70 ms, sinon l'instant tel quel ; Alt ou aimant coupé : tel quel") {
-        val (c, _) = controller()
-        val beat = beats[100]
-        c.snap(editor, beat + 30.milliseconds, free = false) shouldBe ((beat + 11.milliseconds) to "note")
-        c.snap(editor, beat - 20.milliseconds, free = false) shouldBe (beat to "beat")
-        c.snap(editor, beat + 200.milliseconds, free = false) shouldBe ((beat + 200.milliseconds) to null)
-        c.snap(editor, beat + 30.milliseconds, free = true) shouldBe ((beat + 30.milliseconds) to null)
-        c.snap(editor.copy(magnet = false), beat + 30.milliseconds, free = false) shouldBe ((beat + 30.milliseconds) to null)
+    test("calage : temps, moitié, quart, libre ; la frappe entendue au trait l'emporte ; Alt : tel quel") {
+        val b = beats[100]
+        val quarter = (beats[101] - b) / 4
+        val bare = editor.copy(notes = emptyList())
+        bare.snapped(b + 150.milliseconds) shouldBe b
+        bare.copy(snap = EditorSnap.HALF).snapped(b + 200.milliseconds) shouldBe b + quarter * 2
+        bare.copy(snap = EditorSnap.QUARTER).snapped(b + 110.milliseconds) shouldBe b + quarter
+        bare.copy(snap = EditorSnap.FREE).snapped(b + 110.milliseconds) shouldBe b + 110.milliseconds
+        bare.snapped(b + 110.milliseconds, free = true) shouldBe b + 110.milliseconds
+        editor.snapped(b + 150.milliseconds) shouldBe b + 11.milliseconds
+        // Coupes et plages : libres, avec un léger aimant près d'un trait ; Alt et « Libre » : tel quel.
+        editor.loose(b + 150.milliseconds) shouldBe b + 150.milliseconds
+        editor.loose(b + 30.milliseconds) shouldBe b
+        editor.loose(b + 30.milliseconds, free = true) shouldBe b + 30.milliseconds
+        editor.copy(snap = EditorSnap.FREE).loose(b + 30.milliseconds) shouldBe b + 30.milliseconds
+        editor.copy(span = 2.seconds).loose(b + 30.milliseconds) shouldBe b + 30.milliseconds
+        // Loin du dernier temps détecté : tel quel.
+        bare.snapped(beats.last() + 3.seconds) shouldBe beats.last() + 3.seconds
+        // Une frappe trop loin du trait n'est pas ce temps-là.
+        editor.copy(notes = listOf(b + 60.milliseconds)).snapped(b) shouldBe b
     }
 
-    test("étape 1 : déplacer un repère change seulement son instant, il devient « à toi » ; proches permis, aucune contrainte") {
+    test("3a : un kill déplacé emmène son ralenti, une coupe sa transition ; annuler et rétablir") {
         val (c, state) = controller()
-        val m = ed(state).intents!!.killMarks[2]
-        c.drag(EditorDragKind.MARK, m.id.toString(), (beats[20] + 25.milliseconds).inWholeMicroseconds / 1e6, free = false)
-        c.drop()
-        val moved = ed(state).intents!!.marks.single { it.id == m.id }
-        moved.at shouldBe beats[20] + 11.milliseconds
-        moved.byHand shouldBe true
+        // Le ralenti (10) est sur le kill 2, la transition (11) seule.
+        c.move(EditorMove.MARK, "2", 70.0, free = true)
+        ed(state).intents!!.marks.filter { it.id == 2 || it.id == 10 }.map { it.at }.toSet() shouldBe setOf(70.seconds)
+        ed(state).intents!!.marks.single { it.id == 2 }.byHand shouldBe true
         state.value.montage!!.constraints.isEmpty shouldBe true
-        // Sur l'instant d'un autre repère : rien n'est bloqué ni poussé.
-        val other = ed(state).intents!!.killMarks.first { it.id != m.id }
-        c.drag(EditorDragKind.MARK, m.id.toString(), (other.at + 100.milliseconds).inWholeMicroseconds / 1e6, free = true)
-        c.drop()
-        ed(state).intents!!.marks.single { it.id == m.id }.at shouldBe other.at + 100.milliseconds
-        ed(state).intents!!.marks.single { it.id == other.id }.at shouldBe other.at
-        // Kills de la partie : ils ne se glissent pas à l'étape 1.
-        c.drag(EditorDragKind.KILL, placed[0].key, 70.0, free = true)
-        ed(state).drag shouldBe null
+        ed(state).canUndo shouldBe true
+        c.undo()
+        ed(state).intents shouldBe proposal
+        ed(state).canUndo shouldBe false
+        c.redo()
+        ed(state).intents!!.marks.single { it.id == 10 }.at shouldBe 70.seconds
+        // Une nouvelle modification efface ce qu'on pouvait rétablir.
+        c.undo()
+        c.remove(MusicEditorController.markKey(2))
+        ed(state).intents!!.marks.none { it.id == 2 || it.id == 10 } shouldBe true
+        ed(state).canRedo shouldBe false
+        // Kills de la partie : ils ne se déplacent qu'en 3b.
+        val before = ed(state).intents
+        c.move(EditorMove.KILL, placed[0].key, 70.0, free = true)
+        ed(state).intents shouldBe before
     }
 
-    test("étape 1 : outils (double-clic), vitrine, retirer, repères en trop, tout remettre en auto") {
+    test("3a : poser un kill et une coupe, changer la coupe en transition et retour, ralenti d'un kill") {
         val (c, state) = controller()
-        c.setTool(EditorTool.CUT)
-        c.addMark(100.0, free = true)
-        ed(state).intents!!.of(IntentKind.CUT).single().let { it.at shouldBe 100.seconds; it.byHand shouldBe true }
-        c.setTool(EditorTool.SHOWCASE)
-        c.addMark(20.0, free = true)
-        ed(state).intents!!.showcase!!.start shouldBe 20.seconds
-        c.drag(EditorDragKind.SHOWCASE_END, null, 23.5, free = true)
-        c.drop()
-        ed(state).intents!!.showcase!!.end shouldBe 23.5.seconds
-        c.remove(MusicEditorController.SHOWCASE_KEY)
-        ed(state).intents!!.showcase shouldBe null
-        // Trois repères « kill » de plus : 9 repères pour 8 kills, un en trop, le plus faible.
-        c.setTool(EditorTool.KILL)
-        listOf(120.0, 130.0, 140.0).forEach { c.addMark(it, free = true) }
+        c.addMark(IntentKind.CUT, 100.0, free = true)
+        val key = ed(state).selected!!
+        // Au même endroit : la coupe déjà là est choisie, pas doublée.
+        c.addMark(IntentKind.CUT, 100.0, free = true)
+        ed(state).intents!!.of(IntentKind.CUT).size shouldBe 1
+        c.toggleOption(key)
+        fun item() = MusicEditorController.cutItems(ed(state).intents!!).single { it.at == 100.seconds }
+        item().transition shouldBe true
+        // La coupe reste : une transition seule irait à la coupe la plus proche.
+        ed(state).intents!!.of(IntentKind.CUT).size shouldBe 1
+        c.toggleOption(ed(state).selected!!)
+        item().transition shouldBe false
+        c.remove(ed(state).selected!!)
+        ed(state).intents!!.of(IntentKind.CUT) shouldBe emptyList()
+        // La transition proposée, sans coupe : changée en coupe, elle devient un repère « coupe ».
+        c.toggleOption(MusicEditorController.markKey(11))
+        ed(state).intents!!.of(IntentKind.TRANSITION) shouldBe emptyList()
+        ed(state).intents!!.of(IntentKind.CUT).size shouldBe 1
+        c.addMark(IntentKind.KILL, 120.0, free = true)
+        val kill = ed(state).selected!!
+        c.toggleOption(kill)
+        ed(state).intents!!.of(IntentKind.SLOW).any { it.at == 120.seconds } shouldBe true
+        c.toggleOption(kill)
+        ed(state).intents!!.of(IntentKind.SLOW).none { it.at == 120.seconds } shouldBe true
+    }
+
+    test("3a : plusieurs plages sans kill, réunies quand elles se touchent, d'un temps au moins ; tout remettre en auto s'annule") {
+        val (c, state) = controller()
+        fun ranges() = ed(state).intents!!.showcases
+        c.addShowcase(sec(beats[10]), sec(beats[14]))
+        c.addShowcase(sec(beats[30]), sec(beats[20]))
+        ranges().map { it.start to it.end } shouldBe listOf(beats[10] to beats[14], beats[20] to beats[30])
+        ed(state).selected shouldBe MusicEditorController.showcaseKey(1)
+        c.move(EditorMove.SHOWCASE_START, "1", sec(beats[13]), free = false)
+        ranges().map { it.start to it.end } shouldBe listOf(beats[10] to beats[30])
+        // Un simple clic : quatre temps.
+        c.addShowcase(sec(beats[50]), sec(beats[50]))
+        (ranges()[1].end - ranges()[1].start).inWholeMilliseconds.toDouble() shouldBe (4 * period * 1000 plusOrMinus 2.0)
+        c.move(EditorMove.SHOWCASE_END, "1", sec(beats[40]), free = false)
+        (ranges()[1].end - ranges()[1].start).inWholeMilliseconds.toDouble() shouldBe (2 * period * 1000 plusOrMinus 2.0)
+        c.move(EditorMove.SHOWCASE, "1", sec(beats[60]), free = false)
+        ranges()[1].start shouldBe beats[60]
+        c.remove(MusicEditorController.showcaseKey(0))
+        ranges().size shouldBe 1
+        val mine = ed(state).intents
+        c.resetAuto()
+        ed(state).intents shouldBe proposal
+        c.undo()
+        ed(state).intents shouldBe mine
+    }
+
+    test("3a : une plage trop près des kills est signalée, une plage qui les recouvre garde ses morceaux ; jamais moins de deux temps") {
+        val (c, state) = controller()
+        val kills = proposal.killMarks
+        // Juste après un kill : rien ne restera, comme le planificateur le décide.
+        c.addShowcase(sec(kills[1].at) + 0.1, sec(kills[1].at) + 1.4)
+        ed(state).lostShowcases().single().start shouldBe ed(state).intents!!.showcases.single().start
+        // Retirer ce kill la fait revenir.
+        c.remove(MusicEditorController.markKey(kills[1].id))
+        ed(state).lostShowcases() shouldBe emptyList()
+        c.undo()
+        c.undo()
+        // Loin de tout, à peine tracée : deux temps, gardée.
+        c.addShowcase(150.0, 150.4)
+        ed(state).lostShowcases() shouldBe emptyList()
+        c.undo()
+        // Par-dessus un kill : coupée en deux autour de lui.
+        c.addShowcase(sec(kills.last().at) - 1.5, sec(kills.last().at) + 6)
+        ed(state).intents!!.showcases.single().let { r ->
+            val pieces = ed(state).shownPieces(r)
+            pieces.isEmpty() shouldBe false
+            pieces.none { (a, b) -> kills.last().at in a..b } shouldBe true
+        }
+    }
+
+    test("3a : repères « kill » en trop, le plus faible signalé") {
+        val (c, state) = controller()
+        listOf(120.0, 130.0, 140.0).forEach { c.addMark(IntentKind.KILL, it, free = true) }
         ed(state).intents!!.killMarks.size shouldBe 9
         ed(state).extraMarks().size shouldBe 1
         c.setExtras(ExtraMarks.EMPTY)
         ed(state).intents!!.extras shouldBe ExtraMarks.EMPTY
-        val cut = ed(state).intents!!.of(IntentKind.CUT).single()
-        c.remove(MusicEditorController.markKey(cut.id))
-        ed(state).intents!!.of(IntentKind.CUT) shouldBe emptyList()
-        c.resetAuto()
+    }
+
+    test("3a : flèches : le repère choisi avance d'un trait de la grille, sinon la tête de lecture d'un temps") {
+        val (c, state) = controller()
+        c.addMark(IntentKind.CUT, sec(beats[200]))
+        c.nudge(1)
+        ed(state).intents!!.of(IntentKind.CUT).single().at shouldBe beats[201]
+        c.setSnap(EditorSnap.HALF)
+        c.nudge(-1)
+        (ed(state).intents!!.of(IntentKind.CUT).single().at - (beats[200] + beats[201]) / 2).absoluteValue shouldBeLessThan 1.milliseconds
+        c.select(null)
+        c.seek(sec(beats[300]) + 0.05)
+        c.nudge(1)
+        ed(state).playhead shouldBe beats[301]
+        c.stepBeats(-4)
+        ed(state).playhead shouldBe beats[297]
+        c.zoom(100.0)
+        ed(state).span shouldBe 234.seconds
+        c.zoom(0.0001)
+        ed(state).span shouldBe MusicEditorUi.MIN_SPAN
+    }
+
+    test("« Kill ici » à l'arrêt : un kill sous la tête de lecture, à la place de celui qui y est") {
+        val (c, state) = controller()
+        c.seek(sec(beats[250]) + 0.03)
+        c.tap()
+        val added = ed(state).intents!!.killMarks.single { it.at == beats[250] + 11.milliseconds }
+        added.byHand shouldBe true
+        ed(state).take shouldBe null
+        val count = ed(state).intents!!.killMarks.size
+        c.tap()
+        ed(state).intents!!.killMarks.size shouldBe count
+    }
+
+    test("« Kill ici » à l'écoute : la prise remplace ce qu'elle recouvre, garde le reste, et s'annule d'un coup") {
+        val sound = FakeSound()
+        val (c, state) = controller(sound = sound)
+        // Un kill proposé tous les 8 temps : 1 à 6, de 54 à 94.
+        val marks = proposal.killMarks
+        c.load(MusicPcm(1000, ShortArray(234_000)))
+        c.seek(sec(marks[1].at) - 1.0)
+        c.toggle()
+        ed(state).playing shouldBe true
+        fun tapAt(at: Duration) { sound.at(at, from = marks[1].at - 1.seconds); c.tap() }
+        val first = marks[1].at - (2 * period).seconds
+        val taps = listOf(first, first + (4 * period).seconds, first + (8 * period).seconds)
+        taps.forEach(::tapAt)
+        val now = ed(state).intents!!.killMarks
+        // Le 2 était sous la prise (avec son ralenti), le 1 et le 3 à 6 non.
+        now.none { it.id == marks[1].id } shouldBe true
+        ed(state).intents!!.of(IntentKind.SLOW) shouldBe emptyList()
+        (listOf(marks[0]) + marks.drop(2)).all { it in now } shouldBe true
+        now.filter { it.byHand }.size shouldBe 3
+        ed(state).take!!.let { (it.to - it.from).inWholeMilliseconds.toDouble() shouldBe (8 * period * 1000 plusOrMinus 3.0) }
+        // Une longue pause sans frappe finit la prise : les kills laissés passer restent.
+        tapAt(marks[4].at + (2 * period).seconds)
+        ed(state).intents!!.killMarks.let { l -> (marks[2] in l && marks[3] in l && marks[4] in l) shouldBe true }
+        c.undo()
+        ed(state).intents!!.killMarks.filter { it.byHand }.size shouldBe 3
+        c.undo()
+        ed(state).intents shouldBe proposal
+        c.stopPlayback()
+        ed(state).playing shouldBe false
+    }
+
+    test("« Placer les plans » ; 3b : échanger deux kills, un autre kill, retirer un plan ; annuler s'arrête à l'entrée en 3b") {
+        val (c, state) = controller()
+        fun constraints() = state.value.montage!!.constraints
+        c.move(EditorMove.MARK, "4", 60.0, free = true)
+        c.placeClips()
+        constraints().intents shouldBe ed(state).intents
+        constraints().layout shouldBe null
+        ed(state).step shouldBe EditorStep.CLIPS
+        // Ce qui a été fait en 3a ne s'annule pas depuis 3b.
+        ed(state).canUndo shouldBe false
+        c.undo()
+        ed(state).intents!!.marks.single { it.id == 4 }.at shouldBe 60.seconds
+        c.move(EditorMove.MARK, "4", 70.0, free = true)
+        ed(state).intents!!.marks.single { it.id == 4 }.at shouldBe 60.seconds
+        // Le kill du repère 1 glissé sur le plan du repère 3 : échange.
+        val marks = proposal.killMarks
+        c.move(EditorMove.KILL, placed[0].key, sec(marks[2].at), free = true)
+        constraints().intents!!.fixed[marks[2].id] shouldBe placed[0].refs.last()
+        constraints().intents!!.fixed[marks[0].id] shouldBe placed[2].refs.last()
+        constraints().forced.contains(placed[0].refs.last()) shouldBe true
+        c.undo()
+        constraints().intents!!.fixed shouldBe emptyMap()
+        constraints().forced shouldBe emptySet()
+        c.redo()
+        constraints().intents!!.fixed.size shouldBe 2
+        // Un autre kill ici : celui-ci est exclu, plus fixé nulle part.
+        c.remove(placed[0].key)
+        constraints().excluded.contains(placed[0].refs.last()) shouldBe true
+        constraints().intents!!.fixed.values.none { it == placed[0].refs.last() } shouldBe true
+        // Une correction faite dans un autre panneau s'annule aussi.
+        val before = constraints()
+        state.value = state.value.copy(montage = state.value.montage!!.copy(constraints = before.exclude(placed[4].refs.last())))
+        c.planned(view)
+        c.undo()
+        constraints() shouldBe before
+        c.removeClip(placed[1].key)
+        constraints().intents!!.marks.none { it.id == marks[1].id } shouldBe true
+        c.addShowcase(sec(beats[100]), sec(beats[100]))
+        constraints().intents!!.showcases.size shouldBe 1
+        // De retour en 3a, tout redevient annulable, jusqu'au premier déplacement.
+        c.backToKills()
+        ed(state).step shouldBe EditorStep.KILLS
+        repeat(20) { c.undo() }
         ed(state).intents shouldBe proposal
     }
 
-    test("« Placer les plans » : les repères deviennent la contrainte du plan ; étape 2 : un kill glissé sur un repère, échange ; retirer") {
-        val (c, state) = controller()
-        val m = ed(state).intents!!.killMarks[1]
-        c.drag(EditorDragKind.MARK, m.id.toString(), 60.0, free = true)
-        c.drop()
-        c.placeClips()
-        val intents = state.value.montage!!.constraints.intents!!
-        intents shouldBe ed(state).intents
-        state.value.montage!!.constraints.layout shouldBe null
-        ed(state).step shouldBe EditorStep.CLIPS
-        // Les repères ne bougent plus à l'étape 2.
-        c.drag(EditorDragKind.MARK, m.id.toString(), 70.0, free = true)
-        ed(state).drag shouldBe null
-        // Le kill du repère 1 glissé sur le repère 3 : il y va, celui du repère 3 prend sa place.
-        val marks = proposal.killMarks
-        c.drag(EditorDragKind.KILL, placed[0].key, marks[2].at.inWholeMicroseconds / 1e6, free = true)
-        c.drop()
-        val fixed = state.value.montage!!.constraints.intents!!.fixed
-        fixed[marks[2].id] shouldBe placed[0].refs.last()
-        fixed[marks[0].id] shouldBe placed[2].refs.last()
-        state.value.montage!!.constraints.forced.contains(placed[0].refs.last()) shouldBe true
-        // Retirer : le kill est exclu, plus fixé nulle part ; le repère prendra le meilleur suivant.
-        c.remove(placed[0].key)
-        state.value.montage!!.constraints.excluded.contains(placed[0].refs.last()) shouldBe true
-        state.value.montage!!.constraints.intents!!.fixed.values.none { it == placed[0].refs.last() } shouldBe true
-        c.backToKills()
-        ed(state).step shouldBe EditorStep.KILLS
-        ed(state).intents!!.marks.single { it.id == m.id }.at shouldBe 60.seconds
-    }
-
-    test("captures : étape 1 (repères, déplacement, outils, trop de repères) et étape 2 (build/ui-snapshots/music_editor*.png)") {
+    test("captures : 3a (vue proche, éloignée, prise, repère et coupe choisis, trop de repères) et 3b (build/ui-snapshots/music_editor*.png)") {
         val out = Path("build", "ui-snapshots").createDirectories()
         val (_, st) = controller()
         val laid = ed(st)
@@ -182,16 +339,19 @@ class MusicMontageTest : FunSpec({
         val edited = proposal.copy(
             marks = (proposal.marks.map { if (it.id == marks[2].id) it.copy(at = 44.335.seconds, byHand = true) else it } + listOf(
                 IntentMark(20, IntentKind.KILL, 55.60.seconds, true), IntentMark(21, IntentKind.KILL, 55.84.seconds, true), IntentMark(22, IntentKind.KILL, 56.08.seconds, true),
-                IntentMark(23, IntentKind.CUT, 41.95.seconds, true), IntentMark(24, IntentKind.SLOW, 30.523.seconds, true),
+                IntentMark(23, IntentKind.CUT, 41.95.seconds, true), IntentMark(24, IntentKind.SLOW, 44.335.seconds, true), IntentMark(26, IntentKind.KILL, 47.5.seconds, true),
             )).sortedBy { it.at },
-            showcase = IntentRange(22.9.seconds, 24.81.seconds, true),
+            showcases = listOf(IntentRange(37.9.seconds, 41.0.seconds, true), IntentRange(49.0.seconds, 53.0.seconds)),
         )
-        val zoom = base.editor!!.copy(intents = edited, from = 21.seconds, to = 60.seconds, tool = EditorTool.KILL)
+        val zoom = base.editor!!.copy(intents = edited, playhead = 44.335.seconds, span = 18.seconds, canUndo = true)
         val states = listOf(
             "music_editor_kills" to base,
-            "music_editor_kills_move" to base.copy(editor = zoom.copy(selected = MusicEditorController.markKey(marks[2].id), drag = EditorDrag(EditorDragKind.MARK, marks[2].id.toString(), 44.335.seconds, "note"))),
-            "music_editor_kills_add" to base.copy(editor = zoom.copy(selected = MusicEditorController.markKey(23), tool = EditorTool.CUT)),
+            "music_editor_kills_far" to base.copy(editor = base.editor!!.copy(span = 60.seconds)),
+            "music_editor_kills_take" to base.copy(editor = zoom.copy(take = EditorTake(38.86.seconds, 43.8.seconds))),
+            "music_editor_kills_selected" to base.copy(editor = zoom.copy(selected = MusicEditorController.markKey(marks[2].id))),
+            "music_editor_kills_cut" to base.copy(editor = zoom.copy(selected = MusicEditorController.markKey(23))),
             "music_editor_kills_over" to base.copy(editor = zoom.copy(intents = edited.copy(marks = edited.marks + IntentMark(25, IntentKind.KILL, 50.0.seconds, true)))),
+            "music_editor_kills_lost" to base.copy(editor = zoom.copy(selected = MusicEditorController.showcaseKey(0), intents = edited.copy(showcases = listOf(IntentRange(45.0.seconds, 46.6.seconds, true), IntentRange(48.0.seconds, 53.0.seconds, true))))),
             "music_editor_clips" to base.copy(
                 constraints = MontageConstraints(intents = proposal),
                 editor = base.editor!!.copy(step = EditorStep.CLIPS, selected = placed[2].key),
@@ -200,7 +360,7 @@ class MusicMontageTest : FunSpec({
         for ((name, s) in states) {
             for ((tag, folder) in listOf("fr" to "", "en" to "en/", I18n.PSEUDO_TAG to "long/", "ja" to "ja/")) {
                 I18n.withLanguage(tag) {
-                    val image = SceneRendering.image(1600, 940) { HighlightsTheme { MusicMontageContent(s, s.editor!!, noop) } }
+                    val image = SceneRendering.image(1600, 940) { HighlightsTheme { MusicMontageContent(s, s.editor!!, noop, androidx.compose.ui.Modifier) } }
                     val file: Path = out.resolve("$folder$name.png")
                     file.parent.createDirectories()
                     file.writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
@@ -229,3 +389,18 @@ class MusicMontageTest : FunSpec({
         }
     }
 })
+
+/** Sortie son dont le test choisit l'instant joué ; [write] attend, comme une vraie sortie au tampon plein. */
+internal class FakeSound : dev.highlights.ui.player.AudioSink {
+    override val rate = 1_000_000
+    @Volatile override var playedFrames = 0L
+        private set
+    private val closed = java.util.concurrent.CountDownLatch(1)
+
+    fun at(t: Duration, from: Duration) { playedFrames = (t - from).inWholeMicroseconds }
+    override fun write(bytes: ByteArray, length: Int) = closed.await()
+    override fun pause() {}
+    override fun resume() {}
+    override fun drain() {}
+    override fun close() = closed.countDown()
+}
