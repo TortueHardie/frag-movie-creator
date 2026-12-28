@@ -71,6 +71,8 @@ data class MontageSettings(
     val variants: Boolean = true,
     val shotAlign: ShotAlign = ShotAlign(),
     val killStyle: KillStyle = KillStyle(),
+    /** Ennemi visible ou non à l'instant du kill (voir [KillPicture]) : compte dans le rang des kills. */
+    val picture: KillPicture = KillPicture(),
     val cuts: CutSettings = CutSettings(),
     val zoom: ZoomEffect = ZoomEffect(),
     val flash: FlashEffect = FlashEffect(),
@@ -193,6 +195,7 @@ data class MontageSettings(
             killEvent = style.deathEvent.ifEmpty { "death" },
             anchorEvents = deaths - style.deathEvent.ifEmpty { "death" },
             fails = f.copy(enabled = true, killEvent = killEvent),
+            picture = picture.copy(enabled = false),
             mergeGap = Duration.ZERO,
             preRoll = f.preRoll,
             postRoll = f.postRoll,
@@ -359,6 +362,20 @@ data class FastParts(
     /** Nombre de mesures de suite qu'il faut à un creux : une seule mesure basse est une respiration, pas une partie. */
     val calmBars: Int = 2,
     /**
+     * Seuil abaissé pour un morceau dont aucune partie ne se détache : une partie à moins de ça de la plus forte est rapide
+     * aussi. Les parties de « Spitfire » vont de 0,63 à 0,71 : à 0,70 fixe, deux étaient rapides et leurs voisines, pareilles
+     * à l'oreille, non ; « Montagem Pegadora » (0,57 au plus) n'en avait aucune. Jamais sous [fastIntensity].
+     */
+    val nearTop: Double = 0.12,
+    /**
+     * Respiration : la dernière mesure de chaque phrase de tant de mesures est un seul plan, tenu, au rythme du style
+     * (ralenti permis), où va un des meilleurs kills. Sans elle, un kill toutes les 0,4 s pendant 30 s (« The Chaos ») :
+     * plus rien ne ressort. Doublé pour une musique ressentie rapide. Zéro : jamais.
+     */
+    val phraseBars: Int = 4,
+    /** Décalage du seuil appris des premières réponses de l'utilisateur (`MusicFeels.lean`) : posé par le montage, jamais dans un profil. */
+    val lean: Double = 0.0,
+    /**
      * Ancien seuil de tempo (120 BPM), retiré le 18/11. Ignoré : seulement accepté pour qu'une ancienne configuration
      * qui le pose se charge encore.
      */
@@ -368,6 +385,7 @@ data class FastParts(
         require(minIntensity in 0.0..1.0) { "montage.fastParts.minIntensity doit être entre 0 et 1" }
         require(fastIntensity in 0.0..1.0) { "montage.fastParts.fastIntensity doit être entre 0 et 1" }
         require(calmDb > 0) { "montage.fastParts.calmDb doit être positif" }
+        require(phraseBars == 0 || phraseBars >= 2) { "montage.fastParts.phraseBars doit valoir 0 ou au moins 2" }
         require(calmBars >= 1) { "montage.fastParts.calmBars doit valoir au moins 1" }
     }
 }
@@ -607,6 +625,11 @@ data class KillStyle(
     /** Kill qui suit le précédent de moins que ça : enchaînement. */
     val quickGap: SerialDuration = 1.seconds,
     val quickBonus: Double = 0.3,
+    /**
+     * Kill bien visible à l'image : gagne ce bonus ; ennemi invisible (fumée, mur, flash) : le perd (voir [KillPicture]).
+     * Un kill seul caché passe derrière tous les kills seuls visibles, un double kill reste devant un kill seul.
+     */
+    val pictureBonus: Double = 0.4,
     /** Événement émis pour une mort du joueur (VALORANT via Outplayed). Vide : ni mort, ni round, ni ace, ni clutch. */
     val deathEvent: String = "death",
     /**
@@ -686,6 +709,29 @@ data class KillStyle(
     /** Événements comptés comme une mort : [deathEvent], plus [downedEvent] avec [downedAsDeath]. Vide : morts ignorées. */
     val deathKinds: Set<String>
         get() = if (deathEvent.isEmpty()) emptySet() else setOfNotNull(deathEvent, downedEvent.takeIf { downedAsDeath && it.isNotEmpty() })
+}
+
+/**
+ * Lisibilité d'un kill à l'image : la place que prend le contour coloré de l'ennemi autour du réticule. Seulement pour
+ * un jeu qui dessine ce contour (VALORANT : rouge, teinte 0) ; désactivée ailleurs, où rien ne dirait si l'on voit la cible.
+ */
+@Serializable
+data class KillPicture(
+    val enabled: Boolean = false,
+    /** Zone regardée, autour du réticule : assez large pour une cible qu'on finit à côté, sans l'arme ni le HUD. */
+    val region: CropRegion = CropRegion(0.38, 0.25, 0.24, 0.47),
+    /** Teinte du contour, en degrés (0 : rouge ; réglage daltonien de VALORANT : jaune vers 60, violet vers 290). */
+    val hue: Double = 0.0,
+    /** Contour, en pour mille de la zone, en dessous duquel on ne voit pas l'ennemi… */
+    val from: Double = 0.7,
+    /** … et à partir duquel on le voit bien. */
+    val to: Double = 4.0,
+    /** Les kills où l'ennemi ne se voit pas du tout sont écartés tant qu'il en reste au moins autant ; 0 : jamais écartés. */
+    val dropHiddenAbove: Int = 10,
+) {
+    init {
+        require(from > 0 && to > from) { "montage.picture : from doit être positif et to le dépasser" }
+    }
 }
 
 /** Ce que devient le son du jeu pendant un ralenti. */
@@ -897,6 +943,8 @@ data class ColorBoost(
     val vignette: Double = 0.0,
     /** Table de correspondance .cube (ou .3dl), appliquée avant le reste. Chemin relatif au fichier de configuration. */
     val lut: String? = null,
+    /** Renfort baissé sur les plans déjà sombres ou déjà vifs (voir `ClipTones`) ; faux : le même partout. */
+    val adapt: Boolean = true,
 ) {
     /** Étalonnage à appliquer ; neutre quand les couleurs ne sont pas boostées. */
     fun grade(): GradeSettings = if (!enabled) GradeSettings()
@@ -1017,6 +1065,11 @@ data class SlowMotionEffect(
      * de la source. Le mouvement devient fluide, mais le rendu de ces portions est bien plus lent (`minterpolate`).
      */
     val interpolate: Boolean = false,
+    /**
+     * [interpolate] sur le seul kill de la drop : le plan qu'on regarde le mieux. À demi-vitesse, une capture à 60 img/s
+     * n'a que 30 images différentes par seconde. Rien si la capture en a assez (120 img/s et plus).
+     */
+    val interpolateDrop: Boolean = true,
 ) {
     init {
         require(factor in 0.5..1.0) { "slowMotion.factor doit être entre 0,5 et 1" }
@@ -1133,6 +1186,11 @@ data class MontageAudio(
     /** Le son du jeu peut déborder d'autant sur le plan suivant pour finir un kill ou une phrase (fondu). */
     val bleed: SerialDuration = 300.milliseconds,
     val loudnessLufs: Double = -14.0,
+    /**
+     * Ramène chaque morceau au même niveau avant le mixage : le son du jeu garde la même place d'un morceau à l'autre,
+     * quel que soit son mastering (de -2,6 à -18,6 dB mesurés sur 20 morceaux).
+     */
+    val levelMusic: Boolean = true,
 ) {
     init {
         require(balance in -1.0..1.0) { "montage.audio.balance doit être entre -1 et 1" }

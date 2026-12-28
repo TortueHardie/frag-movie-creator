@@ -329,6 +329,9 @@ montage:
     clutchEvent: clutch
     # Kills confirmés par le killfeed (détecteur kill-confirm) : la balle qui tue est cherchée juste avant.
     confirmEvent: feed-kill
+  # Ennemi visible au kill : son contour rouge autour du réticule. Un kill dans une fumée ou derrière un mur recule.
+  picture:
+    enabled: true
   # Raccords sur la pose de l'arme : dans VALORANT, on tire à la hanche, l'arme immobile en bas à droite. Une coupe
   # se raccorde quand les deux plans tiennent la même arme de la même façon : elle reste en place, le décor change.
   # Zone serrée sur l'arme (mesurée en 16:9), comparée en entier : au kill, l'arme tremble sous le recul et ce sont

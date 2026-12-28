@@ -56,7 +56,32 @@ data class LayoutExample(
     val slows: List<KillContext> = emptyList(),
     val transitions: List<KillContext> = emptyList(),
     val showcase: List<Long>? = null,
-)
+    /** Captures du montage : avec le jeu et la musique, dit si c'est le même montage validé de nouveau. Vide : inconnues. */
+    val sources: List<String> = emptyList(),
+) {
+    /**
+     * Le même montage que [other], repris et validé encore : même jeu, même musique, mêmes captures. Les exemples d'avant
+     * ([sources] vide) : moins de [SAME_SESSION] entre les deux.
+     */
+    fun sameMontage(other: LayoutExample): Boolean {
+        if (profile != other.profile || music != other.music) return false
+        if (sources.isNotEmpty() && other.sources.isNotEmpty()) return sources.toSet() == other.sources.toSet()
+        val a = runCatching { Instant.parse(at) }.getOrNull() ?: return false
+        val b = runCatching { Instant.parse(other.at) }.getOrNull() ?: return false
+        return java.time.Duration.between(a, b).abs() <= SAME_SESSION
+    }
+
+    companion object {
+        private val SAME_SESSION: java.time.Duration = java.time.Duration.ofHours(12)
+
+        /**
+         * Un exemple par montage, le dernier validé : refaire trois fois le rendu du même montage le comptait trois fois,
+         * et l'apprentissage croyait avoir vu trois montages d'accord entre eux.
+         */
+        fun distinct(examples: List<LayoutExample>): List<LayoutExample> =
+            examples.foldRight(emptyList<LayoutExample>()) { e, kept -> if (kept.any { it.sameMontage(e) }) kept else listOf(e) + kept }
+    }
+}
 
 @Serializable
 data class StoredLayouts(val version: Int = 1, val examples: List<LayoutExample> = emptyList())
@@ -76,7 +101,7 @@ class LayoutHistory(val file: Path) {
     }
 
     fun record(example: LayoutExample): Unit = synchronized(lock) {
-        val next = (load() + example).takeLast(KEEP)
+        val next = LayoutExample.distinct(load() + example).takeLast(KEEP)
         runCatching {
             file.parent?.createDirectories()
             val tmp = file.resolveSibling(file.name + ".tmp")
@@ -158,7 +183,8 @@ object LayoutTasteLearner {
     const val MIN_DENSITY = 0.7
     const val MAX_DENSITY = 1.5
 
-    fun learn(examples: List<LayoutExample>): LearnedLayout {
+    fun learn(recorded: List<LayoutExample>): LearnedLayout {
+        val examples = LayoutExample.distinct(recorded)
         if (examples.isEmpty()) return LearnedLayout.NONE
         fun median(xs: List<Double>) = xs.sorted().let { it[it.size / 2] }
         val enough = examples.size >= MIN_MONTAGES
@@ -241,8 +267,8 @@ object LayoutTasteLearner {
         val drop = music.beatTime(music.dropBeat)
         return kills.sorted().map { at ->
             val b = real.minBy { (music.beats[it] - at).absoluteValue }
-            val bar = (b - music.downbeatPhase).floorDiv(4)
-            val barKills = kills.count { k -> (real.minBy { (music.beats[it] - k).absoluteValue } - music.downbeatPhase).floorDiv(4) == bar }
+            val bar = music.barOf(b)
+            val barKills = kills.count { k -> music.barOf(real.minBy { (music.beats[it] - k).absoluteValue }) == bar }
             val half = b.takeIf { it < music.beats.lastIndex }?.let { music.isHalfHit(it) && (music.halfTime(it) - at).absoluteValue <= NEAR } == true ||
                 (b > 0 && music.isHalfHit(b - 1) && (music.halfTime(b - 1) - at).absoluteValue <= NEAR)
             KillContext(

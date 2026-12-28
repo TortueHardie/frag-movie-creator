@@ -133,4 +133,17 @@ class LayoutTasteTest : FunSpec({
         h.load().size shouldBe 0
         LayoutTasteLearner.learn(h.load()) shouldBe LearnedLayout.NONE
     }
+
+    test("le même montage validé plusieurs fois compte une fois, le dernier") {
+        val base = montage(1, hidden())
+        fun at(time: String, sources: List<String>, moved: Int) = base.copy(at = time, sources = sources, moved = moved)
+        val first = at("2026-12-28T16:00:00Z", listOf("a.mp4", "b.mp4"), 1)
+        val again = at("2026-12-29T20:00:00Z", listOf("b.mp4", "a.mp4"), 2)
+        val other = at("2026-12-28T16:05:00Z", listOf("c.mp4"), 3)
+        LayoutExample.distinct(listOf(first, other, again)).map { it.moved } shouldBe listOf(3, 2)
+        // Exemples d'avant, sans captures : la même soirée est le même montage, un autre jour non.
+        val old = listOf(at("2026-12-28T16:00:00Z", emptyList(), 1), at("2026-12-28T16:10:00Z", emptyList(), 2), at("2026-12-30T16:10:00Z", emptyList(), 3))
+        LayoutExample.distinct(old).map { it.moved } shouldBe listOf(2, 3)
+        LayoutTasteLearner.learn(List(3) { base.copy(sources = listOf("a.mp4")) }).montages shouldBe 1
+    }
 })

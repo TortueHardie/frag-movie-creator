@@ -29,6 +29,7 @@ import dev.highlights.editing.SourceCut
 import dev.highlights.editing.SourceCuts
 import dev.highlights.editing.story.StoryRenderBuilder
 import dev.highlights.editing.story.VideoFonts
+import dev.highlights.export.LoudnessMaster
 import java.nio.file.Path
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -64,6 +65,10 @@ data class MontageRenderRequest(
     val roundScores: RoundScores = RoundScores.NONE,
     /** Webcam de chaque capture (clé : chemin de la capture), voir [WebcamLayout]. */
     val webcams: Map<java.nio.file.Path, dev.highlights.core.model.WebcamFeed> = emptyMap(),
+    /** Volume final mis au niveau après le rendu ([dev.highlights.export.LoudnessMaster]) : son sans perte, sans `loudnorm`. */
+    val master: Boolean = false,
+    /** Mesure de chaque plan ([ClipTones]) pour régler ses couleurs ; vide : les couleurs du réglage partout. */
+    val tones: List<Tone?> = emptyList(),
 )
 
 /**
@@ -133,12 +138,12 @@ object MontageRenderBuilder {
         // de l'ultrawide) échouerait au moment de concaténer des images de tailles différentes.
         val (w, h) = RenderCommandBuilder.outputSize(request.format, clips.first().group.media, edit)
         val camBox = if (request.webcams.isEmpty()) null else WebcamLayout.target(request.format, w, h, edit, clips.first().group.media)
-        val colors = RenderCommandBuilder.grade(settings.colors.grade()).removeSuffix(",")
         val blend = settings.motionBlur.blendFrames(fps)
         val cutFrames = settings.motionBlur.cutFrames(fps)
 
         clips.forEachIndexed { i, clip ->
             val media = clip.group.media
+            val colors = RenderCommandBuilder.grade(ClipTones.adapt(settings.colors, request.tones.getOrNull(i)).grade()).removeSuffix(",")
             val lead = leads[i]
             val frames = (boundaries[i + 1] - boundaries[i]).toInt()
             val length = (frames.toLong() * 1_000_000 / fps).microseconds
@@ -167,8 +172,12 @@ object MontageRenderBuilder {
                 parts.forEachIndexed { p, part ->
                     // Sans interpolation, ralentir répète les images de la source ; minterpolate en calcule de nouvelles,
                     // au prix d'un rendu bien plus lent — réservé aux portions effectivement ralenties.
-                    val resample = if (settings.slowMotion.interpolate && part.factor < 1.0) {
-                        "minterpolate=fps=${edit.fps}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1"
+                    // Recherche `epzs` bornée : deux fois plus vite que `aobmc:bidir:vsbmc` (27 s contre 59 s pour 0,8 s de source
+                    // en 1080x1920, le 28/12), et des images intermédiaires aussi nettes.
+                    val smooth = settings.slowMotion.interpolate ||
+                        (settings.slowMotion.interpolateDrop && clip.slot.dropBeat != null && (media.video?.fps ?: 0.0) * part.factor < edit.fps * 0.9)
+                    val resample = if (smooth && part.factor < 1.0) {
+                        "minterpolate=fps=${edit.fps}:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs:search_param=16"
                     } else {
                         "fps=${edit.fps}"
                     }
@@ -361,7 +370,7 @@ object MontageRenderBuilder {
             "amix=inputs=${clips.size}:normalize=0:duration=longest,apad=whole_dur=${sec(total)},atrim=duration=${sec(total)}[game]"
 
         // Ducking progressif : une marche de volume sous la voix s'entend plus que la voix elle-même.
-        val music = audio.musicVolume * audio.musicGain
+        val music = audio.musicVolume * audio.musicGain * (if (audio.levelMusic) MusicLevel.gain(plan) else 1.0)
         val duck = if (musicDuck.isEmpty()) {
             num(music)
         } else {
@@ -390,11 +399,13 @@ object MontageRenderBuilder {
         graph += mix.joinToString("") + "amix=inputs=${mix.size}:normalize=0:duration=first[amontage]"
         val cards = cards(args, graph, plan, request.edit, w, h, music, "musicoutro".takeIf { outroMusic.isPositive() })
         graph += "[${cards.video}]format=yuv420p[vout]"
-        graph += "[${cards.audio}]loudnorm=I=${num(audio.loudnessLufs)}:TP=-1.5:LRA=11,aresample=48000[aout]"
+        graph += if (request.master) "[${cards.audio}]aresample=48000[aout]"
+        else "[${cards.audio}]loudnorm=I=${num(audio.loudnessLufs)}:TP=-1.5:LRA=11,aresample=48000[aout]"
 
         args += listOf(request.filterScriptOption, request.filterScript.toString(), "-map", "[vout]", "-map", "[aout]")
         args += request.encoder.videoArgs
-        args += listOf("-c:a", "aac", "-b:a", request.audioBitrate, "-ar", "48000", "-movflags", "+faststart", "-progress", "pipe:1", "-y", request.output.toString())
+        args += if (request.master) LoudnessMaster.INTERMEDIATE_AUDIO else listOf("-c:a", "aac", "-b:a", request.audioBitrate)
+        args += listOf("-ar", "48000", "-movflags", "+faststart", "-progress", "pipe:1", "-y", request.output.toString())
         return RenderCommand(
             FfmpegCommand(args, "montage kills ${request.format.label} (${clips.size} clips, ${"%.0f".format(plan.music.bpm)} BPM)"),
             graph.joinToString(";\n") + "\n",
@@ -588,11 +599,6 @@ object MontageRenderBuilder {
         TimeRange(clip.start - lead, clip.start + clip.sourceLength + bleed)
 
     /**
-     * Avance de la coupe qui ouvre chaque clip : le plan démarre quelques images avant son temps et montre d'autant
-     * plus de source avant le kill, si bien que le kill, lui, reste exactement sur le temps. Le premier plan n'a pas de
-     * coupe à anticiper, et un plan qui commence au tout début de sa capture n'a rien de plus à montrer.
-     */
-    /**
      * Fondu au noir de la fin (début, durée) : deux temps, au plus le quart du montage, mais jamais avant que le dernier
      * kill ait eu [CutSettings.minTail] pour se voir. Avec des plans de deux temps (onetaps), le fondu recouvrait le
      * dernier kill, qui paraissait coupé ; il se resserre alors sur ce qui reste après lui, une image au moins.
@@ -609,6 +615,11 @@ object MontageRenderBuilder {
         return start to (total - start)
     }
 
+    /**
+     * Avance de la coupe qui ouvre chaque clip : le plan démarre quelques images avant son temps et montre d'autant
+     * plus de source avant le kill, si bien que le kill, lui, reste exactement sur le temps. Le premier plan n'a pas de
+     * coupe à anticiper, et un plan qui commence au tout début de sa capture n'a rien de plus à montrer.
+     */
     internal fun leads(plan: MontagePlan, fps: Int): List<Duration> {
         val frame = (1_000_000L / fps).microseconds
         return plan.clips.mapIndexed { i, clip ->

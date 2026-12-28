@@ -163,6 +163,18 @@ En ligne de commande :
   (`vibrance` 0,5, `saturation` 1,2, `contrast` 1,12, `brightness` -0,02) donnent 38 % et 5,6 %. `vignette` et `lut`
   (fichier .cube) en plus si on veut. Désactivé par défaut (`enabled: true` dans le profil pour l'avoir toujours) ;
   case « Couleurs boostées » de la fenêtre de montage, ou `--colors boost` / `--colors natural`.
+  Réglées plan par plan (`adapt`, `ClipTones`) : une image déjà sombre au kill reçoit moins de contraste et des noirs
+  relevés, une image déjà vive moins de saturation et de vibrance (un quart du renfort au minimum). Le même renfort
+  partout bouchait les ombres de VALORANT (13 à 17 % de pixels sombres en moyenne, jusqu'à 27 % sur un plan) et rendait
+  ses murs orange fluo. `adapt: false` rend le même renfort partout.
+- **Ennemi visible au kill** (`picture`, activé pour VALORANT) : le contour rouge de l'ennemi autour du réticule, juste
+  avant et juste après le kill (`PictureInspector`). Un kill bien visible gagne jusqu'à 0,4 kill de rang
+  (`killStyle.pictureBonus`), un kill dans une fumée ou derrière un mur en perd autant : il n'ouvre plus le montage et ne
+  tombe plus sur la drop. Un kill où l'ennemi ne se voit pas du tout est écarté tant qu'il en reste 10 autres
+  (`dropHiddenAbove`) ; il reste dans la liste de l'éditeur, et un kill gardé, épinglé ou posé à la main n'est jamais
+  écarté. Mesuré sur 55 kills d'une seule partie (12/12) classés à l'œil : le contour sépare les lisibles des autres 92
+  fois sur 100 ; aucun des 30 lisibles n'était à zéro, 14 des 25 autres si. Réglage daltonien : `hue` (jaune vers 60,
+  violet vers 290). Coupé pour les montages des morts et des réactions.
 - **Raccords sur la pose de l'arme** (`matchCut`) : la même pose de l'arme de part et d'autre d'une coupe, l'arme reste
   en place et seul le décor change. Deux poses selon le jeu (`pose`) :
   - `aim` (défaut, WARDOGS) : la visée. Le plan sortant s'arrête avant que le joueur ne baisse son arme, l'entrant
@@ -277,8 +289,10 @@ En ligne de commande :
 - **Effets** (désactivables : `--no-zoom`, `--no-flash`, `--no-slowmo`, `--no-text`) : zoom punch, ralenti ×0,5 sur le
   kill (seulement s'il tient dans le plan), textes « DOUBLÉ / TRIPLÉ », fondu au noir final. Le ralenti s'installe par
   paliers avant le kill et le plein régime revient exactement sur un temps, au lieu d'un changement de vitesse net ;
-  `slowMotion.interpolate` calcule de vraies images intermédiaires au lieu de répéter celles de la source (mouvement
-  fluide, rendu bien plus lent). Le flash blanc ne tombe qu'aux coupes fortes — nouvelle section, drop, multi-kill
+  sur le kill de la drop seulement (`slowMotion.interpolateDrop`), de vraies images intermédiaires sont calculées au lieu
+  de répéter celles de la source : à demi-vitesse, une capture à 60 img/s n'en a que 30 différentes par seconde. Environ
+  30 s de rendu en plus par format, rien en aperçu ni pour une capture à 120 img/s ; `slowMotion.interpolate` le fait
+  sur tous les ralentis (bien plus lent). Le flash blanc ne tombe qu'aux coupes fortes — nouvelle section, drop, multi-kill
   (`--flash-every-cut` pour toutes) ; `zoom.onEveryKill: false` réserve le zoom au kill calé sur le temps.
 - **Son** : musique au premier plan ; le jeu remonte sur les kills. C'est l'écran qui compte : le micro reste au niveau
   du jeu, sans rien décider du montage. Avec `--reactions` (`montage.reactions`, case « Mettre en avant les
@@ -291,11 +305,16 @@ En ligne de commande :
   (`audio.balance`, `--balance`, de -1 à 1 : ±6 dB par cran, jeu et musique en sens opposés). En mode « kills
   seulement » (`audio.game: kills`, `--game-audio kills`), on n'entend du jeu que le son du kill — tir, notification —
   et la musique baisse dessous pour le laisser passer (`audio.musicUnderKill`).
+  Deux réglages de volume : la musique est ramenée au même niveau d'un morceau à l'autre avant le mixage
+  (`audio.levelMusic`, `MusicLevel` ; les 20 musiques de test vont de −3,9 à −18,6 LUFS), puis le montage fini est mis à
+  `loudnessLufs` en mesurant le vrai rendu (`LoudnessMaster` : gain et limiteur, sur un son sans perte). Avant, les six
+  montages de décembre sortaient à −12,0 / −12,6 LUFS au lieu de −14 ; mesuré depuis : −14,1, crête −3,5 dB.
 - **Note du montage** : chaque rapport porte une note qui mesure ce que le moteur prétend faire — kills sur un temps,
   temps accentués, sobriété des effets, variété des clips, durée occupée, plans plus courts dans les sections intenses,
   absence d'image gelée, et trois mesures des temps morts : délai avant le premier kill (sans reproche jusqu'à 2 s,
   nul à 6 s), plus long passage sans kill (4 s, puis nul à 10 s) et part de chaque plan passée hors de l'action (loin
-  de tout kill et de toute réaction gardée). Ces mesures pèsent aussi dans le choix entre les variantes du plan. Elle
+  de tout kill et de toute réaction gardée). Deux de plus depuis le 28/12 : ennemi visible aux kills (`image`) et
+  contraste entre plans longs et plans rapides (`relief`). Ces mesures pèsent aussi dans le choix entre les variantes du plan. Elle
   ne dit pas si un montage est beau ; elle sert à comparer deux versions du moteur sans les
   regarder l'une après l'autre. Un critère qu'on ne peut pas mesurer sur un montage donné (`-` à l'affichage) sort de la
   moyenne au lieu d'y entrer à 1.
@@ -542,6 +561,11 @@ ne descendent jamais à plus de 5,8 dB. Avec beaucoup de kills, le montage peut 
 d'un plan d'un temps tiennent en 25 s après la drop, et la première partie calme de « Rome Is Burning » arrive 61 s
 après la sienne.
 
+**Des respirations dans les parties rapides** : le dernier plan de chaque phrase de `phraseBars` (4) mesures est tenu
+une mesure entière, avec les effets du style (ralenti compris) ; un meilleur kill y va. Toutes les 8 mesures sur une musique
+ressentie rapide, `phraseBars: 0` pour un kill par temps sans pause. Et le seuil d'une partie rapide suit le morceau :
+0,12 sous sa partie la plus intense (`nearTop`) si celle-ci n'atteint pas 0,7, pour qu'un morceau doux ait aussi la sienne.
+
 **Garde-fou : peu de kills.** Un plan d'un temps par kill raccourcit le montage d'autant : 3 kills faisaient 1,5 s. Si le
 montage au rythme rapide dure moins que `montage.length.min` (12 s), il est refait entièrement au rythme du style.
 Au-dessus, le rythme rapide reste, même s'il raccourcit le montage : 10 kills WARDOGS en font 17 à 26 s, et c'est la
@@ -566,7 +590,9 @@ ailleurs garde le sien, une autre version (autre taille) non. Chaque réponse ga
 (attaques par seconde, toutes bandes puis basses, médiums, aigus ; volume ; part percussive ; tempo), d'où un modèle
 appris (régression logistique) qui devine le ressenti des musiques sans réponse. Il ne sert qu'à partir de 8 musiques,
 dont 3 de chaque sorte, et seulement s'il classe bien au moins 80 % des musiques qu'il n'a pas vues (validation croisée
-« une de côté »). Sinon, la règle par défaut. Le jeu de départ connu le 18/11 (rapides : « Rome Is Burning » après la
+« une de côté »). Sinon, la règle par défaut, avec un penchant dès la première réponse : chaque « pas assez rapide » de
+plus que de « trop rapide » baisse le seuil des parties rapides de 0,03 sur les musiques jamais notées, et l'inverse
+(0,12 au plus, `MusicFeels.lean`). Le jeu de départ connu le 18/11 (rapides : « Rome Is Burning » après la
 drop, « R2D2 », « Spitfire », « Doom Eternal », « Big Dawgs » ; calme : « Lose Yourself ») n'est pas versé dans vos
 réponses. Il sert de données de test : avec 6 musiques dont une seule calme, le modèle en classe 4 sur 6 en validation
 croisée et reste inactif.
@@ -813,9 +839,10 @@ temps d'un aperçu) : il ne couvre que 3 images de part et d'autre d'une coupe, 
 ensuite (copies déjà faites, détail dans `output\revue\apercu-sans-flou\`) : WARDOGS 22-55-31 14,8 s → 9,5 s,
 VALORANT « 44 kills » 52,1 s → 28,4 s. La version choisie se rend toujours : l'empreinte ne voit pas les effets.
 
-- **Les versions** : celles que le planificateur note déjà (échelle de la grille de coupes × place de la drop) et le
-  plan de base, classées comme il les classe : la version 1 est celle qu'un montage sans aperçu aurait rendue. Les
-  suivantes doivent s'écarter d'au moins 0,25 de toutes les précédentes : un quart des plans changent de clip ou de
+- **Les versions** : la version 1 est celle qu'un montage sans aperçu aurait rendue. Puis deux partis pris
+  (`VariantTakes`) : un **contraste** (un autre kill sur la drop, un autre ordre, une autre densité d'effets) et une
+  **autre drop** du morceau quand une autre partie est aussi forte. Ni l'un ni l'autre si vous avez posé la drop, forcé,
+  épinglé ou marqué des kills. Puis les autres réglages de la grille de coupes. Toutes doivent s'écarter d'au moins 0,25 de toutes les précédentes : un quart des plans changent de clip ou de
   place, ou un quart des coupes tombent ailleurs (à un temps près), ou la musique part d'un quart de montage plus loin.
   Moins de trois versions quand les autres se ressemblent trop.
 - **Choisir** : dans l'application, chaque version a sa vignette animée, « Lire » (lecteur intégré, lecteur du système en secours) et « Rendre
@@ -838,16 +865,16 @@ Chaque fois qu'une version est rendue après les aperçus (`--pick`, « Rendre c
 sobriété, variété, durée, rythme, images gelées, ouverture, trous, action) et celle qui a été rendue. Les corrections de
 l'éditeur de plan (kills écartés, forcés, épinglés) y sont gardées aussi, avec les sortes de chaque groupe proposé.
 
-Dès 10 choix (`montage.learnTaste`, actif par défaut), les poids de ces critères s'ajustent pour que la
+Dès 3 choix (`montage.learnTaste`, actif par défaut), pour une part qui grandit (30 % à 3 choix, tout à 10), les poids de ces critères s'ajustent pour que la
 version rendue batte les autres (préférence par paires) : un critère que vous préférez plus que le moteur ne le pensait
 pèse plus, et décide de la version 1, des versions proposées et du montage rendu sans aperçu. Prudent : chaque poids
 reste entre le quart et le quadruple de l'origine, leur somme ne change pas, et un rappel vers l'origine empêche
-quelques choix de tout renverser. Tant qu'il y a moins de 10 choix, rien ne change : même plan, même note qu'avec
+quelques choix de tout renverser. Tant qu'il y a moins de 3 choix, rien ne change : même plan, même note qu'avec
 les poids d'origine. Pour revenir aux poids d'origine : `app gouts --reset` ; pour ne jamais apprendre :
 `montage.learnTaste: false` dans le profil.
 
 ```powershell
-& $app gouts            # « actif, N choix sur 10 avant d'apprendre », choix gardés, poids appris contre poids d'origine, et ce que ça changerait au dernier choix
+& $app gouts            # « actif, N choix sur 3 avant d'apprendre », choix gardés, poids appris contre poids d'origine, et ce que ça changerait au dernier choix
 & $app gouts --reset    # oublier : l'historique est mis de côté (taste-history.reset-<date>.json), pas effacé
 ```
 
@@ -857,8 +884,8 @@ ouverture +13 %, sobriété −30 % ; sur 2000 choix tenus à l'écart, la versi
 contre 79,5 % avec les poids d'origine. Après 100 choix : action +59 %, ouverture +23 %, sobriété −29 %.
 
 **Sortes de kills préférées (corrections de l'éditeur).** À chaque montage rendu avec des corrections, chaque groupe
-proposé est gardé avec ses sortes (multi-kill, tout à la tête, one tap, flick, ace, clutch) et ce que vous
-en avez fait : écarté (−1), gardé de force ou épinglé (+1), rien (0). Dès 5 montages corrigés, une sorte qui compte au
+proposé est gardé avec ses sortes (multi-kill, tout à la tête, one tap, flick, ace, clutch, ennemi difficile à voir) et ce que vous
+en avez fait : écarté (−1), gardé de force ou épinglé (+1), rien (0). Dès le premier montage corrigé (un cinquième du bonus, tout à 5 ; la même correction rendue plusieurs fois compte une fois), une sorte qui compte au
 moins 3 groupes écartés ou gardés reçoit un bonus de rang : sa moyenne moins celle de tous les groupes (un utilisateur
 qui écarte beaucoup ne déteste pas toutes les sortes pour autant), ×1,5, borné à ±0,75 kill par sorte et ±1 kill par
 groupe, nul sous 0,2 kill (bruit : une sorte neutre sort entre −0,18 et +0,12 sur la démonstration). Un flick préféré passe donc devant un kill seul quand la place manque, jamais devant un groupe qui a un kill de

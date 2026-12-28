@@ -70,6 +70,26 @@ class MontageVariantsTest : FunSpec({
         two.map { MontageVariants.signature(it.plan) } shouldBe three.take(2).map { MontageVariants.signature(it.plan) }
     }
 
+    test("versions proposées : une autre drop de kill, un autre ordre") {
+        val m = music()
+        val versions = MontageVariants.distinct(groups, m, settings, 3)
+        versions.map { it.plan.variant.take }.contains(Take.CONTRAST) shouldBe true
+        val best = versions.first().plan
+        val contrast = versions.first { it.plan.variant.take == Take.CONTRAST }.plan
+        fun drop(p: MontagePlan) = p.clips.first { it.slot.dropBeat != null }.group.kills
+        drop(contrast) shouldNotBe drop(best)
+        contrast.settings.effectDensity shouldNotBe best.settings.effectDensity
+    }
+
+    test("autre drop : un autre début de section aussi fort, jamais si le joueur a posé la sienne") {
+        val base = music()
+        val two = base.copy(sections = listOf(MusicSection(0, 64, -20.0, 0.1), MusicSection(64, 112, -8.0, 0.95), MusicSection(112, 144, -16.0, 0.3), MusicSection(144, 240, -8.0, 1.0)))
+        DropCandidates.of(base) shouldBe emptyList()
+        DropCandidates.of(two) shouldBe listOf(144)
+        DropCandidates.of(two.copy(dropByHand = 32.seconds)) shouldBe emptyList()
+        MontageVariants.distinct(groups, two, settings, 3).any { it.plan.music.dropBeat == 144 } shouldBe true
+    }
+
     test("distance : nulle pour le même montage, entre 0 et 1 sinon") {
         val m = music()
         val ranked = MontageVariants.ranked(groups, m, settings)

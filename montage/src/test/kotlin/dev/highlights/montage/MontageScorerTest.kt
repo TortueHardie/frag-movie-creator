@@ -93,7 +93,9 @@ class MontageScorerTest : FunSpec({
             0.25 to score.sync, 0.10 to score.accent, 0.20 to score.restraint,
             0.15 to score.variety!!, 0.10 to score.fill, 0.10 to score.coverage,
             0.10 to score.opening!!, 0.10 to score.lull!!, 0.10 to score.action!!,
+            0.15 to score.relief!!,
         )
+        score.picture shouldBe null
         val expected = measured.sumOf { it.first * it.second } / measured.sumOf { it.first }
         score.total shouldBe (expected plusOrMinus 1e-3)
     }

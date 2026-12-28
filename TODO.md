@@ -16,12 +16,14 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 - [ ] Plans d'un temps : 0,3 s de visée avant l'impact suffit-il à lire le one tap ?
 - [ ] Montage des réactions : seuil `rise`, gain du micro, longueur des plans.
 - [ ] Webcam : hauteur du bandeau (30 %), liseré, coins arrondis, coin du 16:9.
-- [ ] Variantes au-delà du planificateur (ordre, accroche, densité d'effets) : à décider avec le joueur.
+- [ ] Versions « contraste » et « autre drop », plans tenus des parties rapides, couleurs par plan : à juger sur des rendus.
 - [ ] Onetaps : élan de la drop, ralenti rejoué du one tap, ajout des meilleurs autres headshots.
 
 ## À valider sur de vraies données
 
 - [ ] `perClip` (2,5 s) et `min` (12 s) de `montage.length`.
+- [ ] Ennemi visible au kill (`picture`) : seuils mesurés sur une seule partie VALORANT ; autres cartes, autres couleurs de
+  contour, autres jeux (pas de contour coloré ailleurs) à mesurer.
 - [ ] Goûts appris (choix de variantes, corrections de l'éditeur) : démontrés sur données synthétiques seulement.
 - [ ] Ressenti par musique : recueillir les réponses, vérifier que le modèle s'active.
 - [ ] Webcam réelle (OBS, fichier séparé et second flux) : calage au son, recherche « auto ».

@@ -10,8 +10,9 @@ import dev.highlights.core.model.WhipPanEffect
  * vérifié. Ceux-ci ont leurs propres tests (`FastSectionsTest`, `MontageDefaultsTest`).
  */
 internal fun MontageSettings.earlierDefaults(): MontageSettings = copy(
-    fastParts = fastParts.copy(enabled = false),
+    fastParts = fastParts.copy(enabled = false, phraseBars = 0),
     showcase = showcase.copy(enabled = false),
     colors = colors.copy(enabled = false),
     whip = whip.copy(whoosh = WhipPanEffect.DEFAULT_WHOOSH),
+    audio = audio.copy(levelMusic = false),
 )

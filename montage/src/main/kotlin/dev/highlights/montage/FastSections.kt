@@ -25,7 +25,7 @@ object FastSections {
      * coupe, longueur minimale d'un plan, réglages du plan. [music] : la musique dont les sections intenses sont
      * découpées à leurs creux, à utiliser pour tout le plan.
      */
-    data class Rhythm(val sections: Set<Int>, val cuts: CutSettings, val minBeats: Int, val settings: MontageSettings, val music: MusicAnalysis)
+    data class Rhythm(val sections: Set<Int>, val cuts: CutSettings, val minBeats: Int, val settings: MontageSettings, val music: MusicAnalysis, val phraseBars: Int = 0)
 
     /**
      * Rythme des parties rapides de [music], null s'il n'y en a pas : réglage coupé, montage déjà entièrement rapide
@@ -37,7 +37,7 @@ object FastSections {
         if (!parts.enabled || parts.feel == MusicFeel.CALM || settings.cuts.singleBeat || music.sections.isEmpty()) return null
         val split = withCalmBreaks(music, parts)
         val dropSection = split.sectionIndexAt(split.dropBeat)
-        val threshold = threshold(parts)
+        val threshold = threshold(parts, music)
         val sections = split.sections.indices.filter { it >= dropSection && split.sections[it].intensity >= threshold }.toSet()
         if (sections.isEmpty()) return null
         val fast = settings.forFast()
@@ -50,12 +50,17 @@ object FastSections {
             slowMotion = settings.slowMotion.copy(enabled = false),
             speedRamp = settings.speedRamp.copy(enabled = false),
         )
-        return Rhythm(sections, fast.cuts, minBeats, planSettings, split)
+        val phrase = if (parts.feel == MusicFeel.FAST) parts.phraseBars * 2 else parts.phraseBars
+        return Rhythm(sections, fast.cuts, minBeats, planSettings, split, phrase)
     }
 
     /** Intensité à partir de laquelle une partie d'après la drop est rapide : plus bas pour une musique ressentie rapide. */
-    fun threshold(parts: FastParts): Double =
-        if (parts.feel == MusicFeel.FAST) minOf(parts.fastIntensity, parts.minIntensity) else parts.minIntensity
+    fun threshold(parts: FastParts, music: MusicAnalysis): Double {
+        if (parts.feel == MusicFeel.FAST) return minOf(parts.fastIntensity, parts.minIntensity)
+        // Un morceau dont aucune partie ne se détache : le seuil suit sa partie la plus forte ([FastParts.nearTop]).
+        val top = music.sections.maxOfOrNull { it.intensity } ?: return parts.minIntensity
+        return maxOf(minOf(parts.minIntensity, top - parts.nearTop) + parts.lean, parts.fastIntensity)
+    }
 
     /**
      * Creux des sections intenses ([FastParts.minIntensity]) à partir de la drop : suites d'au moins [FastParts.calmBars]
@@ -73,7 +78,7 @@ object FastSections {
         val dropSection = music.sectionIndexAt(music.dropBeat)
         val breaks = mutableListOf<IntRange>()
         music.sections.forEachIndexed { si, s ->
-            if (si < dropSection || s.intensity < threshold(parts)) return@forEachIndexed
+            if (si < dropSection || s.intensity < threshold(parts, music)) return@forEachIndexed
             val calm = bars.filter { (b, level) -> b >= s.startBeat && b + BAR <= s.endBeat && reference - level >= parts.calmDb }.map { it.first }
             var k = 0
             while (k < calm.size) {
@@ -111,7 +116,7 @@ object FastSections {
             for (b in inside) {
                 if (b.first > at) pieces += s.copy(startBeat = at, endBeat = b.first, rise = 0.0)
                 val db = level(b.first, b.last + 1)
-                val intensity = (s.intensity - 0.8 * (s.loudnessDb - db) / range).coerceIn(0.0, threshold(parts) - 0.01)
+                val intensity = (s.intensity - 0.8 * (s.loudnessDb - db) / range).coerceIn(0.0, threshold(parts, music) - 0.01)
                 pieces += MusicSection(b.first, b.last + 1, db, intensity, kind = SectionKind.BREAKDOWN)
                 at = b.last + 1
             }

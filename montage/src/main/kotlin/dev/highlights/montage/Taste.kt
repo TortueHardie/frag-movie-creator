@@ -138,8 +138,11 @@ data class LearnedTaste(
  * le pensait.
  */
 object TasteLearner {
-    /** En dessous, les poids appris ne servent pas : quelques choix au hasard ne disent pas un goût. */
-    const val MIN_CHOICES = 10
+    /** En dessous, les poids appris ne servent pas : un ou deux choix ne disent pas un goût. */
+    const val MIN_CHOICES = 3
+
+    /** Choix à partir desquels ils servent en entier ; avant, une part qui grandit (3 choix : 30 %). */
+    const val FULL_CHOICES = 10
 
     /**
      * Pente de la préférence : les notes de variantes proposées diffèrent de quelques centièmes (0,857 à 0,954 sur
@@ -197,7 +200,8 @@ object TasteLearner {
             val scale = budget / w.values.sum()
             w = keys.associateWith { k -> (w.getValue(k) * scale).coerceIn(base.getValue(k) * MIN_FACTOR, base.getValue(k) * MAX_FACTOR) }.toMutableMap()
         }
-        val learned = w.mapValues { it.value.roundTo(4) }
+        val share = (usable.size.toDouble() / FULL_CHOICES).coerceAtMost(1.0)
+        val learned = w.mapValues { (k, v) -> (base.getValue(k) + share * (v - base.getValue(k))).roundTo(4) }
         val after = agreement(usable, learned)
         log.info { "Goûts appris sur ${usable.size} choix : accord ${"%.2f".format(before)} → ${"%.2f".format(after)}" }
         return LearnedTaste(learned, base, usable.size, before, after, active = true)

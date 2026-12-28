@@ -33,15 +33,16 @@ object MontageVariants {
     data class Ranked(val plan: MontagePlan, val score: Double)
 
     /**
-     * Jusqu'à [count] plans assez différents ([MIN_DISTANCE]), du mieux noté au moins bien noté. Choix glouton dans
-     * l'ordre du classement : la liste pour n variantes commence par celle pour n − 1, ce qui permet de retrouver la
+     * Jusqu'à [count] plans assez différents ([MIN_DISTANCE]) : le mieux noté, un par parti pris ([Take]), puis les autres
+     * grilles de la mieux notée à la moins bien notée. Choix glouton dans cet ordre : la liste pour n variantes commence par celle pour n − 1, ce qui permet de retrouver la
      * variante n sans connaître le nombre demandé à l'aperçu. Moins de [count] quand les variantes se ressemblent.
      */
     fun distinct(all: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings, count: Int = DEFAULT_COUNT): List<Ranked> {
         require(count >= 1) { "au moins une variante" }
         val ranked = ranked(all, music, settings)
         val kept = mutableListOf<Ranked>()
-        for (candidate in ranked) {
+        // Le meilleur plan, puis les partis pris qui changent les kills et le rythme, puis les autres grilles.
+        for (candidate in ranked.take(1) + takes(all, music, settings, ranked.first().plan) + ranked.drop(1)) {
             if (kept.size == count) break
             if (kept.all { distance(it.plan, candidate.plan) >= MIN_DISTANCE }) kept += candidate
         }
@@ -51,6 +52,23 @@ object MontageVariants {
         }
         return kept
     }
+
+    /**
+     * Un plan par parti pris ([Take]) : le mieux noté de ses places de drop. Pas de plancher de clips comme dans [ranked]
+     * (un rythme plus calme en montre moins, c'est le but), mais pas moins de [MIN_TAKE_SHARE] de ceux du préféré.
+     */
+    private fun takes(all: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings, best: MontagePlan): List<Ranked> {
+        // Places imposées par l'utilisateur : le montage est le sien, on n'en change pas les kills de place.
+        if (all.any { it.kept || it.marked }) return emptyList()
+        return VariantTakes.available(music).mapNotNull { take ->
+            val p = VariantTakes.prepare(take, all, music, settings, fastBase = best.clips.any { it.fastPart })
+            MontagePlanner.DROP_SHIFTS.mapNotNull { shift ->
+                runCatching { MontagePlanner.plan(p.groups, p.music, p.settings, PlanVariant(null, shift, take)) }.getOrNull()
+            }.filter { it.clips.size >= best.clips.size * MIN_TAKE_SHARE }.map { Ranked(it, MontageScorer.score(it).total) }.maxByOrNull { it.score }
+        }
+    }
+
+    private const val MIN_TAKE_SHARE = 0.4
 
     /**
      * Plan de base et variantes de [MontagePlanner.best], dans l'ordre où il les préfère : la note, le plan de base

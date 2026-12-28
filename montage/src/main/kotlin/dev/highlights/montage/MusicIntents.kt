@@ -82,7 +82,7 @@ object IntentLayout {
      *   rapprochés ([CLUSTER_BEATS]) les plus forts ; sans multi-kill, ces repères prennent chacun un kill ;
      * - enfin les meilleurs groupes restants sur les repères les plus forts (force du temps, la drop en prime).
      */
-    fun assign(groups: List<KillGroup>, music: MusicAnalysis, intents: MusicIntents): IntentAssignment {
+    fun assign(groups: List<KillGroup>, music: MusicAnalysis, intents: MusicIntents, varietyGap: Duration = Duration.ZERO): IntentAssignment {
         val period = music.beatPeriod
         val free = groups.sortedByDescending { it.rank }.toMutableList()
         val byMark = mutableMapOf<Int, KillGroup>()
@@ -129,7 +129,12 @@ object IntentLayout {
         }
         val extras = marks.filter { it.id !in byMark }
         log.info { "Repères : ${marks.size} « kill », ${laid.size} groupe(s) placés, ${extras.size} repère(s) sans kill" }
-        return IntentAssignment(byMark, laid.sortedBy { it.second }, extras)
+        // Voisins semblables éloignés ([Lookalikes]) ; un kill mis à la main ne bouge pas.
+        val hand = intents.fixed.keys.mapNotNull { byMark[it] }
+        val before = laid.sortedBy { it.second }
+        val spread = Lookalikes.spread(before, varietyGap) { it !in hand }
+        val moved = before.zip(spread).associate { (old, new) -> old.first to new.first }
+        return IntentAssignment(byMark.mapValues { (_, g) -> moved[g] ?: g }, spread, extras)
     }
 
     /**
@@ -137,7 +142,7 @@ object IntentLayout {
      * plage et sur les repères en trop ([ExtraMarks.SHOWCASE]), ralentis et transitions à leurs repères seulement.
      */
     fun plan(groups: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings, intents: MusicIntents): MontagePlan {
-        val a = assign(groups, music, intents)
+        val a = assign(groups, music, intents, settings.varietyGap)
         if (a.laid.isEmpty()) throw HighlightsException(Message("error.montage.noKills"))
         val pinned = a.laid.map { (g, at) -> g.copy(pin = MontagePin.At(at), forced = true) }
         val period = music.beatPeriod
