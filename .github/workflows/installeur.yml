@@ -70,8 +70,20 @@ jobs:
       - name: Tests
         shell: pwsh
         run: |
-          & .\gradlew.bat @('--no-daemon', 'test')
-          if ($LASTEXITCODE -ne 0) { throw "tests : code $LASTEXITCODE" }
+          & .\gradlew.bat @('--no-daemon', 'test', '--continue') 2>&1 | Tee-Object -FilePath tests.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            # Tests en échec dans le résumé du run, lisible sans fouiller le journal (ni se connecter).
+            $echecs = @(Get-ChildItem -Path . -Recurse -Filter 'TEST-*.xml' | Where-Object { $_.FullName -like '*test-results*' } | ForEach-Object {
+              ([xml](Get-Content $_.FullName -Raw -Encoding utf8)).testsuite.testcase | Where-Object { $_.failure } | ForEach-Object {
+                $detail = ([string]$_.failure.message -split "`n" | Select-Object -First 6) -join ' '
+                "$($_.classname) > $($_.name) : $detail"
+              }
+            })
+            if (-not $echecs) { $echecs = @(Select-String -Path tests.log -Pattern '^e: |went wrong|FAILED' -Context 0, 3 | ForEach-Object { $_.ToString() -replace "[`r`n]+", ' ' }) }
+            $echecs | Select-Object -First 9 | ForEach-Object { Write-Host "::error title=Test::$_" }
+            throw "tests : code $code"
+          }
 
       - name: Installeur et version portable
         shell: pwsh
