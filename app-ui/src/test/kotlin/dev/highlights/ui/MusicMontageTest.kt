@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalComposeUiApi::class)
 class MusicMontageTest : FunSpec({
     val media = MediaInfo(Path("D:/Vidéo/WARDOGS_1/WARDOGS_partie1.mp4"), 1, 40.minutes, video = VideoStream(0, "h264", 3440, 1440, 60.0))
-    val noop = java.lang.reflect.Proxy.newProxyInstance(UiActions::class.java.classLoader, arrayOf(UiActions::class.java)) { _, _, _ -> null } as UiActions
+    val noop = java.lang.reflect.Proxy.newProxyInstance(UiActions::class.java.classLoader, arrayOf(UiActions::class.java)) { _, m, _ -> if (m.returnType == java.lang.Boolean.TYPE) false else null } as UiActions
     fun group(vararg kills: Double) = PlanGroup(media, kills.map { it.seconds }, 1.0)
     val period = 0.476
     // Morceau : 126 BPM, 3 min 54 ; passage du montage de 0:24.8 à 0:52.9, un plan par kill.

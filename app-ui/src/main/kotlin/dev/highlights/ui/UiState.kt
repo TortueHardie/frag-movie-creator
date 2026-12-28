@@ -84,6 +84,10 @@ data class UiState(
     val openClipGroups: Set<Path> = emptySet(),
     /** Analyse à oublier, en attente de confirmation (null = pas de question). */
     val forget: LibraryItem? = null,
+    /** Captures de la partie ouverte introuvables sur le disque, vues à l'ouverture ou à la dernière erreur. */
+    val lostCaptures: Set<Path> = emptySet(),
+    /** Ce que « Retrouver le fichier » vient de rattacher (null = rien à annoncer). */
+    val relocation: RelocationDone? = null,
     val watch: WatchState = WatchState(),
     /** Nouvelle version proposée (null : à jour, ou pas encore vérifié). */
     val update: UpdateState? = null,
@@ -300,8 +304,11 @@ data class SessionState(
     }
 }
 
-/** Boîte d'erreur : textes déjà traduits au moment de l'erreur. */
-data class ErrorInfo(val title: String, val message: String, val details: List<String> = emptyList())
+/**
+ * Boîte d'erreur : textes déjà traduits au moment de l'erreur. [lost] : analyses (fichiers de session) dont l'erreur
+ * vient de la capture introuvable ; la boîte propose alors de la retrouver.
+ */
+data class ErrorInfo(val title: String, val message: String, val details: List<String> = emptyList(), val lost: List<Path> = emptyList())
 
 /** Une rubrique du rapport de problème, telle que le résumé l'affiche avant l'enregistrement. */
 data class ReportItem(val part: dev.highlights.pipeline.ProblemReport.Part, val files: List<String>, val size: Long) {

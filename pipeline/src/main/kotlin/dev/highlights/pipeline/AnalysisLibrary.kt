@@ -107,6 +107,20 @@ class AnalysisLibrary(val file: Path) {
     }
 
     /**
+     * L'analyse de [sessionFile] suit sa capture, déplacée de [from] vers [to] : taille et date sont relues, pour que
+     * rechoisir la vidéo à sa nouvelle place reprenne l'analyse au lieu de la refaire.
+     */
+    fun relocate(sessionFile: Path, from: Path, to: Path) = synchronized(lock) {
+        val (size, modified) = stamp(to) ?: return@synchronized
+        val all = load()
+        val moved = all.map { e ->
+            if (e.source != key(from) || key(e.sessionFile) != key(sessionFile)) e
+            else e.copy(source = key(to), sizeBytes = size, modifiedAtMillis = modified)
+        }
+        if (moved != all) runCatching { save(moved) }.onFailure { log.warn(it) { "Capture déplacée non suivie dans la mémoire des analyses ($file)" } }
+    }
+
+    /**
      * Oublie l'analyse enregistrée dans [sessionFile] : retire ses entrées de l'index et efface la session. Ne touche
      * jamais une capture : seul un fichier `*.session.json` qui n'est la source d'aucune entrée est effacé.
      * Renvoie les entrées retirées.

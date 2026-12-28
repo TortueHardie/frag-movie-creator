@@ -120,6 +120,13 @@ prend plus d'une seconde de retard, la lecture repart à la position du son à c
 1080×1920 à 60 img/s (Ryzen 7 5800X) : écart image/son moyen 4 ms, 95 % sous 7,5 ms, 2 images sautées sur 2838,
 environ 5 % du processeur.
 
+**Retrouver une vidéo déplacée.** Une partie dont la vidéo a été déplacée ou renommée le dit (liste des parties, partie
+ouverte, parcours de montage, boîte d'erreur) avec un bouton « Retrouver le fichier » : montre où elle est, l'analyse et
+les retouches sont gardées, rien n'est réanalysé. La vidéo choisie doit être la même (taille à l'octet près, durée,
+image, date d'enregistrement quand elle est inscrite) ; une autre vidéo, ou la même recoupée ou convertie, est refusée.
+Les autres vidéos introuvables sont ensuite cherchées sous leur nom dans le même dossier (sans les sous-dossiers), et
+l'application dit combien ont été retrouvées. Les vidéos ne sont que lues. À faire quand aucun export n'est en cours.
+
 **Oublier une analyse.** Dans la liste des analyses, « Oublier » (après confirmation) retire l'analyse de la mémoire
 et efface sa session ; la vidéo n'est jamais touchée et peut être réanalysée.
 

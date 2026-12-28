@@ -357,6 +357,9 @@ interface UiActions {
     /** Déplie ou replie la séance de clips [key] (fichier de session de son premier clip). */
     fun toggleClipGroup(key: Path) {}
     /** Oublier une analyse : demande d'abord confirmation (la vidéo n'est jamais touchée). */
+    /** Demande où est passée une capture introuvable de ces analyses, et les y rattache (voir [RelocationController]). */
+    fun findCapture(sessionFiles: List<Path>) {}
+    fun closeRelocation() {}
     fun askForget(sessionFile: Path)
     fun confirmForget()
     fun cancelForget()
@@ -606,6 +609,16 @@ class AppController(
 
     override fun cancelQuit() = _state.update { it.copy(quitConfirm = null) }
     private val models = ModelsController(_state, modelsPrefs, { backend?.pipeline }) { title, block -> enqueue(title, block = block) }
+    private val relocation = RelocationController(
+        _state, platform, { backend?.pipeline }, { title, block -> runTask(title, cancellable = false) { block() } },
+        saveOpen = { saveJob?.cancel(); state.value.session?.let { saveNow(it) } },
+        onMoved = {
+            refreshLibrary()
+            loadThumbnails()
+            if (state.value.montage?.plan != null) replanMontage()
+            if (state.value.montage?.found != null) flow.loadReactions()
+        },
+    )
     private var thumbnailJob: Job? = null
     private var saveJob: Job? = null
     private var watchJob: Job? = null
@@ -756,7 +769,7 @@ class AppController(
             }
             val openedFiles = files.map { it.toAbsolutePath().normalize() }.toSet()
             _state.update { s -> s.copy(watch = s.watch.copy(fresh = s.watch.fresh - openedFiles), librarySelection = emptySet()) }
-            val missing = entries.map { it.session.media.path }.filterNot { it.exists() }
+            val missing = relocation.checkOpen()
             if (missing.isNotEmpty()) {
                 showError(tr("ui.error.sourceMissingTitle"), tr("ui.error.sourceMissing", "files" to missing.joinToString()))
             }
@@ -1095,6 +1108,7 @@ class AppController(
         val s = state.value
         val p = backend?.pipeline ?: return
         val profileId = s.session?.sessions?.firstOrNull()?.profileId ?: return
+        relocation.checkOpen()
         val montage = runCatching { p.profiles.byId(profileId).montage }.getOrNull()
         // Fichier de styles illisible : la fenêtre s'ouvre quand même, sans styles (l'erreur est dans le journal).
         val styles = runCatching { p.montageStyles }.onFailure { log.warn(it) { "Styles de montage illisibles" } }.getOrDefault(dev.highlights.core.model.MontageStyles.NONE)
@@ -1440,7 +1454,10 @@ class AppController(
         scrubSource(entry, (r.reaction.range.start - REACTION_LEAD).coerceAtLeast(Duration.ZERO))
         scrubSourceEnd(play = true)
     }
-    override fun openMoments() = _state.update { it.copy(moments = MomentsStep.WHAT) }
+    override fun openMoments() {
+        relocation.checkOpen()
+        _state.update { it.copy(moments = MomentsStep.WHAT) }
+    }
     override fun closeMoments() = _state.update { it.copy(moments = null) }
     override fun goMomentsStep(step: String) {
         runCatching { MomentsStep.valueOf(step) }.getOrNull()?.let { m -> _state.update { it.copy(moments = m) } }
@@ -1556,6 +1573,7 @@ class AppController(
             } catch (e: HighlightsException) {
                 // Correction impossible (ou kill introuvable) : dite dans la frise, le dernier plan reste affiché.
                 updatePlan { it.copy(loading = false, planned = constraints, error = e.localizedMessage) }
+                relocation.checkOpen()
             } catch (e: Exception) {
                 updatePlan { it.copy(loading = false) }
                 reportFailure(tr("ui.montagePlan.failed"), e)
@@ -1704,6 +1722,9 @@ class AppController(
         val s = state.value
         openSessions(s.library.map { it.sessionFile }.filter { it in s.librarySelection })
     }
+
+    override fun findCapture(sessionFiles: List<Path>) = relocation.find(sessionFiles)
+    override fun closeRelocation() = relocation.close()
 
     override fun askForget(sessionFile: Path) = _state.update { s -> s.copy(forget = s.library.firstOrNull { it.sessionFile == sessionFile }) }
 
@@ -2545,7 +2566,8 @@ class AppController(
     }
 
     private fun showError(title: String, message: String, details: List<String> = emptyList()) {
-        _state.update { it.copy(error = ErrorInfo(title, message, details)) }
+        val lost = relocation.lostIn(listOf(message) + details)
+        _state.update { it.copy(error = ErrorInfo(title, message, details, lost)) }
     }
 
     companion object {

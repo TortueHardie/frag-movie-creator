@@ -19,6 +19,8 @@ private val log = KotlinLogging.logger {}
 interface Platform {
     /** Une ou plusieurs captures (sélection multiple) ; liste vide si annulé. */
     fun chooseVideos(initialDir: Path?): List<Path>
+    /** Une seule vidéo, pour une question précise ([title]) ; null si annulé. */
+    fun chooseVideo(initialDir: Path?, title: String): Path? = chooseVideos(initialDir).firstOrNull()
     fun chooseAudio(initialDir: Path?): Path?
     fun chooseSessions(initialDir: Path?): List<Path>
     fun chooseDirectory(initialDir: Path?, title: String = tr("ui.dialog.outputFolder")): Path?
@@ -84,6 +86,9 @@ class DesktopPlatform(private val owner: () -> Frame?) : Platform {
         filesDialog(tr("ui.dialog.chooseVideos"), initialDir) { name ->
             name.lowercase().substringAfterLast('.', "") in HighlightPipeline.SUPPORTED_EXTENSIONS
         }
+
+    override fun chooseVideo(initialDir: Path?, title: String): Path? =
+        fileDialog(title, initialDir) { name -> name.lowercase().substringAfterLast('.', "") in HighlightPipeline.SUPPORTED_EXTENSIONS }
 
     override fun chooseAudio(initialDir: Path?): Path? =
         fileDialog(tr("ui.dialog.chooseTrack"), initialDir) { name ->

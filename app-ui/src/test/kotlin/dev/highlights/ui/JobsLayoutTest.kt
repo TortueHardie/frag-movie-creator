@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 @OptIn(ExperimentalTestApi::class)
 class JobsLayoutTest : FunSpec({
-    val noop = java.lang.reflect.Proxy.newProxyInstance(UiActions::class.java.classLoader, arrayOf(UiActions::class.java)) { _, _, _ -> null } as UiActions
+    val noop = java.lang.reflect.Proxy.newProxyInstance(UiActions::class.java.classLoader, arrayOf(UiActions::class.java)) { _, m, _ -> if (m.returnType == java.lang.Boolean.TYPE) false else null } as UiActions
     val media = MediaInfo(Path("D:/Vidéo/partie.mp4"), 1, 30.minutes, video = VideoStream(0, "h264", 1920, 1080, 60.0))
     val grid = WindowGrid(1.seconds, 1.seconds, media.duration)
     val session = Session(

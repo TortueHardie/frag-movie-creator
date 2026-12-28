@@ -66,6 +66,25 @@ class InspectionCacheTest : FunSpec({
         InspectionCache(dir.resolve("cache")).aim(g, MatchCut()) shouldBe null
     }
 
+    test("capture déplacée : ses mesures la suivent, sauf si le fichier n'est pas le même") {
+        val dir = tempdir().toPath()
+        val m = media(dir)
+        val measured = 12.seconds to KillTraits(flick = 0.5)
+        InspectionCache(dir.resolve("cache")).apply {
+            putKill(m, 12.seconds, KillTraits(), ShotAlign(), KillStyle(), AudioLayout(), measured)
+            flush()
+        }
+        val moved = m.copy(path = dir.resolve("ailleurs.mp4").also { it.writeText("capture") })
+        val other = m.copy(path = dir.resolve("autre.mp4").also { it.writeText("une autre capture") })
+        InspectionCache(dir.resolve("cache")).apply {
+            relocate(m.path, moved.path)
+            relocate(m.path, other.path)
+        }
+        val again = InspectionCache(dir.resolve("cache"))
+        again.kill(moved, 12.seconds, KillTraits(), ShotAlign(), KillStyle(), AudioLayout()) shouldBe measured
+        again.kill(other, 12.seconds, KillTraits(), ShotAlign(), KillStyle(), AudioLayout()) shouldBe null
+    }
+
     test("repère d'arme : même corrélation qu'en recentrant chaque position") {
         val random = Random(11)
         val tw = 23

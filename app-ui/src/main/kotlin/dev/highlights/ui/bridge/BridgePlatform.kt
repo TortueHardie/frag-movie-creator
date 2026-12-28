@@ -35,6 +35,9 @@ class BridgePlatform(private val real: Platform) : Platform {
     override fun chooseVideos(initialDir: Path?): List<Path> =
         script?.let { it.record("chooseVideos → ${it.paths}"); it.paths } ?: real.chooseVideos(initialDir)
 
+    override fun chooseVideo(initialDir: Path?, title: String): Path? =
+        script?.let { it.record("chooseVideo($title) → ${it.paths.firstOrNull()}"); it.paths.firstOrNull() } ?: real.chooseVideo(initialDir, title)
+
     override fun chooseAudio(initialDir: Path?): Path? =
         script?.let { it.record("chooseAudio → ${it.paths.firstOrNull()}"); it.paths.firstOrNull() } ?: real.chooseAudio(initialDir)
 
