@@ -646,6 +646,13 @@ class MontagePlannerTest : FunSpec({
         KillGrouping.groups(listOf(s), settings).first().traitsOf(200.seconds).fatal?.inWholeMilliseconds shouldBe 200_250L
     }
 
+    test("kill confirmé dès les premières images : jamais situé avant le début de la capture") {
+        // Clip coupé au moment du kill : confirmation à 0 s, moins son retard, donnait −65 ms et le montage échouait.
+        val s = session(listOf(0, 100)).let { it.copy(timeline = it.timeline.copy(events = it.timeline.events + TimelineEvent(0.seconds, "feed-kill", 1.0, "n"))) }
+        val confirmed = settings.copy(killStyle = settings.killStyle.copy(confirmEvent = "feed-kill"))
+        KillGrouping.groups(listOf(s), confirmed).first().traitsOf(0.seconds).fatal shouldBe Duration.ZERO
+    }
+
     test("one taps : tirs entendus comptés jusqu'au tir qui tue, sans remonter au kill d'avant") {
         fun event(at: Double, kind: String) = TimelineEvent(at.seconds, kind, 1.0, "n")
         val shots = listOf(99.9, 100.45, 199.6, 199.7, 199.8, 199.9, 399.95).map { event(it, "shot") }

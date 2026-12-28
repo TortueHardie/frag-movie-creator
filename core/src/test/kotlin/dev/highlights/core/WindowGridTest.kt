@@ -2,6 +2,7 @@ package dev.highlights.core
 
 import dev.highlights.core.model.TimeRange
 import dev.highlights.core.model.WindowGrid
+import dev.highlights.core.serialization.Durations
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
@@ -39,5 +40,13 @@ class WindowGridTest : FunSpec({
         TimeRange.placed((-2).seconds, 4.seconds, bounds) shouldBe TimeRange(0.seconds, 4.seconds)
         TimeRange.placed(8.seconds, 4.seconds, bounds) shouldBe TimeRange(6.seconds, 10.seconds)
         TimeRange.placed(3.seconds, 20.seconds, bounds) shouldBe bounds
+    }
+
+    test("durée à une fraction de milliseconde : même nombre de fenêtres à l'analyse et à la relecture de la session") {
+        // 392,000756 s, écrite « 392s » dans la session : 785 fenêtres contre 784, la session ne se rouvrait plus.
+        val total = 392.000756.seconds
+        val analyzed = WindowGrid(1.seconds, 500.milliseconds, total)
+        analyzed.copy(total = Durations.parseOrNull(Durations.format(total))!!).count shouldBe analyzed.count
+        analyzed.count shouldBe 784
     }
 })

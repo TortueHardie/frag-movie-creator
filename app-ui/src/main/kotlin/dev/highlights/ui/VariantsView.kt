@@ -151,9 +151,10 @@ private fun VariantCardView(card: VariantCard, busy: Boolean, actions: UiActions
             style = MaterialTheme.typography.bodySmall,
             color = Palette.textMuted,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { actions.playVideo(card.video) }) { Text(tr("ui.variants.play")) }
-            Button(onClick = { actions.renderVariant(card.index) }, enabled = !busy) { Text(tr("ui.variants.render")) }
+        // L'un sous l'autre : côte à côte, le second n'avait plus que quelques pixels de large en trois versions.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { actions.playVideo(card.video) }, modifier = Modifier.fillMaxWidth()) { Text(tr("ui.variants.play")) }
+            Button(onClick = { actions.renderVariant(card.index) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(tr("ui.variants.render")) }
         }
     }
 }

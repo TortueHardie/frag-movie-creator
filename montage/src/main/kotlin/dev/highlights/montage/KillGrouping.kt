@@ -103,10 +103,11 @@ object KillGrouping {
             }
             val indices = timeline.grid.let { g -> (0 until g.count).filter { g.rangeOf(it).isWithin(window) } }
             // Sans balle au compteur (capacité, couteau, capture sans compteur), la confirmation situe tout de même le kill.
+            // Jamais avant le début de la capture : un kill confirmé dès les premières images faisait échouer tout le montage.
             val traits = ks.map {
                 val fromHud = hud?.get(it)?.fatal
                 val source = detectorOf[it]?.let { d -> d + when { fromHud != null -> "/ammo-counter"; confirmed[it] != null -> "/kill-confirm"; else -> "" } }
-                KillTraits(headshot = headshot(it), shots = shots[it], fatal = fromHud ?: confirmed[it]?.minus(CONFIRM_LAG), source = source)
+                KillTraits(headshot = headshot(it), shots = shots[it], fatal = fromHud ?: confirmed[it]?.minus(CONFIRM_LAG)?.coerceAtLeast(bounds.start), source = source)
             }
             KillGroup(
                 media = session.media,
