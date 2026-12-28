@@ -206,19 +206,19 @@ object KillLayout {
     /**
      * Morceaux de la plage de vitrine [a]..[b] sans kill : coupée à chaque kill ([kills], instants du morceau), en
      * laissant [LEAD_BEATS] temps d'approche avant et [TAIL_BEATS] de fin après ; un morceau de moins de deux temps est
-     * laissé au kill voisin.
+     * laissé au kill voisin. L'éditeur (3a) s'en sert aussi pour prévenir d'une plage qui n'apparaîtra pas.
      */
-    internal fun fillerPieces(a: Duration, b: Duration, kills: List<Duration>, period: Duration): List<Pair<Duration, Duration>> {
+    fun fillerPieces(a: Duration, b: Duration, kills: List<Duration>, period: Duration): List<Pair<Duration, Duration>> {
         if (b <= a) return emptyList()
         val inside = kills.filter { it > a - period * LEAD_BEATS && it < b + period * TAIL_BEATS }.sorted()
         val pieces = mutableListOf<Pair<Duration, Duration>>()
         var from = a
         for (k in inside) {
             val to = minOf(b, k - period * LEAD_BEATS)
-            if (to - from >= period * 2) pieces += from to to
+            if (to - from >= period * MIN_FILLER_BEATS) pieces += from to to
             from = maxOf(from, k + period * TAIL_BEATS)
         }
-        if (b - from >= period * 2) pieces += from to b
+        if (b - from >= period * MIN_FILLER_BEATS) pieces += from to b
         return pieces
     }
 
@@ -229,6 +229,9 @@ object KillLayout {
     /** Temps de contexte avant le premier kill et après le dernier. */
     const val LEAD_BEATS = 2
     const val TAIL_BEATS = 2
+
+    /** Plus court morceau de vitrine gardé. */
+    const val MIN_FILLER_BEATS = 2
 
     /** Part de l'écart entre deux kills trop proches donnée à l'approche du second (le reste : fin du premier). */
     const val LEAD_SHARE = 0.6

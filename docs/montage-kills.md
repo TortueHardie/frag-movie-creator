@@ -401,17 +401,27 @@ Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages
 `app gouts --reset-timing` les oublie (fichier mis de côté, pas effacé).
 
 **Montage sur la musique.** L'étape 3 du parcours du montage (la même fenêtre). Deux temps :
-1. **Vos intentions sur la musique** : le morceau entier (forme d'onde, sections, drop glissable) et des **repères**,
-   sans dire quel kill : ◆ **Kill ici**, ◆◆ **Multi-kill ici** (un repère qui vaut plusieurs kills), ┃ **Coupe ici**
-   (un plan commence là), ◐ **Ralenti ici**, ↯ **Transition ici** (whip pan sur la coupe la plus proche), ▭ **Vitrine
-   ici** (une plage de passages de partie sans kill). L'algorithme en propose au départ, tirés du placement automatique
-   (losanges creux) ; on choisit un outil et on double-clique pour en poser (aimant sur les notes et les temps, Alt :
-   à l'instant exact), on les glisse, on les retire ; ceux qu'on touche deviennent « à vous » (losanges pleins).
-   Le compteur « Kills disponibles : N · repères « kill » : M » reste visible. Avec plus de repères que de kills, un
-   avertissement doux entoure les repères en trop (ceux où la musique frappe le moins) : ils deviennent des **plans de
-   vitrine**, ou restent vides (**Les laisser vides**). Des repères proches sont permis. **Tout remettre en auto**
+1. **3a, où mettre les kills** : une frise qui suit la musique (la tête de lecture reste en place, le morceau défile
+   dessous), avec le morceau entier au-dessus pour s'y déplacer. L'onde est en deux couleurs : les graves en foncé, pour
+   voir la grosse caisse. Trois lignes : **Kills**, **Coupes**, **Vitrine** (passages sans kill). L'algorithme propose des
+   repères au départ, tirés du placement automatique (pastilles foncées ; pleines une fois touchées). Pour les changer :
+   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu. La prise remplace les kills qu'elle
+     recouvre, du premier tapé au dernier ; le reste ne bouge pas, et elle s'annule d'un coup. À 50 % ou 75 %, le son
+     ralentit (plus grave) pour les passages rapides ;
+   - **à la souris** : cliquer sur une ligne ajoute, glisser déplace, clic droit retire ; glisser sur la ligne Vitrine
+     trace une plage (autant qu'on veut) ;
+   - **au clavier** : ← → décalent le repère choisi (ou la tête de lecture), Suppr le retire, Ctrl+Z et Ctrl+Y annulent
+     et rétablissent. Molette : un temps (Maj : quatre) ; Ctrl + molette : zoom.
+
+   Les kills se calent sur le temps, la moitié, le quart, ou rien (« Caler sur » ; Alt : à l'instant exact). Les coupes et
+   les plages de vitrine vont où on les met, même entre deux temps, avec un léger aimant tout près d'un temps.
+   Une plage de vitrine laisse deux temps avant et après chaque kill : ce qu'il en restera est en plein, le reste en pâle,
+   et une plage qui n'apparaîtra pas du tout est en pointillés, avec un avertissement. Un kill choisi peut
+   passer **au ralenti**, une coupe devenir une **transition** (whip pan) ; des kills rapprochés donnent un multi-kill
+   tout seuls. Avec plus de repères que de kills, les repères en trop (ceux où la musique frappe le moins) sont
+   entourés : ils deviennent des **plans de vitrine**, ou restent vides (**Les laisser vides**). **Tout remettre en auto**
    revient à la proposition. En ligne de commande : `--mark kill@0:31.200` (et `multi@`, `cut@`, `slow@`,
-   `transition@`), `--showcase-at 0:22.900..0:24.810`, `--extra-marks showcase|empty`.
+   `transition@`), `--showcase-at 0:22.900..0:24.810` (répétable), `--extra-marks showcase|empty`.
 2. **Placer les plans →** : l'algorithme choisit **quel kill va sur quel repère** (`IntentLayout`) : les multi-kills
    sur les repères « multi-kill » et les repères rapprochés (à un temps ou moins), les meilleurs kills sur la drop et
    les repères qui frappent le plus. Puis il construit les plans autour (`KillLayout`) : chaque kill exactement sur son
@@ -419,11 +429,12 @@ Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages
    transitions **seulement** là où sont leurs repères. Deux kills à moins d'un temps : un plan court pour le second
    (la coupe 50 ms avant lui), ou un seul plan s'ils viennent de la même capture et que leur écart réel correspond à
    150 ms près. Jamais d'erreur.
-   L'étape montre les plans et les repères numérotés. **Glisser un kill** sur un autre les échange, sur un repère l'y
-   met ; un kill de la liste glissé sur un repère y va ; **Retirer** écarte le kill et le repère prend le meilleur
-   suivant (`--put 3=capture@7:00.000` en ligne de commande). **← Revenir aux repères** rouvre l'étape 1 ; **Aperçu du
-   montage (360p)**, **Rendre le montage**. L'ancienne pose de kills nommés reste en ligne de commande :
-   `--kill-at capture@kill=0:31.200`.
+   **3b, les plans** : la même frise, avec l'image de chaque plan sous l'onde et un trait orange à l'instant de ses kills.
+   **Glisser un plan** sur un autre les échange ; un kill de la liste du bas glissé sur un plan prend sa place ; clic
+   droit retire le plan ; **Un autre kill ici** écarte le kill et le repère prend le meilleur suivant
+   (`--put 3=capture@7:00.000` en ligne de commande) ; « + » sur une coupe ajoute un passage sans kill. Annuler s'arrête
+   à l'entrée en 3b ; les onglets 3a et 3b passent de l'une à l'autre. L'ancienne pose de kills nommés reste en ligne de
+   commande : `--kill-at capture@kill=0:31.200`.
 Le réarrangement des plans à la main (bornes, ordre, longueur) est la prochaine étape.
 
 **Apprendre d'où vous posez vos kills.** Chaque **Placer les plans** enregistre la proposition automatique et vos

@@ -128,6 +128,7 @@ internal class DropPlayback(private val sinks: () -> AudioSink?) {
     @Volatile private var sink: AudioSink? = null
     @Volatile private var thread: Thread? = null
     @Volatile private var from: Duration = Duration.ZERO
+    @Volatile private var speed: Double = 1.0
 
     val playing: Boolean get() = thread?.isAlive == true
 
@@ -135,26 +136,28 @@ internal class DropPlayback(private val sinks: () -> AudioSink?) {
     val position: Duration?
         get() {
             val s = sink ?: return null
-            return from + (s.playedFrames * 1_000_000L / s.rate).microseconds
+            return from + (s.playedFrames * 1_000_000.0 * speed / s.rate).toLong().microseconds
         }
 
-    /** Joue [pcm] de [start] à [end] (null : jusqu'au bout) ; false sans sortie son. */
-    fun play(pcm: MusicPcm, start: Duration, end: Duration?): Boolean {
+    /** Joue [pcm] de [start] à [end] (null : jusqu'au bout), à [speed] fois la vitesse ; false sans sortie son. */
+    fun play(pcm: MusicPcm, start: Duration, end: Duration?, speed: Double = 1.0): Boolean {
         stop()
         val out = sinks() ?: return false
         sink = out
         from = start
+        this.speed = speed
         val first = pcm.indexOf(start)
         val last = end?.let(pcm::indexOf) ?: pcm.samples.size
         thread = Thread({
             val frames = 2048
             val bytes = ByteArray(frames * AudioSink.BYTES_PER_FRAME)
-            var i = first
+            val total = ((last - first) / speed).toInt()
+            var i = 0
             try {
-                while (i < last && !Thread.currentThread().isInterrupted) {
-                    val n = minOf(frames, last - i)
+                while (i < total && !Thread.currentThread().isInterrupted) {
+                    val n = minOf(frames, total - i)
                     for (k in 0 until n) {
-                        val v = pcm.samples[i + k].toInt()
+                        val v = sample(pcm, first + (i + k) * speed)
                         val o = k * 4
                         // Mono sur les deux canaux.
                         bytes[o] = v.toByte(); bytes[o + 1] = (v shr 8).toByte()
@@ -170,6 +173,14 @@ internal class DropPlayback(private val sinks: () -> AudioSink?) {
             }
         }, "ecoute-drop").apply { isDaemon = true; start() }
         return true
+    }
+
+    /** Échantillon à la position [at], entre deux échantillons quand la lecture est ralentie (la hauteur baisse avec). */
+    private fun sample(pcm: MusicPcm, at: Double): Int {
+        val i = at.toInt().coerceIn(0, pcm.samples.lastIndex)
+        val a = pcm.samples[i].toInt()
+        val b = pcm.samples[(i + 1).coerceAtMost(pcm.samples.lastIndex)].toInt()
+        return (a + (b - a) * (at - i)).toInt()
     }
 
     fun stop() {

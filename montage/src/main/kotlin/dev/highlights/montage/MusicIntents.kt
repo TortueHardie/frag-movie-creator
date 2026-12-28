@@ -35,12 +35,12 @@ data class IntentRange(val start: Duration, val end: Duration, val byHand: Boole
 enum class ExtraMarks { SHOWCASE, EMPTY }
 
 /**
- * Les intentions de l'étape 1 ([marks], [showcase], [extras]) et les choix faits à l'étape 2 ([fixed] : repère → kill
+ * Les intentions de l'étape 1 ([marks], [showcases] : plages sans kill, autant qu'on veut, [extras]) et les choix faits à l'étape 2 ([fixed] : repère → kill
  * mis là à la main, échangé ou déplacé). L'étape 2 ([IntentLayout.plan]) choisit les kills des autres repères.
  */
 data class MusicIntents(
     val marks: List<IntentMark>,
-    val showcase: IntentRange? = null,
+    val showcases: List<IntentRange> = emptyList(),
     val extras: ExtraMarks = ExtraMarks.SHOWCASE,
     val fixed: Map<Int, KillRef> = emptyMap(),
 ) {
@@ -147,7 +147,7 @@ object IntentLayout {
         val pinned = a.laid.map { (g, at) -> g.copy(pin = MontagePin.At(at), forced = true) }
         val period = music.beatPeriod
         val fillers = buildList {
-            intents.showcase?.let { add(it.start to it.end) }
+            intents.showcases.forEach { add(it.start to it.end) }
             if (intents.extras == ExtraMarks.SHOWCASE) a.extras.forEach { add(it.at - period to it.at + period) }
         }
         return KillLayout.plan(
@@ -179,6 +179,6 @@ object IntentLayout {
         }
         val shots = plan.clips.filter { it.showcase }
         val showcase = shots.takeIf { it.isNotEmpty() }?.let { IntentRange(music.beatTime(it.first().slot.startBeat), music.beatTime(it.last().slot.endBeat)) }
-        return MusicIntents(marks.sortedBy { it.at }, showcase)
+        return MusicIntents(marks.sortedBy { it.at }, listOfNotNull(showcase))
     }
 }

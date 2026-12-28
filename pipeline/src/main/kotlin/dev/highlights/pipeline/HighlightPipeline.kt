@@ -510,7 +510,7 @@ class HighlightPipeline(
                 LayoutTasteLearner.contexts(music, auto.killMarks.map { it.at }), LayoutTasteLearner.contexts(music, finalKills.map { it.at }, chosen),
                 moved, added, removed,
                 cuts = ctx(IntentKind.CUT), slows = ctx(IntentKind.SLOW), transitions = ctx(IntentKind.TRANSITION),
-                showcase = final.showcase?.let { listOf(it.start.inWholeMilliseconds, it.end.inWholeMilliseconds) },
+                showcase = final.showcases.takeIf { it.isNotEmpty() }?.flatMap { listOf(it.start.inWholeMilliseconds, it.end.inWholeMilliseconds) },
                 sources = sourcesOf(planned),
             ),
         )

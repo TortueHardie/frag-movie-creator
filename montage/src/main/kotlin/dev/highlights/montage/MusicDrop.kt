@@ -183,7 +183,48 @@ class MusicPcm(val rate: Int, val samples: ShortArray) {
         return out
     }
 
+    /**
+     * Forme d'onde en deux couleurs, à la façon des logiciels de DJ : les graves (grosse caisse, basse) à part du reste,
+     * pour voir les temps d'un coup d'œil. [perSecond] crêtes par seconde (2,5 ms chacune : la vue la plus proche reste
+     * nette ; les 12 000 crêtes par morceau d'avant faisaient des marches de 17 ms).
+     */
+    fun bands(perSecond: Int = SongWave.PER_SECOND): SongWave {
+        val count = (samples.size.toLong() * perSecond / rate).toInt()
+        val low = FloatArray(count)
+        val high = FloatArray(count)
+        // Deux filtres du premier ordre à la suite de chaque côté : 12 dB par octave suffisent à séparer pour l'œil.
+        // Le reste a son propre passe-haut : « le son moins les graves » gardait la moitié d'une basse de 50 Hz (déphasage).
+        val k = 1f - kotlin.math.exp(-2.0 * Math.PI * SPLIT_HZ / rate).toFloat()
+        var a = 0f
+        var b = 0f
+        var c = 0f
+        for (i in samples.indices) {
+            val s = samples[i] / 32768f
+            a += k * (s - a)
+            b += k * (a - b)
+            val above = s - a
+            c += k * (above - c)
+            val at = (i.toLong() * perSecond / rate).toInt()
+            if (at >= count) break
+            low[at] = maxOf(low[at], b.absoluteValue)
+            high[at] = maxOf(high[at], (above - c).absoluteValue)
+        }
+        // Chacun à sa propre échelle : dans un mixage dense, les aigus sont aussi hauts que la grosse caisse et la cachaient.
+        // Les graves sont amplifiés de [BASS_GAIN] fois au plus, pour ne pas faire un temps d'un simple souffle.
+        val highTop = high.maxOrNull() ?: 0f
+        val lowTop = maxOf(low.maxOrNull() ?: 0f, highTop / BASS_GAIN)
+        for (i in 0 until count) {
+            if (lowTop > 0f) low[i] /= lowTop
+            if (highTop > 0f) high[i] /= highTop
+        }
+        return SongWave(perSecond, low, high)
+    }
+
     companion object {
+        /** Limite entre les graves et le reste, pour [bands]. */
+        private const val SPLIT_HZ = 180.0
+        private const val BASS_GAIN = 4f
+
         /**
          * Décode [file] en mono 16 bits à [rate] Hz par FFmpeg (mêmes instants que [MusicAnalyzer], qui décode aussi par
          * FFmpeg). [from] et [length] : un passage seulement (l'échantillon 0 est à [from]) ; première piste son, celle
@@ -200,6 +241,14 @@ class MusicPcm(val rate: Int, val samples: ShortArray) {
             val buffer = ByteBuffer.wrap(bytes.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
             return MusicPcm(rate, ShortArray(buffer.remaining()).also(buffer::get))
         }
+    }
+}
+
+/** Crêtes 0..1 du morceau, [perSecond] par seconde : [low] les graves, [high] le reste (voir [MusicPcm.bands]). */
+class SongWave(val perSecond: Int, val low: FloatArray, val high: FloatArray) {
+    companion object {
+        const val PER_SECOND = 400
+        val NONE = SongWave(PER_SECOND, FloatArray(0), FloatArray(0))
     }
 }
 

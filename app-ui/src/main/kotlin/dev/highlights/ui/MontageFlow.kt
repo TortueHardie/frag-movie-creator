@@ -311,7 +311,7 @@ fun MontageFlowContent(montage: MontageUiState, state: UiState, actions: UiActio
                         MontageStep.ON_MUSIC -> {
                             val editor = montage.editor
                             if (editor == null) Busy(tr("ui.flow.opening"))
-                            else MusicMontageContent(montage, editor, actions, Modifier.fillMaxSize(), embedded = true)
+                            else MusicMontageContent(montage, editor, actions, Modifier.fillMaxSize())
                         }
                         MontageStep.FINISHING -> FinishingStep(montage, state, actions)
                         MontageStep.PREVIEW -> PreviewStep(montage, actions)
