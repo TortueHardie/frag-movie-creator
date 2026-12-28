@@ -41,6 +41,7 @@ kotlin-logging+logback, Clikt 5, Compose 1.12 + material3, onnxruntime, kotest 6
 IGNORER les dossiers `*/bin/` (sorties IDE, copies périmées des sources) et `build/`, `output/`, `music sample/`.
 
 ## 3. Flux principaux
+`HighlightPipeline` est la porte d'entrée ; le travail est dans `DetectorRunner`, `ExportJobs`, `ReactionJobs`, `MontageJobs`, `MontageMemory`, `PipelineCore`.
 
 ### 3a. Analyse (`HighlightPipeline.analyze` / `analyzeAll`)
 1. `validateInput` (extensions `SUPPORTED_EXTENSIONS`) → `profiles.resolve(file, forcedId)` (match `pathContains`+`priority`, sinon `default`).
@@ -69,7 +70,7 @@ par format : `StoryRenderBuilder.build` ou `RenderCommandBuilder.build` → filt
 
 ### 3c. Montage kills (`HighlightPipeline.killMontage`)
 `MontageOptions` surchargent `profile.montage` (bloc `settings = base.copy(...)`) →
-`MusicAnalyzer.analyze` (+ `fromStart`), ou si `music` est un dossier `MusicLibrary.load` puis `MusicChoice.rank` après l'inspection des kills → `MontagePlanner.groups(sessions)` (kills groupés par `mergeGap`, rounds/ace/clutch,
+`MusicAnalyzer.analyze` (+ `fromStart`), ou si `music` est un dossier `MusicLibrary.load` puis `MusicChoice.rank` après l'inspection des kills → `KillGrouping.groups(sessions)` (kills groupés par `mergeGap`, rounds/ace/clutch,
 style) → `KillInspector.inspect` (`ShotLocator` recale sur l'attaque du tir ; `FlickMeter` flick + direction) →
 `MatchCutter.inspect` (pose de l'arme `aim`/`rest`, `WeaponTemplate` arme en main ; groupes `MontagePlanner.placeable` seulement) ; ces deux-là passent par `InspectionCache` → `MontagePlanner.best`
 (variantes échelle×dropShift notées par `MontageScorer`) → `ScopeCuts.apply` (raccords sur la pose, retiming) →
@@ -82,7 +83,7 @@ puis `killMontage` avec `MontageOptions.pick` (`VariantPick`) rend la variante n
 ### 3d. UI
 `app-ui/Main.kt main()` → `Installation.setup()` (FFmpeg livré → prop `highlights.ffmpeg.dir` ; recopie config livrée vers
 `%APPDATA%\Highlights\config` via manifeste SHA-256 sans écraser les fichiers modifiés) → `AppController` (implémente
-`UiActions`, expose `StateFlow<UiState>`) → composables purs (`App`, `HomeView` (menu, partie, réglages), `SidePanel` (morceaux de réglages), `SessionViews`, `LibraryView`, `MomentsFlow`, `ReactionFlow`, `MontageFlow`, `Dialogs`).
+`UiActions`, expose `StateFlow<UiState>` ; montage, bibliothèque, goûts, publication, surveillance et rapport dans leurs `*Controller`) → composables purs (`App`, `HomeView` (menu, partie, réglages), `SidePanel` (morceaux de réglages), `SessionViews`, `LibraryView`, `MomentsFlow`, `ReactionFlow`, `MontageFlow`, `Dialogs`).
 Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soirée) dans une file (`JobQueue`, un à la fois) ; `runTask` ne garde que les tâches immédiates (lecture, ouverture, envoi YouTube). Sauvegarde session différée (`scheduleSave`). Dossier surveillé :
 `FolderWatcher.poll` toutes les 5 s, fichier stable 15 s → `analyzeInBackground`.
 
@@ -106,7 +107,7 @@ Parties : core, ffmpeg, analysis, analysis-vision, analysis-ml, scoring, editing
   référencer `type` dans un profil. Lecture d'images : s'abonner à `ctx.frames` dans `prepare()`, jamais lancer son propre FFmpeg vidéo. Ne jamais réencoder.
   Si le calcul d'un détecteur existant change : incrémenter `AnalysisLibrary.ANALYSIS_VERSION`.
 - **Nouveau réglage de montage kills (exposé UI+CLI)** : champ dans la data class de `core/model/Montage.kt` (défaut + KDoc + `require`) → usage dans `montage/` →
-  `MontageOptions` + bloc `base.copy(...)` de `HighlightPipeline.killMontage` → `MontageUiState` + `AppController.createMontage` + `Dialogs.MontageDialog` (+ `MusicPrefs` si mémorisé par musique) →
+  `MontageOptions` + bloc `base.copy(...)` de `MontageJobs.planMontage` → `MontageUiState` + `MontageController.createMontage` + `Dialogs.MontageDialog` (+ `MusicPrefs` si mémorisé par musique) →
   option dans `MontageCommand` (Commands.kt) → si un style peut le poser : champ de `MontageStyle`, `withStyle`, `StyleKnobs` → docs/montage-kills.md → tests (`MontagePlannerTest`, `MontageRenderBuilderTest`, `KillMontageIT`).
 - **Réglage highlights/story** : `Settings.kt`/`Story.kt` → `StoryPlanner`/`StoryRenderBuilder` ou `RenderCommandBuilder` ; chemins de fichiers à résoudre dans `gradedEdit`.
 - **Nouveau critère de note** : `MontageScore` (nullable pour compat des anciens rapports) + `MontageScore.criteria()` + `MontageScorer.WEIGHTS` + `MontageScorer.score` + `criteria()` de `ScoreCommand`

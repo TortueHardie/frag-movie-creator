@@ -76,7 +76,7 @@ data class RoundScoreParams(
     val minRead: Double = 0.3,
     val sampling: Sampling = Sampling.AUTO,
     /**
-     * Décodage logiciel : le matériel ternit les traits d'un pixel des petites vidéos (voir `killfeed-teams`). Le score
+     * null : pixels exacts du décodage logiciel ; « auto » ternit les traits d'un pixel des petites vidéos (voir `killfeed-teams`). Le score
      * change une fois par round : 2 img/s suffisent. Les images clés seulement si elles tombent au moins chaque seconde :
      * celles de « Valorant- 44 kills », mesurées à moins de 2 s au milieu mais irrégulières, dataient les changements
      * jusqu'à 7 s en retard et perdaient le dernier round (13-10, 16 s avant la fin).

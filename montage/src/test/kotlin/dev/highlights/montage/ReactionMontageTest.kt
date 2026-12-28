@@ -125,7 +125,7 @@ class ReactionMontageTest : FunSpec({
         val found = ReactionFinder.find(levels(talk, listOf(100.0..101.0, 200.0..203.0)), session.timeline, settings, setOf("kill"))
         val annotated = Reactions.annotate(session, found, settings)
         session.timeline.events shouldHaveSize 2
-        val groups = MontagePlanner.groups(listOf(annotated), reactSettings)
+        val groups = KillGrouping.groups(listOf(annotated), reactSettings)
         groups.map { it.kills.single().inWholeSeconds } shouldContainExactly listOf(100L, 200L)
         // La voix de la réaction est protégée (plan prolongé, musique baissée dessous).
         groups.forEach { g -> g.voiceSegments.isNotEmpty() shouldBe true }

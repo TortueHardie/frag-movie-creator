@@ -42,7 +42,7 @@ class OneTapsTest : FunSpec({
         )
     }
 
-    fun select(s: Session, st: MontageSettings = settings) = OneTaps.select(MontagePlanner.groups(listOf(s), st), listOf(s), st)
+    fun select(s: Session, st: MontageSettings = settings) = OneTaps.select(KillGrouping.groups(listOf(s), st), listOf(s), st)
 
     test("réglages onetaps : un kill par groupe, plans courts, ni ralenti ni accroche") {
         settings.mergeGap shouldBe Duration.ZERO
@@ -53,7 +53,7 @@ class OneTapsTest : FunSpec({
         settings.cuts.singleBeat shouldBe true
         settings.musicPace shouldBe settings.oneTaps.musicPace
         // Deux kills à 0,4 s d'écart : deux groupes, deux plans.
-        MontagePlanner.groups(listOf(session(listOf(Triple(100.0, 1, true), Triple(100.4, 1, true)))), settings).size shouldBe 2
+        KillGrouping.groups(listOf(session(listOf(Triple(100.0, 1, true), Triple(100.4, 1, true)))), settings).size shouldBe 2
     }
 
     test("ne garde que les kills d'une balle à la tête") {
@@ -87,7 +87,7 @@ class OneTapsTest : FunSpec({
 
     test("profil sans source de balles : on dit que le jeu ne le permet pas, pas de réanalyser") {
         val s = session(listOf(Triple(100.0, null, true), Triple(200.0, null, true)))
-        val groups = MontagePlanner.groups(listOf(s), settings)
+        val groups = KillGrouping.groups(listOf(s), settings)
         val message = shouldThrow<InputException> { OneTaps.select(groups, listOf(s), settings, countsShots = false) }.localizedMessage
         message shouldContain "ne permet pas encore de compter les balles"
         (message.contains("Réanalyse-les")) shouldBe false
@@ -149,11 +149,11 @@ class OneTapsTest : FunSpec({
         fast.speedRamp.enabled shouldBe false
         fast.whip.enabled shouldBe false
         // Un temps à 161 BPM (0,37 s) couvre le contexte d'avant et d'après le kill.
-        MontagePlanner.singleBeat(fast, (60.0 / 161).seconds) shouldBe true
-        MontagePlanner.singleBeat(fast, (60.0 / 180).seconds) shouldBe false
+        KillPlacement.singleBeat(fast, (60.0 / 161).seconds) shouldBe true
+        KillPlacement.singleBeat(fast, (60.0 / 180).seconds) shouldBe false
         // Tous les kills, pas seulement les one taps (rafales et kills au corps compris).
         val mixed = (0 until 12).map { Triple(60.0 + it * 90, if (it % 2 == 0) 1 else 4, it % 3 == 0) }
-        val groups = MontagePlanner.groups(listOf(session(mixed)), fast)
+        val groups = KillGrouping.groups(listOf(session(mixed)), fast)
         groups.size shouldBe 12
         val plan = MontagePlanner.plan(groups, music(161.0), fast)
         plan.clips.size shouldBe 12
@@ -171,9 +171,9 @@ class OneTapsTest : FunSpec({
         val withDeaths = base.copy(
             timeline = base.timeline.copy(events = (base.timeline.events + event(200.1, "death") + event(303.0, "death")).sortedBy { it.at }),
         )
-        MontagePlanner.groups(listOf(withDeaths), fast).flatMap { it.kills } shouldBe listOf(100.seconds, 300.seconds)
+        KillGrouping.groups(listOf(withDeaths), fast).flatMap { it.kills } shouldBe listOf(100.seconds, 300.seconds)
         // Au rythme normal, l'échange reste (il recule seulement dans le classement).
-        MontagePlanner.groups(listOf(withDeaths), MontageSettings(killOffset = Duration.ZERO)).sumOf { it.kills.size } shouldBe 3
+        KillGrouping.groups(listOf(withDeaths), MontageSettings(killOffset = Duration.ZERO)).sumOf { it.kills.size } shouldBe 3
     }
 
     test("plans d'un temps seulement si on les demande") {

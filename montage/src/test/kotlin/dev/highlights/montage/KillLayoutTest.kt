@@ -41,7 +41,7 @@ class KillLayoutTest : FunSpec({
     fun s(d: Duration) = d.inWholeMicroseconds / 1e6
 
     fun plan(layout: Map<KillRef, Duration>): MontagePlan {
-        val groups = MontageEdits.apply(MontagePlanner.groups(listOf(session), settings), MontageConstraints(layout = layout), settings.killStyle)
+        val groups = MontageEdits.apply(KillGrouping.groups(listOf(session), settings), MontageConstraints(layout = layout), settings.killStyle)
         return KillLayout.plan(groups, music, settings)
     }
 
@@ -92,7 +92,7 @@ class KillLayoutTest : FunSpec({
                 highlights = emptyList(),
             )
         }
-        val groups = MontageEdits.apply(MontagePlanner.groups(listOf(runSession), settings), MontageConstraints(layout = layout), settings.killStyle)
+        val groups = MontageEdits.apply(KillGrouping.groups(listOf(runSession), settings), MontageConstraints(layout = layout), settings.killStyle)
         val p = KillLayout.plan(groups, music, settings)
         check(p, layout)
         p.clips.size shouldBe 16
@@ -114,8 +114,8 @@ class KillLayoutTest : FunSpec({
                 )
             }
             // Après l'inspection : le kill du groupe est l'instant recalé (détecté + shift).
-            val recaled = MontagePlanner.groups(listOf(runSession), settings).map { g ->
-                MontagePlanner.withTraits(g, g.kills.map { it + shift }, g.kills.map { KillTraits(shift = shift) }, settings.killStyle)
+            val recaled = KillGrouping.groups(listOf(runSession), settings).map { g ->
+                KillGrouping.withTraits(g, g.kills.map { it + shift }, g.kills.map { KillTraits(shift = shift) }, settings.killStyle)
             }
             val groups = MontageEdits.apply(recaled, MontageConstraints(layout = layout), settings.killStyle)
             val p = KillLayout.plan(groups, music, settings)
@@ -151,7 +151,7 @@ class KillLayoutTest : FunSpec({
     }
 
     test("2 kills proches de la même capture, écart réel ≈ écart voulu : un seul plan qui montre les deux") {
-        val g = MontagePlanner.groups(listOf(session), settings).single { 300.seconds in it.kills }
+        val g = KillGrouping.groups(listOf(session), settings).single { 300.seconds in it.kills }
         val first = g.copy(pin = MontagePin.At(30.0.seconds))
         val second = g.copy(kills = listOf(300.12.seconds), pin = MontagePin.At(30.12.seconds))
         val p = KillLayout.plan(listOf(first, second), music, settings)

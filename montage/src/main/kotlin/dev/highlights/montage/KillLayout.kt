@@ -29,7 +29,7 @@ object KillLayout {
      * - sinon, chaque kill porte le temps le plus proche, et entre deux kills la coupe va sur le temps qui frappe le
      *   plus, en laissant au kill d'avant sa fin et au suivant son approche ;
      * - avant le premier kill, [LEAD_BEATS] temps (moins au début du morceau) ; après le dernier, [TAIL_BEATS] ;
-     * - le plan de chaque kill se taille comme d'habitude ([MontagePlanner.clipFor]).
+     * - le plan de chaque kill se taille comme d'habitude ([ClipBuilder.clipFor]).
      */
     fun plan(groups: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings, intents: Intents? = null): MontagePlan {
         val laid = groups.mapNotNull { g -> (g.pin as? MontagePin.At)?.let { g to it.music } }.sortedBy { it.second }
@@ -136,7 +136,7 @@ object KillLayout {
                 // Ralenti : à ses repères seulement (repères posés) ; sinon comme le planificateur le permet.
                 val wantsSlow = intents == null || slows.any { it >= from && it < to }
                 val own = if (intents != null && wantsSlow) settings.copy(slowMotion = settings.slowMotion.copy(enabled = true)) else settings
-                clips += MontagePlanner.clipFor(CutSlot(start, end, section, drop) to g, grid, own, minLeadBeats = 0, minTailBeats = 1, allowSlow = wantsSlow)
+                clips += ClipBuilder.clipFor(CutSlot(start, end, section, drop) to g, grid, own, minLeadBeats = 0, minTailBeats = 1, allowSlow = wantsSlow)
             } else {
                 // Vitrine : un plan de partie sans kill par [ShowcaseOpening.shotBeats] temps.
                 val shot = settings.showcase.shotBeats.coerceAtLeast(1)
@@ -224,7 +224,7 @@ object KillLayout {
 
     /** Le plan [c] prolongé jusqu'au temps [end] (pas de source pour la vitrine qui devait suivre). */
     private fun stretch(c: MontageClip, end: Int, music: MusicAnalysis, settings: MontageSettings): MontageClip =
-        MontagePlanner.clipFor(c.slot.copy(endBeat = end) to c.group, music, settings, minLeadBeats = 0, minTailBeats = 1, allowSlow = c.slow != null)
+        ClipBuilder.clipFor(c.slot.copy(endBeat = end) to c.group, music, settings, minLeadBeats = 0, minTailBeats = 1, allowSlow = c.slow != null)
 
     /** Temps de contexte avant le premier kill et après le dernier. */
     const val LEAD_BEATS = 2

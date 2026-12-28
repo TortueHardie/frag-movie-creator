@@ -142,8 +142,8 @@ detectors:
   # du joueur, rouge pour l'adversaire, lue juste avant son portrait) : c'est ce qui compte les alliés en vie dans un
   # round et reconnaît un vrai clutch sans Outplayed (montage.killStyle.allyDeathEvent). Avec Outplayed, c'est le jeu
   # qui annonce ses clutchs. Lit aussi les débuts de round (barres de vie alliées) et le bandeau « CLUTCH » de fin de
-  # round (clutchs gagnés au spike). Lu seulement en secours, à 5 img/s, en décodage logiciel (le matériel ternit le cercle de
-  # « Run it Back » de Phoenix, dont les morts sont écartées). Mesuré sur deux parties 854x480 (voir docs/detection.md) et
+  # round (clutchs gagnés au spike). Lu seulement en secours, à 5 img/s, avec les pixels exacts du décodage logiciel
+  # (`hwaccel` nul ; « auto » ternit le cercle de « Run it Back » de Phoenix, dont les morts sont écartées). Mesuré sur deux parties 854x480 (voir docs/detection.md) et
   # sur trois clips réels 2580x1080 et 1720x720 (22/11) : 15 morts sur 16, aucune fausse. Partie entière 3440x1440
   # (22/11) : 73 morts sur 77, 10 fausses dues au décor ; murs orange relus au rouge franc (enemyStrict), quatrième
   # ligne sous l'incrustation « Erreur de tir » gardée (textRows).
@@ -184,7 +184,7 @@ detectors:
       presenceHold: 8s
       # Reconnu 4 images de suite (2 s) : en 16:9 480p, le HUD des capacités et la liste des armes passaient le seuil
       # sur une image isolée (« Valorant- 44 kills » : 10 morts sur 69 écartées). Même lecture que le score (2 img/s,
-      # logiciel, images clés si chaque seconde) : un seul décodage pour les deux, rien de plus à payer.
+      # pixels du logiciel, images clés si chaque seconde) : un seul décodage pour les deux, rien de plus à payer.
       minSeen: 4
       fps: 2.0
       hwaccel: null

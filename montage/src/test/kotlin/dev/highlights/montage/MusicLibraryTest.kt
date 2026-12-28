@@ -55,7 +55,7 @@ class MusicLibraryTest : FunSpec({
 
     val settings = MontageSettings(killOffset = Duration.ZERO, maxDuration = 60.seconds).earlierDefaults()
     val kills = listOf(60, 180, 183, 300, 420, 540, 660, 780, 900, 1020)
-    val groups = MontagePlanner.groups(listOf(session(kills)), settings)
+    val groups = KillGrouping.groups(listOf(session(kills)), settings)
 
     test("une analyse gardée se relit à la microseconde près") {
         val a = music("musique.mp3", 90).copy(beats = List(180) { (it * 500_003L).microseconds }, halfAccent = DoubleArray(180) { 0.3 })

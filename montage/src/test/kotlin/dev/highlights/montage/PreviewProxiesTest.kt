@@ -104,7 +104,7 @@ class PreviewProxiesTest : FunSpec({
             beatEnergy = DoubleArray(n) { 1.0 }, beatAccent = DoubleArray(n) { if (it % 4 == 0) 1.0 else 0.5 },
             sections = listOf(MusicSection(0, 32, -20.0, 0.1), MusicSection(32, n, -8.0, 1.0)), dropBeat = 32,
         )
-        val plan = MontagePlanner.best(MontagePlanner.groups(listOf(session), settings), music, settings)
+        val plan = MontagePlanner.best(KillGrouping.groups(listOf(session), settings), music, settings)
         val cuts = MontageRenderBuilder.sourceCuts(plan, 60)
         (cuts.size shouldBeGreaterThan 1)
         val proxy = proxyOf(wardogs, 640)

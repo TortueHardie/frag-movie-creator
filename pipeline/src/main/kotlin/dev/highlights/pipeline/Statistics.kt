@@ -2,6 +2,7 @@ package dev.highlights.pipeline
 
 import dev.highlights.core.model.MontageSettings
 import dev.highlights.core.session.Session
+import dev.highlights.montage.KillGrouping
 import dev.highlights.montage.MontagePlanner
 import dev.highlights.montage.TeamRounds
 import java.nio.file.Path
@@ -15,7 +16,7 @@ import kotlin.time.toJavaDuration
 
 /**
  * Bilan d'une partie, tiré des événements de sa session. Rounds, multi-kills, aces et clutchs suivent les règles du
- * montage kills ([MontagePlanner.groups], [MontagePlanner.rounds]) : les chiffres concordent avec ce qu'il monte.
+ * montage kills ([KillGrouping.groups], [KillGrouping.rounds]) : les chiffres concordent avec ce qu'il monte.
  * [deaths] et [headshots] : null quand le profil n'en détecte pas (sinon 0 laisserait croire à une partie parfaite).
  */
 data class GameStats(
@@ -120,14 +121,14 @@ object Statistics {
         // soirée de clips affichait un K/D de 21). Ses morts vues servent encore à couper les rounds.
         val clip = session.media.isClip
         val deaths = seenDeaths.takeUnless { clip }
-        val groups = MontagePlanner.groups(listOf(session), settings)
+        val groups = KillGrouping.groups(listOf(session), settings)
         // Les tirs à la tête peuvent venir d'un autre détecteur que les kills (le son du jeu, avec le killfeed) : il
         // suffit qu'il ait entendu quelque chose dans cette partie. On compte les kills à la tête, pas les événements :
         // un tir à la tête qui ne tue pas s'entend aussi.
         val heard = headshotSources != null && events.any { it.kind == style.headshotEvent && it.detectorId in headshotSources }
         val headshots = if (style.headshotEvent.isEmpty() || !(known(headshotSources) || heard)) null
         else groups.sumOf { g -> g.kills.count { g.traitsOf(it).headshot } }
-        val rounds = MontagePlanner.rounds(kills, seenDeaths.orEmpty(), style.roundGap)
+        val rounds = KillGrouping.rounds(kills, seenDeaths.orEmpty(), style.roundGap)
         return GameStats(
             sessionFile = sessionFile,
             source = session.media.path,

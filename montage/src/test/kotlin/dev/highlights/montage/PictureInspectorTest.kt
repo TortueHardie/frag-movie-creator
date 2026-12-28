@@ -45,7 +45,7 @@ class PictureInspectorTest : FunSpec({
 
     test("rang : un kill visible passe devant un kill caché, un double kill caché reste devant un kill seul") {
         val style = KillStyle()
-        fun bonus(vararg views: Double?) = MontagePlanner.style(views.indices.map { (10 + 3 * it).seconds }, views.map { KillTraits(view = it) }, RoundOutcome.NONE, style)
+        fun bonus(vararg views: Double?) = KillGrouping.style(views.indices.map { (10 + 3 * it).seconds }, views.map { KillTraits(view = it) }, RoundOutcome.NONE, style)
         bonus(1.0) shouldBe (style.pictureBonus plusOrMinus 1e-9)
         bonus(0.0) shouldBe (-style.pictureBonus plusOrMinus 1e-9)
         bonus(null) shouldBe 0.0

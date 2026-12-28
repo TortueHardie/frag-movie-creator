@@ -10,7 +10,7 @@ object Lookalikes {
 
     /**
      * Kills posés sur des repères ([laid] : groupe et instant), où deux voisins semblables sont éloignés en échangeant
-     * leur place avec un groupe de valeur voisine ([MontagePlanner.ORDER_TOLERANCE]) et d'autant de kills : la montée en
+     * leur place avec un groupe de valeur voisine ([KillPlacement.ORDER_TOLERANCE]) et d'autant de kills : la montée en
      * puissance et les multi-kills restent où ils sont. [movable] : faux pour un kill mis là à la main.
      * Rend l'ordre des groupes, instants inchangés.
      */
@@ -24,7 +24,7 @@ object Lookalikes {
             for (i in order.indices) for (j in i + 1 until order.size) {
                 val a = order[i]
                 val b = order[j]
-                if (!movable(a) || !movable(b) || a.kills.size != b.kills.size || abs(a.rank - b.rank) > MontagePlanner.ORDER_TOLERANCE) continue
+                if (!movable(a) || !movable(b) || a.kills.size != b.kills.size || abs(a.rank - b.rank) > KillPlacement.ORDER_TOLERANCE) continue
                 order[i] = b
                 order[j] = a
                 val c = count()

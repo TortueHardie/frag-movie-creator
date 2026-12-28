@@ -12,7 +12,7 @@ import kotlin.time.Duration.Companion.seconds
  * la cible meurt hors du réticule, souvent hors champ, et le plan ne montre rien de lisible.
  *
  * Reconnus à ce que le compteur de munitions du HUD ne voit **aucune balle** autour du kill. Deux conditions :
- * - [KillTraits.shots] = 0 : le compteur est lu dans cette partie ([MontagePlanner.hudShots] est seul à donner 0 ; les
+ * - [KillTraits.shots] = 0 : le compteur est lu dans cette partie ([KillGrouping.hudShots] est seul à donner 0 ; les
  *   tirs entendus laissent un kill sans tir « inconnu ») et aucune balle n'est attribuée au kill ;
  * - aucune balle brute du compteur de [BEFORE] avant le kill à [AFTER] après. L'attribution seule ne suffit pas : dans
  *   un doublé à 0,4 s (« Valorant- 44 kills », 25:04), les deux kills étaient rapprochés de la même ligne du killfeed,
@@ -27,7 +27,7 @@ import kotlin.time.Duration.Companion.seconds
  * compteur), et en 480p l'icône fait 10 à 25 px de large, sans un seul kill à la capacité pour la régler.
  */
 object AbilityKills {
-    /** Fenêtre où une balle du compteur prouve un tir : celle où [MontagePlanner.hudShots] cherche la balle qui tue. */
+    /** Fenêtre où une balle du compteur prouve un tir : celle où [KillGrouping.hudShots] cherche la balle qui tue. */
     val BEFORE = 1.seconds
     val AFTER = 300.milliseconds
 

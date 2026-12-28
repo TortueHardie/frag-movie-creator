@@ -129,6 +129,8 @@ Un détecteur qui lit des images déclare ses zones dans `prepare()` auprès de 
 
 Le son ne vaut pas la peine d'être partagé : recopier une fois les pistes demandées (essayé le 15/12/2026) n'a rien gagné, ni au repos (1479 s contre 1458 s sur une partie de 2 h 41) ni à deux analyses à la fois (1912 s dans les deux cas) ; la passe vidéo fait 24 min sur 24,5 et la lecture du son se cache derrière. Gagné ensuite : le décodage GPU qui ne rapatrie que les images gardées (voir `FrameSampler`, passe vidéo 24 min → 19 min à deux analyses, détections identiques).
 
+Le 28/12/2026, la même passe est lue en deux parties à la fois, rendues dans l'ordre (`PartPlan`) : un seul décodage n'occupe pas toute la carte (240 s de 3440x1440 en 5 img/s : 34 s d'un trait, 21 s en deux, pas mieux en trois ou quatre). Et les détecteurs qui demandaient un décodage logiciel (`killfeed-teams`, `round-score` : `hwaccel` nul) passent aussi par la carte, avec les pixels exacts du logiciel : les traits ternis en 480p venaient de la conversion de `nv12` en RVB, pas du décodage ; repasser d'abord en `yuv420p` les rend identiques au bit près. Sur VALORANT sans Outplayed, cette passe faisait presque tout le temps d'analyse : 59 s → 47 s sur une capture de 6 min 30, 41 s → 28 s sur 3 min 20, sessions identiques à l'octet près sur trois captures. La carte est alors à son maximum (environ 10 fois le temps réel). Si une partie ne redonne pas les images attendues (capture figée), la passe est relue d'un trait, puis en logiciel.
+
 ## Licences livrées
 
 Les composants livrés avec l'installeur (FFmpeg, le runtime Java, YAMNet, les bibliothèques) et leurs licences sont

@@ -46,7 +46,7 @@ class KillTimingTest : FunSpec({
 
     val settings = MontageSettings(killOffset = Duration.ZERO, maxDuration = 60.seconds).earlierDefaults()
     val kills = listOf(60, 180, 300, 420, 540, 660, 780, 900)
-    fun groups(s: MontageSettings = settings) = MontagePlanner.groups(listOf(session(kills)), s)
+    fun groups(s: MontageSettings = settings) = KillGrouping.groups(listOf(session(kills)), s)
     fun ref(second: Int) = KillRef("partie.mp4", second.seconds)
     fun s(d: Duration) = d.inWholeMicroseconds / 1e6
 

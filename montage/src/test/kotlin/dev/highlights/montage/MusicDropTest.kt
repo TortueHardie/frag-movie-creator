@@ -91,7 +91,7 @@ class MusicDropTest : FunSpec({
             highlights = emptyList(),
         )
         val settings = MontageSettings(killOffset = Duration.ZERO, maxDuration = 60.seconds).earlierDefaults()
-        val groups = MontagePlanner.groups(listOf(session), settings)
+        val groups = KillGrouping.groups(listOf(session), settings)
         val m = music()
         val at = m.beats[64] + 40.milliseconds
         val before = MontagePlanner.plan(groups, m, settings)

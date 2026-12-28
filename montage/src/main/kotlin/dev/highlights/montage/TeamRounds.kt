@@ -25,7 +25,7 @@ object TeamRounds {
 
     /**
      * Le clutch est daté juste après la mort du dernier adversaire : le kill du joueur qui la cause est alors le dernier
-     * avant lui, à la façon d'un clutch annoncé ([MontagePlanner.announcedClutch]).
+     * avant lui, à la façon d'un clutch annoncé ([KillGrouping.announcedClutch]).
      */
     val AFTER_LAST: Duration = 300.milliseconds
 

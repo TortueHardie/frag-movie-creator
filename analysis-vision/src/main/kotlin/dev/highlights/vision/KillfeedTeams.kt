@@ -43,9 +43,9 @@ data class KillfeedTeamsParams(
     /** Images lues par seconde : une ligne reste 5 s, vue 25 fois. */
     val fps: Double = 5.0,
     /**
-     * Décodage logiciel par défaut : le décodage matériel (d3d11va) rend les arcs du cercle de Phoenix (1 px en 480p)
-     * plus ternes, et 2 de ses 4 morts n'étaient plus reconnues. Coût : une passe à part, 480p décodé en 1 min 30 pour
-     * 30 min de partie. « auto » pour le matériel.
+     * null : pixels exacts du décodage logiciel, même décodés par la carte graphique (voir `FrameSampler`). « auto »
+     * rend les arcs du cercle de Phoenix (1 px en 480p) plus ternes, et 2 de ses 4 morts n'étaient plus reconnues.
+     * « none » : toujours le processeur.
      */
     val hwaccel: String? = null,
     /** Pixels lus par pixel de référence, sans jamais agrandir (480p : lue telle quelle). */
@@ -122,7 +122,7 @@ data class KillfeedTeamsParams(
      * Le cercle déborde de la ligne en haut et en bas (2 px en 480p, rien d'autre ne dépasse) : arcs blancs cherchés
      * dans cette hauteur au-dessus et au-dessous, en pixels de référence. Vu sur au moins [ringShare] des images d'une
      * ligne et pendant [ringSeen] : 6 à 9 images (12 à 37 %) pour les 4 morts de Phoenix, 4 au plus pour les autres
-     * lignes du joueur et des alliés (2 sur 47 : 4 %) (icône de tir à la tête, plus petite, et décor clair qui passe). Le décodage matériel en perdait la
+     * lignes du joueur et des alliés (2 sur 47 : 4 %) (icône de tir à la tête, plus petite, et décor clair qui passe). Le décodage « auto » en perdait la
      * moitié : voir [hwaccel].
      */
     val ringMargin: Int = 6,
