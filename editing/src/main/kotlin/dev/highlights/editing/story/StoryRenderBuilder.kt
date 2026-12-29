@@ -168,7 +168,7 @@ object StoryRenderBuilder {
             effects += "settb=AVTB"
             graph += "[$start]${effects.joinToString(",")}[v$i]"
             camBox?.let { WebcamLayout.finish(graph, camLabel, it, emptyList(), frames[i], edit.fps, "wc$i", request.format, edit) }
-            graph += audioChain(graph, i, source, edit.audioIndices(AudioTracks.of(shot.media.audio, request.audioLayout)), story.transition.audioFade)
+            graph += audioChain(graph, i, source, edit.audioIndices(AudioTracks.of(shot.media.audio, request.audioLayout), shot.range.start + shot.range.length / 2), story.transition.audioFade)
         }
         graph += shots.indices.joinToString("") { "[v$it][a$it]" } + "concat=n=${shots.size}:v=1:a=1[vcat][acat]"
 

@@ -82,9 +82,9 @@ class GameSound(private val ffmpeg: FfmpegService) {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             log.warn { "Écoute des pistes de ${media.path.fileName} à $start impossible, jeu d'après son nom : ${e.message}" }
-            return Choice(listOfNotNull(tracks.indexOf(AudioRole.GAME)))
+            return Choice(listOfNotNull(tracks.indexOf(AudioRole.GAME, clip.start)))
         }
-        val chosen = choose(widths, tracks.indexOf(AudioRole.GAME)) ?: return Choice(emptyList())
+        val chosen = choose(widths, tracks.indexOf(AudioRole.GAME, (clip.start + clip.end) / 2)) ?: return Choice(emptyList())
         val index = media.audio[chosen].audioIndex
         // Mix d'un enregistreur qui n'isole que le micro : la piste gardée contient les autres.
         return Choice(listOf(index), mixed = tracks.hasPremix && index in tracks.mixIndices(), peak = peak(samples, media.audio.size, chosen))

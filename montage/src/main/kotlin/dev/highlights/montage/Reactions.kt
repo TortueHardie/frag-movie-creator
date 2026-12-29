@@ -80,12 +80,12 @@ class MicLevels(val step: Duration, val db: DoubleArray) {
          * le son seul, 4 s pour une partie de 45 min, 10 s pour 1 h 46 (mesuré sur les captures WARDOGS).
          */
         suspend fun measure(ffmpeg: FfmpegService, media: MediaInfo, layout: AudioLayout): MicLevels? {
-            val mic = AudioTracks.of(media.audio, layout).indexOf(AudioRole.MIC) ?: return null
+            val mic = AudioTracks.of(media.audio, layout).mapping(AudioRole.MIC) ?: return null
             val window = (RATE * STEP.inWholeMicroseconds / 1_000_000).toInt()
             val levels = ArrayList<Double>((media.duration / STEP).toInt() + 1)
             ffmpeg.run(
                 FfmpegCommand(
-                    listOf("-i", media.path.toString(), "-map", "0:a:$mic", "-vn", "-ac", "1", "-ar", "$RATE", "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"),
+                    listOf("-i", media.path.toString()) + mic + listOf("-vn", "-ac", "1", "-ar", "$RATE", "-f", "s16le", "-acodec", "pcm_s16le", "pipe:1"),
                     "micro de ${media.path.fileName}",
                 ),
                 StdoutHandler.Binary { input ->

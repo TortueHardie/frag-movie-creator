@@ -1,6 +1,8 @@
 package dev.highlights.montage
 
 import dev.highlights.core.model.AudioLayout
+import dev.highlights.core.model.AudioRole
+import dev.highlights.core.model.AudioTracks
 import dev.highlights.core.model.KillPicture
 import dev.highlights.core.model.KillStyle
 import dev.highlights.core.model.MatchCut
@@ -50,7 +52,7 @@ class InspectionCache(private val dir: Path) {
 
     /** Résultat gardé de l'inspection du kill [kill] (instant recalé, traits mesurés) ; null s'il faut la faire. */
     fun kill(media: MediaInfo, kill: Duration, traits: KillTraits, align: ShotAlign, style: KillStyle, layout: AudioLayout): Pair<Duration, KillTraits>? {
-        val stored = entry(media)?.kills?.get(killKey(kill, traits, align, style, layout)) ?: return null
+        val stored = entry(media)?.kills?.get(killKey(media, kill, traits, align, style, layout)) ?: return null
         return stored.at.nanoseconds to traits.copy(
             shift = stored.shift.nanoseconds,
             flick = stored.flick,
@@ -61,7 +63,7 @@ class InspectionCache(private val dir: Path) {
     fun putKill(media: MediaInfo, kill: Duration, traits: KillTraits, align: ShotAlign, style: KillStyle, layout: AudioLayout, result: Pair<Duration, KillTraits>) {
         val entry = entry(media) ?: return
         val (at, measured) = result
-        entry.kills[killKey(kill, traits, align, style, layout)] =
+        entry.kills[killKey(media, kill, traits, align, style, layout)] =
             StoredKill(at.inWholeNanoseconds, measured.shift.inWholeNanoseconds, measured.flick, measured.direction?.name)
         entry.changed = true
     }
@@ -143,8 +145,12 @@ class InspectionCache(private val dir: Path) {
     }
 
     // La source d'un kill et sa lisibilité ne changent rien à sa mesure : hors de la clé, les inspections déjà faites restent valables.
-    private fun killKey(kill: Duration, traits: KillTraits, align: ShotAlign, style: KillStyle, layout: AudioLayout) =
-        digest("${kill.inWholeNanoseconds}|${traits.copy(source = null, view = null).toString().replace(", view=null", "")}|$align|${style.flick}|${style.flickFrom}|${style.flickTo}|$layout")
+    private fun killKey(media: MediaInfo, kill: Duration, traits: KillTraits, align: ShotAlign, style: KillStyle, layout: AudioLayout) =
+        digest("${kill.inWholeNanoseconds}|${traits.copy(source = null, view = null).toString().replace(", view=null", "")}|$align|${style.flick}|${style.flickFrom}|${style.flickTo}|$layout${heardTrack(media, kill, layout)}")
+
+    /** Piste du jeu retrouvée à l'écoute : un tir cherché avant sur la mauvaise piste est recherché. Rien ailleurs, les clés d'avant restent bonnes. */
+    private fun heardTrack(media: MediaInfo, kill: Duration, layout: AudioLayout): String =
+        if (media.audio.all { it.spans.isEmpty() }) "" else "|a:${AudioTracks.of(media.audio, layout).indexOf(AudioRole.GAME, kill)}"
 
     /** Le modèle d'arme en main compte par son contenu : le remplacer refait les poses. */
     private fun aimKey(group: KillGroup, settings: MatchCut): String {

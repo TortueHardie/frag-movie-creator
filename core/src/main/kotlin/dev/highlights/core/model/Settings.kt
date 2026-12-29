@@ -4,6 +4,7 @@ import dev.highlights.core.serialization.SerialDuration
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -92,15 +93,16 @@ data class EditSettings(
         require(sourceHeight > 0 && sourceHeight % 2 == 0) { "sourceHeight doit être pair et > 0" }
     }
 
-    /** Pistes (0:a:N) à mélanger pour ce montage, sur une capture dont les rôles sont [tracks]. */
-    fun audioIndices(tracks: AudioTracks): List<Int> {
+    /** Pistes (0:a:N) à mélanger pour ce montage, sur une capture dont les rôles sont [tracks], pour un plan pris vers [at]. */
+    fun audioIndices(tracks: AudioTracks, at: Duration? = null): List<Int> {
+        fun indexOf(role: AudioRole) = if (at == null) tracks.indexOf(role) else tracks.indexOf(role, at)
         val available = tracks.streams.map { it.audioIndex }
         audioStreams?.filter { it in available }?.ifEmpty { null }?.let { return it }
         return when (audio) {
             AudioSelection.MIX -> tracks.mixIndices()
             AudioSelection.ALL -> available
-            AudioSelection.GAME -> listOfNotNull(tracks.indexOf(AudioRole.GAME)).ifEmpty { available }
-            AudioSelection.MIC -> listOfNotNull(tracks.indexOf(AudioRole.MIC))
+            AudioSelection.GAME -> listOfNotNull(indexOf(AudioRole.GAME)).ifEmpty { available }
+            AudioSelection.MIC -> listOfNotNull(indexOf(AudioRole.MIC))
         }
     }
 }

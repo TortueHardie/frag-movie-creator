@@ -54,10 +54,10 @@ class FriendVoices(private val ffmpeg: FfmpegService) {
                 val embeddings = mutableMapOf<Caption, FloatArray>()
                 for ((path, lines) in friendLines.groupBy({ it.first }, { it.second })) {
                     val media = medias[path] ?: continue
-                    val track = AudioTracks.of(media.audio, layout).indexOf(AudioRole.CHAT) ?: continue
+                    val tracks = AudioTracks.of(media.audio, layout)
                     val span = lines.map { it.range }.reduce { a, b -> a.union(b) }
                     val from = (span.start - PAD).coerceAtLeast(Duration.ZERO)
-                    val audio = decode(media, TimeRange(from, span.end + PAD), track)
+                    val audio = decode(media, TimeRange(from, span.end + PAD), tracks.mapping(AudioRole.CHAT, from = from) ?: continue)
                     for (line in lines) {
                         val spoken = spokenRange(line)
                         val s = ((spoken.start - PAD - from).inWholeMilliseconds * RATE / 1000).toInt().coerceIn(0, audio.size)
@@ -88,13 +88,12 @@ class FriendVoices(private val ffmpeg: FfmpegService) {
     private fun spokenRange(c: Caption): TimeRange =
         if (c.words.isEmpty()) c.range else TimeRange(c.words.first().range.start, maxOf(c.words.first().range.start, c.words.last().range.end))
 
-    private suspend fun decode(media: MediaInfo, range: TimeRange, track: Int): FloatArray {
+    private suspend fun decode(media: MediaInfo, range: TimeRange, map: List<String>): FloatArray {
         var samples = FloatArray(0)
         ffmpeg.run(
             FfmpegCommand(
-                listOf(
-                    "-ss", Durations.ffmpegSecondsPrecise(range.start), "-t", Durations.ffmpegSeconds(range.length), "-i", media.path.toString(),
-                    "-map", "0:a:$track", "-vn", "-ac", "1", "-ar", "$RATE", "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1",
+                listOf("-ss", Durations.ffmpegSecondsPrecise(range.start), "-t", Durations.ffmpegSeconds(range.length), "-i", media.path.toString()) + map + listOf(
+                    "-vn", "-ac", "1", "-ar", "$RATE", "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1",
                 ),
                 "voix des amis ${media.path.name}",
             ),

@@ -57,11 +57,9 @@ class VoiceActivityDetector(override val id: String, private val params: VoiceAc
 
         ctx.ffmpeg.run(
             FfmpegCommand(
-                listOf(
-                    "-i", ctx.media.path.toString(), "-map", "0:a:${stream.audioIndex}", "-vn", "-sn", "-dn",
-                    "-af", "silencedetect=n=${params.silenceDb}dB:d=${Durations.ffmpegSeconds(params.minSilence)}",
-                    "-progress", "pipe:1", "-f", "null", "-",
-                ),
+                listOf("-i", ctx.media.path.toString()) +
+                    mapping(ctx.audio, stream, params.role.takeIf { params.stream == null }, "silencedetect=n=${params.silenceDb}dB:d=${Durations.ffmpegSeconds(params.minSilence)}") +
+                    listOf("-vn", "-sn", "-dn", "-progress", "pipe:1", "-f", "null", "-"),
                 "$id : activité vocale ${stream.label}",
             ),
             stdout = dev.highlights.core.ffmpeg.StdoutHandler.Lines { line ->

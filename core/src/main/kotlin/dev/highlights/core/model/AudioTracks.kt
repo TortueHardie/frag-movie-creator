@@ -3,7 +3,9 @@ package dev.highlights.core.model
 import dev.highlights.core.i18n.Message
 import dev.highlights.core.i18n.tr
 import kotlinx.serialization.SerialName
+import dev.highlights.core.serialization.Durations
 import kotlinx.serialization.Serializable
+import kotlin.time.Duration
 
 /** Rôle d'une piste audio dans une capture, indépendamment de l'enregistreur qui l'a produite. */
 @Serializable
@@ -41,6 +43,9 @@ data class AudioLayout(val mix: Int? = null, val game: Int? = null, val mic: Int
  * Ordre de décision : indices imposés par le profil, puis ce que l'enregistreur déclare ([AudioStream.source]), puis les
  * titres des pistes, puis l'écoute ([AudioStream.content] : copies, piste qui contient les autres, piste muette, piste
  * qui sonne en continu = le jeu), enfin leur nombre. Un joueur n'a donc rien à régler pour que ça marche.
+ *
+ * Exception : les titres que l'écoute a contredits ([AudioStream.spans], pistes de SteelSeries Sonar). Un rôle peut alors
+ * passer d'une piste à l'autre pendant la capture : demander [indexOf] à un instant, ou lire tout le rôle avec [mapping].
  */
 class AudioTracks private constructor(
     val streams: List<AudioStream>,
@@ -49,10 +54,38 @@ class AudioTracks private constructor(
     private val mixed: List<Int>,
     /** Comment la disposition a été décidée, pour le journal, le diagnostic et les messages d'erreur (traduit). */
     val explanation: Message,
+    /** Piste de chaque rôle, moment par moment, quand l'écoute a contredit les titres ; vide sinon. */
+    private val moments: Map<AudioRole, List<Pair<TimeRange, AudioStream>>> = emptyMap(),
 ) {
+    /** Piste du rôle ; s'il change de piste en cours de capture, celle qui le tient le plus longtemps. */
     operator fun get(role: AudioRole): AudioStream? = roles[role]
 
     fun indexOf(role: AudioRole): Int? = roles[role]?.audioIndex
+
+    /** Piste du rôle à l'instant [at] de la capture. */
+    fun indexOf(role: AudioRole, at: Duration): Int? {
+        val list = moments[role] ?: return indexOf(role)
+        return (list.lastOrNull { it.first.start <= at } ?: list.first()).second.audioIndex
+    }
+
+    /**
+     * Options FFmpeg qui lisent un rôle d'un bout à l'autre de la capture, [filters] appliqués : `-map` de sa piste, ou, si
+     * le rôle change de piste, ces pistes additionnées, chacune muette quand elle ne le tient pas. [from] : début de la
+     * lecture (`-ss` avant `-i`), les instants du graphe repartant de zéro. Null si aucune piste ne tient ce rôle.
+     */
+    fun mapping(role: AudioRole, filters: String? = null, from: Duration = Duration.ZERO): List<String>? {
+        val list = moments[role].orEmpty()
+        val indices = list.map { it.second.audioIndex }.distinct()
+        if (indices.size < 2) return indexOf(role)?.let { mapping(it, filters) }
+        val chains = indices.mapIndexed { k, index ->
+            val held = list.filter { it.second.audioIndex == index }.joinToString("+") { (r, _) ->
+                "gte(t,${Durations.ffmpegSeconds(r.start - from)})*lt(t,${Durations.ffmpegSeconds(r.end - from)})"
+            }
+            "[0:a:$index]volume=0:enable='not($held)'[r$k]"
+        }
+        val mix = indices.indices.joinToString("") { "[r$it]" } + "amix=inputs=${indices.size}:normalize=0:duration=longest"
+        return listOf("-filter_complex", (chains + (mix + filters?.let { ",$it" }.orEmpty() + "[role]")).joinToString(";"), "-map", "[role]")
+    }
 
     /** Vrai quand une piste contient déjà tout le son : inutile d'en mélanger d'autres à l'export. */
     val hasPremix: Boolean get() = streams.size > 1 && mixed.size == 1
@@ -93,6 +126,9 @@ class AudioTracks private constructor(
     }
 
     companion object {
+        /** Options FFmpeg qui lisent la piste 0:a:[index], [filters] appliqués. */
+        fun mapping(index: Int, filters: String? = null): List<String> = listOf("-map", "0:a:$index") + filters?.let { listOf("-af", it) }.orEmpty()
+
         /*
          * Mots cherchés dans les titres, en minuscules, dans les langues de l'application. Ordre des tests : chat avant
          * micro (« Voice Chat », « Discord Mic » sont le chat), micro avant mix et jeu. « gaming » ne contient pas « game » :
@@ -233,6 +269,15 @@ class AudioTracks private constructor(
                 }
             }
 
+            // Titres contredits à l'écoute : ce qu'on a entendu les remplace, sauf si le profil impose ses pistes.
+            val moments = if (layout.isEmpty) moments(streams) else emptyMap()
+            if (moments.isNotEmpty()) {
+                for ((role, list) in moments) {
+                    roles[role] = list.groupBy { it.second }.maxByOrNull { (_, held) -> held.sumOf { it.first.length.inWholeMilliseconds } }!!.key
+                }
+                reason = Message("audio.layout.listened")
+            }
+
             if (!layout.isEmpty) {
                 layout.mix?.let { i -> streams.getOrNull(i)?.let { roles[AudioRole.MIX] = it; premix = it } }
                 layout.game?.let { i -> streams.getOrNull(i)?.let { roles[AudioRole.GAME] = it } }
@@ -247,8 +292,13 @@ class AudioTracks private constructor(
 
             // Une piste muette sur les passages écoutés reste mélangée (le joueur parle peut-être ailleurs) ; une copie, non.
             val mixed = premix?.let { listOf(it.audioIndex) } ?: mixOf(streams.filter { it.content?.duplicateOf == null }.ifEmpty { streams })
-            return AudioTracks(streams, roles, mixed, reason)
+            return AudioTracks(streams, roles, mixed, reason, moments)
         }
+
+        private fun moments(streams: List<AudioStream>): Map<AudioRole, List<Pair<TimeRange, AudioStream>>> =
+            streams.flatMap { s -> s.spans.map { it.role to (it.range to s) } }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, list) -> list.sortedBy { it.first.start } }
 
         /**
          * Pistes à additionner pour avoir tout le son une fois, sans mix complet : chaque piste utilisable sauf celles
