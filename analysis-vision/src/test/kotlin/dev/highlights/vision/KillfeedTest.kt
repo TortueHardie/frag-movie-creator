@@ -86,6 +86,42 @@ class KillfeedTest : FunSpec({
         read("mort_5m50s6.png", params) shouldBe listOf(KillfeedRole.DEATH)
     }
 
+    test("panneau « ÉLIMINÉ PAR » : un cadre hors des emplacements des lignes n'est ni un kill ni une mort") {
+        // Zones lues telles quelles (500x175) après une mort, parties des 01/12 et 13/12 en 3440x1440 : capuche jaune de
+        // Miks, veste de Killjoy (le panneau change de hauteur), bannière dorée au bord droit.
+        val dir = java.nio.file.Path.of("src/test/resources/killfeed-hd")
+        val without = KillfeedParams(
+            region = dev.highlights.core.model.CropRegion(0.709302, 0.076389, 0.290698, 0.243056),
+            referenceWidth = 3440, referenceHeight = 1440, anchor = dev.highlights.core.model.RegionAnchor.RIGHT,
+        )
+        val slots = without.copy(slots = FeedSlots(top = 18, pitch = 52, height = 46))
+        fun read(name: String, p: KillfeedParams) = GrayImage.load(dir.resolve(name)).let {
+            feedSetup("t", p, 3440, 1440).reader.rows(ZoneFrame(it.width, it.height, it.pixels)).map { r -> r.role }
+        }
+        for ((name, role) in listOf(
+            "panneau_miks.png" to KillfeedRole.KILL, "panneau_killjoy_bas.png" to KillfeedRole.KILL,
+            "panneau_killjoy_haut.png" to KillfeedRole.KILL, "panneau_banniere.png" to KillfeedRole.DEATH,
+        )) {
+            read(name, without) shouldBe listOf(role)
+            read(name, slots).shouldBeEmpty()
+        }
+        // Vraies lignes gardées, jusqu'à la sixième.
+        for (name in listOf("kill_4m38s2.png", "mort_5m50s6.png", "kills_4e_et_6e_lignes.png")) read(name, slots) shouldBe read(name, without)
+        read("kills_4e_et_6e_lignes.png", slots).size shouldBe 2
+    }
+
+    test("emplacements des lignes : mêmes bornes à toutes les échelles, un cadre rétréci y tient, un cadre décalé non") {
+        val slots = FeedSlots(top = 18, pitch = 52, height = 46)
+        slots.holds(9, 32, 0.5) shouldBe true
+        slots.holds(139, 160, 0.5) shouldBe true
+        slots.holds(9, 26, 0.5) shouldBe true // traits du bas perdus (2580x1080)
+        slots.holds(10, 33, 0.5) shouldBe true // 1720x720
+        slots.holds(136, 159, 0.5) shouldBe false // Killjoy, panneau haut
+        slots.holds(155, 175, 0.5) shouldBe false // panneau coupé par le bas de la zone
+        slots.holds(0, 16, 0.5) shouldBe false // décor au-dessus de la première ligne
+        slots.holds(18, 64, 1.0) shouldBe true
+    }
+
     test("une mort est collée au bord droit ; une ligne jaune des deux côtés n'est pas un kill") {
         // Centrée dans la colonne de la victime mais finie 37 px avant le bord : une icône qui passe.
         reader.rows(frame(225 to 20)).shouldBeEmpty()

@@ -110,6 +110,13 @@ data class KillfeedParams(
     val maxInside: Double? = 0.42,
     val insideMargin: Int = 4,
     /**
+     * Emplacements des lignes, empilées à partir du haut de la zone : un cadre qui déborde du sien n'est pas une ligne.
+     * C'est ce qui écarte le panneau « ÉLIMINÉ PAR » affiché après la mort du joueur : le bas de la zone en coupe le
+     * portrait du tueur et la bannière, et un vêtement ou un fond jaune y avait la forme d'un cadre. Voir [FeedSlots].
+     * null = pas de contrôle. Sans effet en basse définition ([fillBelow]) ni sur les lignes encadrées ([outline]).
+     */
+    val slots: FeedSlots? = null,
+    /**
      * Pixels lus de part et d'autre d'un trou comblés en largeur avant de chercher les cadres : le contour fait à peine
      * un pixel et se coupe par endroits (trous de 4 px mesurés en 1080p).
      */
@@ -216,6 +223,37 @@ data class KillfeedParams(
     }
 }
 
+/**
+ * Emplacements des lignes du killfeed, en pixels de référence depuis le haut de la zone : la ligne n occupe
+ * [top] + n × [pitch], sur [height] pixels. Le jeu n'en affiche nulle part ailleurs. Mesuré dans VALORANT le 29/12 sur
+ * 12 parties 3440x1440 (toutes les images clés des 14 s qui suivent 230 morts, 1 983 cadres sur 2 013 à 4 px au plus de
+ * leur emplacement ; les autres vus à l'image sont le panneau de mort, le décor, une icône de ping et le graphe
+ * « Erreur de tir »), et les mêmes emplacements sur trois clips 2580x1080 et 1720x720.
+ */
+@Serializable
+data class FeedSlots(
+    val top: Int,
+    val pitch: Int,
+    val height: Int,
+    /**
+     * Débordement toléré en haut et en bas. Un cadre plus petit que son emplacement y tient toujours (traits perdus à la
+     * réduction). Le panneau de mort déborde de 6 px au moins (cadre à 272 px pour un emplacement à 278).
+     */
+    val tolerance: Int = 4,
+) {
+    init {
+        require(top >= 0 && height > 0 && pitch >= height) { "emplacements : top ≥ 0, 0 < height ≤ pitch" }
+        require(tolerance >= 0) { "tolerance doit être ≥ 0" }
+    }
+
+    /** Le cadre [rowTop, rowBottom[ (pixels de la zone lue, [k] par pixel de référence) tient dans un emplacement. */
+    internal fun holds(rowTop: Int, rowBottom: Int, k: Double): Boolean {
+        val slot = (((rowTop + rowBottom) / 2.0 / k - top - height / 2.0) / pitch).roundToInt().coerceAtLeast(0)
+        val start = top + slot * pitch
+        return rowTop / k >= start - tolerance && rowBottom / k <= start + height + tolerance
+    }
+}
+
 @Serializable
 enum class KillfeedRole {
     /** Le joueur est le tueur : son portrait à gauche de la ligne. */
@@ -267,6 +305,10 @@ internal data class FrameShape(
     val maxInside: Double? = null,
     /** Marge entre le bord du cadre et son intérieur, en pixels de la zone lue. */
     val insideMargin: Int = 2,
+    /** Emplacements des lignes ([KillfeedParams.slots]) ; null = pas de contrôle. */
+    val slots: FeedSlots? = null,
+    /** Pixels de la zone lue par pixel de référence, pour [slots]. */
+    val slotScale: Double = 1.0,
 )
 
 /**
@@ -387,6 +429,7 @@ internal class FeedReader(
         val width = right - left + 1
         if (height !in shape.minHeight..shape.maxHeight || width !in shape.narrowWidth..shape.maxWidth) return null
         if (left <= EDGE) return null
+        if (shape.slots?.holds(top, bottom, shape.slotScale) == false) return null
         if (shape.solid && right >= w - 1 - SOLID_EDGE) return null
         fun on(x: Int, y: Int) = lit[y * w + x] && label[y * w + x] == id
         if (!shape.solid) {
@@ -937,6 +980,7 @@ internal fun feedSetup(id: String, params: KillfeedParams, width: Int, height: I
             params.minFill, params.maxFill, px(params.narrowWidth), params.narrowFill,
             params.minTopEdge, params.topRows, px(params.deathEdge), params.selfShare,
             maxInside = params.maxInside, insideMargin = px(params.insideMargin),
+            slots = params.slots, slotScale = k,
         )
     }
     // Un aplat est plein : rien à combler entre deux pixels.
