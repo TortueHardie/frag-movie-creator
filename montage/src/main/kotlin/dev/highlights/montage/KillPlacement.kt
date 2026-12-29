@@ -239,8 +239,10 @@ object KillPlacement {
                 val remaining = groups.sortedWith(compareByDescending<KillGroup> { it.rank }.thenBy { it.kills.first() }).toMutableList()
                 val dropIndex = cells.indexOfFirst { it.dropBeat != null }
                 // La drop : le groupe que l'utilisateur y a épinglé, sinon le plus beau ([KeyShots]) qui n'a pas d'autre place
-                // imposée.
-                val onDrop = remaining.firstOrNull { it.pin == MontagePin.Drop } ?: KeyShots.sorted(remaining).firstOrNull { it.pin == null }
+                // imposée. Le joueur meurt juste après son kill : le plan de la drop est long, il montrerait surtout sa mort.
+                val dropTail = cells.getOrNull(dropIndex)?.let { period * (it.endBeat - it.dropBeat!!) } ?: Duration.ZERO
+                val free = KeyShots.sorted(remaining).filter { it.pin == null }
+                val onDrop = remaining.firstOrNull { it.pin == MontagePin.Drop } ?: free.firstOrNull { it.fillsAlive(dropTail) } ?: free.firstOrNull()
                 if (dropIndex >= 0 && onDrop != null) {
                     place(dropIndex, onDrop)
                     remaining -= onDrop
@@ -351,11 +353,23 @@ object KillPlacement {
             }
         }
 
-        // Slots restés vides (plus de clips) : absorbés par le voisin.
+        // Slots restés vides (plus de clips) : absorbés par le voisin. S'il dépassait la durée d'un plan
+        // ([CutSettings.maxShot]), le montage finit plus tôt, ou le suivant prend le vide s'il est plus court.
+        val longest = CutGrid.shotLimit(cuts, period)
+        while (cells.size > 1 && cells.last().group == null && cells.last().dropBeat == null) {
+            val before = cells.dropLast(1).lastOrNull { it.group != null } ?: break
+            if (cells.last().endBeat - before.startBeat <= longest) break
+            cells.removeAt(cells.lastIndex)
+        }
         var i = 0
         while (i < cells.size) {
             if (cells[i].group == null) {
-                if (i > 0) {
+                val next = cells.getOrNull(i + 1)?.takeIf { it.group != null && it.dropBeat == null }
+                if (i > 0 && next != null && cells[i - 1].beats + cells[i].beats > longest && next.beats < cells[i - 1].beats) {
+                    next.startBeat = cells[i].startBeat
+                    cells.removeAt(i)
+                    continue
+                } else if (i > 0) {
                     cells[i - 1].endBeat = cells[i].endBeat
                     cells.removeAt(i)
                     continue

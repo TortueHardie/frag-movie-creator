@@ -128,7 +128,10 @@ object Statistics {
         val heard = headshotSources != null && events.any { it.kind == style.headshotEvent && it.detectorId in headshotSources }
         val headshots = if (style.headshotEvent.isEmpty() || !(known(headshotSources) || heard)) null
         else groups.sumOf { g -> g.kills.count { g.traitsOf(it).headshot } }
-        val rounds = KillGrouping.rounds(kills, seenDeaths.orEmpty(), style.roundGap)
+        val rounds = KillGrouping.rounds(
+            kills, seenDeaths.orEmpty(), style.roundGap,
+            if (style.roundStartEvent.isEmpty()) emptyList() else events.filter { it.kind == style.roundStartEvent }.map { it.at },
+        )
         return GameStats(
             sessionFile = sessionFile,
             source = session.media.path,

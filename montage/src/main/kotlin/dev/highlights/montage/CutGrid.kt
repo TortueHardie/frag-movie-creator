@@ -39,7 +39,17 @@ object CutGrid {
     }
 
     fun sectionBeats(section: MusicSection, cuts: CutSettings, period: Duration, minBeats: Int, scale: Double): Int =
-        beatsFor(cadence(section.intensity, cuts) * scale, period, minBeats, cuts.maxBeats)
+        beatsFor(cadence(section.intensity, cuts) * scale, period, minBeats, longestShot(cuts, period).coerceAtLeast(minBeats))
+
+    /**
+     * Temps qui tiennent dans la durée maximale d'un plan ([CutSettings.maxShot]). Un style qui veut des plans calmes plus
+     * longs que ça (réactions) les garde.
+     */
+    internal fun shotLimit(cuts: CutSettings, period: Duration): Int =
+        (maxOf(cuts.maxShot, cuts.low) / period).toInt().coerceIn(1, cuts.maxBeats)
+
+    /** Plus long plan de la grille : la plus grande puissance de 2 sous [shotLimit]. */
+    private fun longestShot(cuts: CutSettings, period: Duration): Int = Integer.highestOneBit(shotLimit(cuts, period))
 
     /**
      * Durée visée d'un plan pour une section d'intensité [intensity] (0 = la plus calme du morceau, 1 = la plus intense) :
@@ -89,7 +99,7 @@ object CutGrid {
             // Dans une montée, les plans raccourcissent au fur et à mesure : les coupes accélèrent avec la musique.
             val accelerate = cuts.accelerateBuildUp && s.kind == SectionKind.BUILD_UP
             // Une section qui a des notes marquantes (une phrase de piano, un riff) se découpe sur elles.
-            fun onNotes(from: Int, to: Int) = tileOnNotes(slots, music, from, to, l, si, minBeats, lead)
+            fun onNotes(from: Int, to: Int) = tileOnNotes(slots, music, from, to, l, si, minBeats, lead, shotLimit(cutsOf(si), period))
             when {
                 dropSlot != null && si == dropSection - 1 ->
                     if (!onNotes(s.startBeat, dropSlot.startBeat)) tileBackward(slots, s.startBeat, dropSlot.startBeat, l, si, minBeats, if (accelerate) cuts.maxBeats else null)
@@ -142,10 +152,11 @@ object CutGrid {
      * tombe (le choix du temps du kill préfère ces notes). Sans note à portée, la coupe régulière. La cadence vient de
      * l'intensité de la section, les notes ne font que placer les coupes : découpée sur ses notes seules, une drop où
      * quelques notes ressortent de loin en loin gardait un plan de 31 temps, un kill toutes les 3,8 s quand la musique
-     * accélérait. Une intro au piano, elle, coupe sur sa phrase. Faux (rien n'est posé) si la section n'a aucune note.
+     * accélérait. Aucune coupe n'attend une note au-delà de [limit] temps. Une intro au piano, elle, coupe sur sa phrase. Faux (rien n'est posé) si la section n'a aucune note.
      */
     internal fun tileOnNotes(
         slots: MutableList<CutSlot>, music: MusicAnalysis, from: Int, to: Int, length: Int, section: Int, minBeats: Int, lead: Int,
+        limit: Int = Int.MAX_VALUE,
     ): Boolean {
         if (music.salience.isEmpty()) return false
         val cuts = (from + minBeats until to).filter { music.salience.getOrElse(it + lead) { 0.0 } >= MusicAnalyzer.SALIENT }
@@ -154,7 +165,7 @@ object CutGrid {
         var k = from
         while (k < to) {
             val ideal = k + length
-            val snapped = cuts.filter { it >= k + minBeats && it <= ideal + reach && it >= ideal - reach }
+            val snapped = cuts.filter { it >= k + minBeats && it <= ideal + reach && it >= ideal - reach && it - k <= maxOf(limit, length) }
                 .maxByOrNull { music.salience[it + lead] - abs(it - ideal).toDouble() / (2 * length) }
             var e = (snapped ?: ideal).coerceAtMost(to)
             // Reste trop court pour un plan : absorbé par le dernier plan.

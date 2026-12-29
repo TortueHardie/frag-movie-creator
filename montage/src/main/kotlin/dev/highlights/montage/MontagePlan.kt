@@ -8,6 +8,7 @@ import dev.highlights.core.model.MediaInfo
 import dev.highlights.core.model.MontageSettings
 import dev.highlights.core.model.TimeRange
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Kills rapprochés d'une même partie (un clip). Les instants sont dans la vidéo source, décalage du tir appliqué. */
 data class KillGroup(
@@ -33,6 +34,8 @@ data class KillGroup(
      * d'un autre plan ou l'écran de mort. Null si les morts ne sont pas connues.
      */
     val calm: TimeRange? = null,
+    /** Première mort du joueur après le dernier kill du groupe ; null : aucune, ou morts pas connues. */
+    val diedAt: Duration? = null,
     /** Gardé dans le montage même si le plan l'aurait écarté (voir [MontageConstraints.forced]). */
     val forced: Boolean = false,
     /** Place imposée par l'utilisateur : la drop ou un temps du morceau (voir [MontageConstraints.pins]). */
@@ -71,10 +74,27 @@ data class KillGroup(
     val kept: Boolean get() = forced || pin != null
     val span: Duration get() = kills.last() - kills.first()
 
+    /**
+     * Source montrable après le dernier kill : le joueur y est encore en vie ([DEATH_MARGIN] avant sa mort). Null : rien
+     * ne presse (pas de mort connue après, ou fin du plan posée à la main : elle l'emporte).
+     */
+    val alive: Duration? get() = diedAt?.takeIf { cut?.end == null }?.let { (it - DEATH_MARGIN - kills.last()).coerceAtLeast(Duration.ZERO) }
+
+    /** Le plan peut-il durer [tail] après le dernier kill, ralenti au besoin ([MIN_ALIVE_FACTOR]), sans montrer la mort du joueur ? */
+    fun fillsAlive(tail: Duration): Boolean = alive?.let { it >= tail * MIN_ALIVE_FACTOR } ?: true
+
     fun traitsOf(kill: Duration): KillTraits = traits.getOrNull(kills.indexOf(kill)) ?: KillTraits.NONE
 
     /** Instant du kill tel que la détection l'a donné (avant un calage à la main ou appris) : ce qui le désigne. */
     fun detectedOf(kill: Duration): Duration = retimed[kill]?.detected ?: kill
+
+    companion object {
+        /** L'instant de la mort est lu à une image d'analyse près : le plan finit un peu avant. */
+        val DEATH_MARGIN = 50.milliseconds
+
+        /** Vitesse la plus lente pour finir un plan avant la mort du joueur : 0,15 s de source tient un temps à 124 BPM. */
+        const val MIN_ALIVE_FACTOR = 0.3
+    }
 }
 
 /**

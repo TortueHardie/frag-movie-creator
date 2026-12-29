@@ -145,6 +145,40 @@ object ClipBuilder {
         allowSlow: Boolean = true,
         aim: AimFit = AimFit.NONE,
     ): MontageClip {
+        val clip = cutClip(assignment, music, settings, minLeadBeats, minTailBeats, preferredOffset, allowSlow, aim)
+        return endAlive(clip) ?: (if (clip.slow != null) endAlive(cutClip(assignment, music, settings, minLeadBeats, minTailBeats, preferredOffset, false, aim)) else null) ?: clip
+    }
+
+    /**
+     * Le plan [c] fini avant la mort du joueur ([KillGroup.alive]) : la source d'entre le kill (ou la fin de son ralenti)
+     * et la mort, ralentie pour remplir la place. Sans cela, le plan courait jusqu'à la coupe suivante et montrait le
+     * corps au sol près de 2 s (29/12). Null si elle est trop courte même au plus lent.
+     */
+    private fun endAlive(c: MontageClip): MontageClip? {
+        val alive = c.anchor + (c.group.alive ?: return c)
+        if (c.end <= alive) return c
+        val from = c.speeds.filter { it.range.end > c.anchor }.maxOfOrNull { it.range.end } ?: c.anchor
+        val room = c.outputLength - c.toOutput(from)
+        if (!room.isPositive()) return null
+        // Trop court d'un rien : la marge d'avant la mort sert, jamais la mort elle-même.
+        val end = maxOf(alive, from + room * KillGroup.MIN_ALIVE_FACTOR)
+        if (end > alive && end >= (c.group.diedAt ?: return null)) return null
+        val factor = (end - from) / room
+        // Franchement ralenti : le son suit la règle des ralentis (fondu), pas celle des rampes (étiré).
+        val kind = if (factor < ALIVE_SLOW_UNDER) SpeedKind.SLOW else SpeedKind.RAMP
+        return c.copy(end = end, padAfter = Duration.ZERO, speeds = c.speeds + SpeedSegment(TimeRange(from, end), factor, kind))
+    }
+
+    private fun cutClip(
+        assignment: Pair<CutSlot, KillGroup>,
+        music: MusicAnalysis,
+        settings: MontageSettings,
+        minLeadBeats: Int,
+        minTailBeats: Int,
+        preferredOffset: Int?,
+        allowSlow: Boolean,
+        aim: AimFit,
+    ): MontageClip {
         val (slot, group) = assignment
         val media = group.media
         val cuts = settings.cuts
@@ -185,8 +219,10 @@ object ClipBuilder {
             val postOk = cutPost == null || (slotEnd - at) in (cutPost / ClipMarkers.MAX_FACTOR)..(cutPost / ClipMarkers.MIN_FACTOR)
             return if (preOk && postOk) CUT_FIT_BONUS else 0.0
         }
+        // Le joueur meurt juste après : le kill tombe plus tard dans son plan, pour que la coupe arrive avant sa mort.
+        fun dying(at: Duration) = group.alive?.let { DYING_COST * ((slotEnd - at - it) / music.beatPeriod).coerceAtLeast(0.0) } ?: 0.0
         fun room(at: Duration) = (if (at - slotStart >= group.span + cuts.minLead) 0.3 else 0.0) +
-            (if (slotEnd - at >= reaction + cuts.minTail) 0.3 else 0.0) + preferred(at) + cutFits(at)
+            (if (slotEnd - at >= reaction + cuts.minTail) 0.3 else 0.0) + preferred(at) + cutFits(at) - dying(at)
         // Épinglé sur un temps par l'utilisateur : celui-là, même s'il coupe le début du plan.
         // Le temps le plus proche de l'épingle, dans le plan quand elle y tombe : un temps de coupe ajouté juste après
         // le kill (plan court du suivant, KillLayout) appartient au plan suivant, il ne doit pas lui voler son ancrage.
@@ -201,7 +237,7 @@ object ClipBuilder {
             single -> slot.startBeat
             slot.dropBeat != null && slot.dropBeat in candidates -> slot.dropBeat
             candidates.isEmpty() -> slot.startBeat + maxOf(1, slot.beats / 2)
-            preferred != null && group.cut == null && preferred in candidates && fits(preferred) && matches(preferred) >= bestMatch -> preferred
+            preferred != null && group.cut == null && preferred in candidates && fits(preferred) && dying(music.beatTime(preferred)) == 0.0 && matches(preferred) >= bestMatch -> preferred
             else -> candidates.maxBy { b -> anchorScore(music, slot, b, cuts.accentBonus) + matches(b) + room(music.beatTime(b)) }
         }
         // Contretemps syncopé du plan mieux noté que le temps retenu (même notation, sans le bonus du premier temps de
@@ -351,6 +387,12 @@ object ClipBuilder {
 
     /** Une coupe posée à la main tenue passe devant toute autre raison de placer le kill. */
     private const val CUT_FIT_BONUS = 10.0
+
+    /** Prix d'un temps de plan passé après la mort du joueur : plus que tout accent de la musique. */
+    private const val DYING_COST = 5.0
+
+    /** Vitesse sous laquelle la fin d'un plan écourté par la mort compte comme un ralenti. */
+    private const val ALIVE_SLOW_UNDER = 0.85
 
     /** Image au moins après un kill décalé de son temps : le plan le montre toujours. */
     private val MIN_AFTER_SHIFT = 20.milliseconds

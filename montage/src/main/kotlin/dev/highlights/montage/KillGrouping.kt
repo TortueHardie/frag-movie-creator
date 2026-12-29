@@ -41,14 +41,9 @@ object KillGrouping {
         val timeline = session.timeline.let { it.copy(events = TeamRounds.withoutRevived(it.events, settings.killStyle)) }
         val bounds = session.media.bounds
         val killEvents = timeline.events.filter { it.kind == settings.killEvent || it.kind in settings.anchorEvents }
-        val allKills = killEvents.map { (it.at + settings.killOffset).coerceIn(bounds.start, bounds.end) }.sorted()
+        val kills = killEvents.map { (it.at + settings.killOffset).coerceIn(bounds.start, bounds.end) }.sorted()
         // Détecteur de chaque kill : d'où vient son instant, pour apprendre le retard propre à chaque source ([KillTimingLearner]).
         val detectorOf = killEvents.associate { (it.at + settings.killOffset).coerceIn(bounds.start, bounds.end) to it.detectorId }
-        // Rythme rapide : un kill aussitôt suivi de la mort du joueur ne montrerait que l'écran de mort.
-        val kills = if (!settings.skipDeathWithin.isPositive() || settings.killStyle.deathEvent.isEmpty()) allKills else {
-            val died = timeline.events.filter { it.kind in settings.killStyle.deathKinds }.map { it.at + settings.killOffset }
-            allKills.filter { k -> died.none { it >= k - DEATH_TIE && it - k <= settings.skipDeathWithin } }
-        }
         // Tirs à la tête : l'événement du jeu tombe au même instant que le kill (même retard de notification).
         val style = settings.killStyle
         val headshots = if (style.headshotEvent.isEmpty()) emptyList()
@@ -65,7 +60,7 @@ object KillGrouping {
         val shots = hud?.mapValues { it.value.count } ?: shotCounts(kills, instants(style.shotEvent), settings)
         val deaths = if (style.deathEvent.isEmpty()) emptyList()
         else timeline.events.filter { it.kind in style.deathKinds }.map { it.at + settings.killOffset }.sorted()
-        val rounds = rounds(kills, deaths, style.roundGap)
+        val rounds = rounds(kills, deaths, style.roundGap, instants(style.roundStartEvent).map { it + settings.killOffset })
         val clutches = if (style.clutchEvent.isEmpty()) null
         else timeline.events.filter { it.kind == style.clutchEvent }.map { it.at + settings.killOffset }.sorted()
         // Sans clutch annoncé par le jeu dans la partie : le clutch réel, compté sur les morts des deux équipes du killfeed.
@@ -92,13 +87,13 @@ object KillGrouping {
         // Sans mise en avant des réactions, la voix ne décide de rien : ni durée des plans, ni volume, ni débordement.
         val protectedSegments = if (settings.reactions) timeline.segments.filter { it.kind in settings.keepWhole }.map { it.range } else emptyList()
         val voice = if (settings.reactions) timeline.segments.filter { it.kind in setOf("speech", "laughter", "shout") }.map { it.range } else emptyList()
-        // Morts lues sans le filtre du rythme rapide : tous les kills de la capture comptent.
+        // Null si les morts ne sont pas connues : le passage calme ne l'est pas non plus.
         val calmDeaths = if (style.deathEvent.isEmpty()) null else deaths
         grouped.mapIndexed { i, ks ->
             val window = TimeRange(ks.first() - settings.preRoll, ks.last() + settings.postRoll)
             val calm = calmDeaths?.let { died ->
-                val before = (allKills.filter { it < ks.first() } + died.filter { it < ks.first() }).maxOrNull() ?: bounds.start
-                val after = (allKills.filter { it > ks.last() } + died.filter { it > ks.last() }).minOrNull() ?: bounds.end
+                val before = (kills.filter { it < ks.first() } + died.filter { it < ks.first() }).maxOrNull() ?: bounds.start
+                val after = (kills.filter { it > ks.last() } + died.filter { it > ks.last() }).minOrNull() ?: bounds.end
                 TimeRange(before, after)
             }
             val indices = timeline.grid.let { g -> (0 until g.count).filter { g.rangeOf(it).isWithin(window) } }
@@ -119,6 +114,7 @@ object KillGrouping {
                 outcome = outcomes[i],
                 style = style(ks, traits, outcomes[i], style),
                 calm = calm,
+                diedAt = if (settings.fails.enabled) null else deaths.firstOrNull { it > ks.last() - DEATH_TIE },
                 trade = settings.fails.enabled && timeline.events.any { e ->
                     e.kind == settings.fails.killEvent && (ks.last() - (e.at + settings.killOffset)).let { !it.isNegative() && it <= settings.fails.tradeWindow }
                 },
@@ -243,15 +239,18 @@ object KillGrouping {
 
     /**
      * Découpe les kills et les morts en rounds : une mort clôt le sien, un silence de plus de [gap] aussi. Les kills
-     * d'avant la première mort et d'après la dernière forment leurs propres rounds, survécus.
+     * d'avant la première mort et d'après la dernière forment leurs propres rounds, survécus. Un début de round lu à
+     * l'image ([starts]) coupe aussi : la phase d'achat dure moins que [gap], et cinq kills pris sur trois rounds
+     * faisaient d'un premier kill ordinaire un « ace », placé d'office en accroche et sur la drop (29/12).
      */
-    fun rounds(kills: List<Duration>, deaths: List<Duration>, gap: Duration): List<Round> {
+    fun rounds(kills: List<Duration>, deaths: List<Duration>, gap: Duration, starts: List<Duration> = emptyList()): List<Round> {
         val events = (kills.map { it to false } + deaths.map { it to true }).sortedBy { it.first }
         val rounds = mutableListOf<Round>()
         var current = mutableListOf<Duration>()
         var previous: Duration? = null
         for ((at, death) in events) {
-            if (previous != null && at - previous > gap && current.isNotEmpty()) {
+            val last = previous
+            if (last != null && current.isNotEmpty() && (at - last > gap || starts.any { it > last && it <= at })) {
                 rounds += Round(current, died = false)
                 current = mutableListOf()
             }

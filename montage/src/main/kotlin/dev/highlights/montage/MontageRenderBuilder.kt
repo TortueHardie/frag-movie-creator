@@ -700,7 +700,7 @@ object MontageRenderBuilder {
         val out = part.outputLength + extra
         // Image figée : le son ne s'étire pas (atempo ne descend pas sous 0,5) ; il se tait, la musique porte le gel.
         if (part.kind == SpeedKind.FREEZE) return ",volume=0,apad=whole_dur=${sec(out)},atrim=duration=${sec(out)}"
-        if (part.kind != SpeedKind.SLOW || audio.slowMotion == SlowAudio.STRETCH) return ",atempo=${num(part.factor)}"
+        if (part.kind != SpeedKind.SLOW || (audio.slowMotion == SlowAudio.STRETCH && part.factor >= 0.5)) return ",atempo=${num(part.factor)}"
         val played = part.sourceLength + extra
         val fade = audio.slowFade.coerceAtMost(played)
         val head = when (audio.slowMotion) {

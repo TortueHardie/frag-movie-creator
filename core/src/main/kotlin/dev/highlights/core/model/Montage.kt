@@ -101,10 +101,11 @@ data class MontageSettings(
     /** Choix automatique de la musique : préférence pour celles qui donnent des plans courts. null : aucune. */
     val musicPace: MusicPace? = null,
     /**
-     * Kills écartés quand le joueur meurt moins de ce délai après (zéro : aucun) : son plan ne montrerait que l'écran
-     * de mort. Posé par [forFast], dont les plans finissent 0,17 s après le kill.
+     * Kills écartés du montage quand le joueur meurt moins de ce délai après (zéro : aucun) : trop peu d'image à montrer
+     * avant l'écran de mort. Finir le plan au ralenti avant la mort a été jugé moins bon que laisser le kill (29/12).
+     * Un kill choisi par l'utilisateur est toujours monté.
      */
-    val skipDeathWithin: SerialDuration = Duration.ZERO,
+    val skipDeathWithin: SerialDuration = 600.milliseconds,
     /**
      * Écarter du montage les kills faits avec une capacité (molly, flèche, drone…) : à l'image, on ne voit ni le tir ni
      * la cible tomber sous le réticule. Reconnus à ce que le compteur de munitions ne voit aucune balle autour du kill
@@ -487,6 +488,11 @@ data class CutSettings(
     val high: SerialDuration = 1200.milliseconds,
     /** Longueur maximale d'un clip, en temps (multi-kills et réactions fusionnent des slots jusqu'à cette limite). */
     val maxBeats: Int = 32,
+    /**
+     * Durée maximale d'un plan que rien n'oblige à durer (un kill seul) : tenir 7 s avant une partie rapide marche, 15 s
+     * sur un seul kill ennuie (jugé le 29/12). Un multi-kill ou une réaction gardée entière peut dépasser.
+     */
+    val maxShot: SerialDuration = 8.seconds,
     /** Contexte minimal avant le premier kill visible et après le dernier (temps réel, hors ralenti). */
     val minLead: SerialDuration = 700.milliseconds,
     val minTail: SerialDuration = 250.milliseconds,
@@ -542,6 +548,7 @@ data class CutSettings(
     init {
         require(jumpMinBeats >= 4) { "montage.cuts.jumpMinBeats doit valoir au moins 4" }
         require(jumpBack.isPositive()) { "montage.cuts.jumpBack doit être positif" }
+        require(maxShot >= 2.seconds) { "montage.cuts.maxShot doit valoir au moins 2 s" }
         require(maxBeats in 4..64) { "montage.cuts.maxBeats doit être entre 4 et 64" }
         require(dropPosition in 0.0..1.0) { "montage.cuts.dropPosition doit être entre 0 et 1" }
         require(preBeatFrames in 0..4) { "montage.cuts.preBeatFrames doit être entre 0 et 4" }
