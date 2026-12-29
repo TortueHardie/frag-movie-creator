@@ -31,12 +31,17 @@ dependencies {
 // windows/whisper = whisper-cli (sous-titres justes).
 val appResources = layout.buildDirectory.dir("appResources")
 
-/** Build FFmpeg téléchargé quand la machine n'en fournit pas : archive Windows 64 bits, GPL (libx264, AMF, NVENC, QSV). */
-val ffmpegUrl = (findProperty("ffmpegUrl") as String?)
-    ?: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
+/**
+ * Build FFmpeg téléchargé quand la machine n'en fournit pas : archive Windows 64 bits, GPL (libx264, AMF, NVENC, QSV).
+ * Version stable figée, celle des machines de développement : le build du jour de la branche de développement, pris
+ * jusque-là, a changé entre deux constructions le 29/12 et rendait à 0 le début des pré-découpes (`SourceCutsIT`).
+ */
+val stableFfmpegUrl = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.1/ffmpeg-9.0.1-full_build.zip"
+val stableFfmpegSha256 = "2e8e28af97c2ae338ccef92e36da9b2a4cd21d0cad9dde093545606cb07f5b00"
+val ffmpegUrl = (findProperty("ffmpegUrl") as String?) ?: stableFfmpegUrl
 
-/** Empreinte SHA-256 attendue de cette archive (-PffmpegSha256=…). Absente : le téléchargement n'est pas vérifié. */
-val ffmpegSha256 = findProperty("ffmpegSha256") as String?
+/** Empreinte SHA-256 attendue de cette archive (-PffmpegSha256=…). Autre archive sans empreinte donnée : non vérifiée. */
+val ffmpegSha256 = (findProperty("ffmpegSha256") as String?) ?: stableFfmpegSha256.takeIf { ffmpegUrl == stableFfmpegUrl }
 
 val downloadedFfmpeg = layout.buildDirectory.dir("ffmpeg")
 

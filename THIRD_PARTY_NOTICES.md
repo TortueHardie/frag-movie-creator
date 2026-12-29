@@ -17,8 +17,8 @@ referenced here are in the [`licenses/`](licenses/) folder of the source code an
 - FFmpeg runs as a separate program; Highlights only starts it and reads its output.
 - Corresponding source: the FFmpeg source code at the revision named in `VERSION.txt`, from
   <https://ffmpeg.org/download.html> (Git: <https://git.ffmpeg.org/ffmpeg.git>), and the build scripts of the
-  Windows build used: <https://github.com/BtbN/FFmpeg-Builds> (release installers) or
-  <https://www.gyan.dev/ffmpeg/builds/> (local builds).
+  Windows build used: <https://www.gyan.dev/ffmpeg/builds/> (release installers: version 9.0.1, from
+  <https://github.com/GyanD/codexffmpeg/releases/tag/9.0.1>).
 - Written offer: for at least three years after we distribute a given release, anyone can obtain the complete
   corresponding source code of the FFmpeg build shipped with it, at no charge beyond the cost of providing it, by
   opening an issue at <https://github.com/TortueHardie/frag-movie-creator/issues>.
