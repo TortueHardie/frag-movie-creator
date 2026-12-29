@@ -154,7 +154,7 @@ class AnalysisLibrary(val file: Path) {
 
     companion object {
         /** À augmenter quand un détecteur change de calcul : les analyses précédentes sont alors refaites. */
-        const val ANALYSIS_VERSION = 8
+        const val ANALYSIS_VERSION = 9
 
         /** Extension des fichiers de session : la seule chose que [forget] efface. */
         const val SESSION_SUFFIX = ".session.json"

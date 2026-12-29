@@ -571,6 +571,23 @@ internal class FeedTracker(
     }
 
     /**
+     * Images d'après le passage relu ([Review.confirm]) : elles achèvent de confirmer les lignes vues trop peu de fois,
+     * sans en ouvrir ni en déplacer d'autres. Comptées comme les autres, elles reprenaient pour un nouveau kill une ligne
+     * restée à l'écran plus que sa durée de vie (« DÉFAITE » à la fin de la partie du 26/12 : 5,4 s, kill compté deux fois).
+     */
+    fun confirm(at: Duration, rows: List<FeedRow>) {
+        val used = HashSet<Track>()
+        for (row in rows.sortedBy { it.center }) {
+            val match = matchOf(at, row, used) ?: continue
+            used += match
+            if (match.sightings < minSightings) {
+                move(match, at, row)
+                match.sightings++
+            }
+        }
+    }
+
+    /**
      * Ligne suivie qui explique [row] : colonnes communes, et le bord gauche le plus proche. Le bord droit varie d'une
      * image à l'autre (le contour suit plus ou moins la ligne), le gauche à 2 px près ; deux lignes voisines peuvent se
      * recouvrir.
@@ -804,7 +821,7 @@ class KillfeedDetector(override val id: String, private val params: KillfeedPara
             tail = ((state.sightings + 2) / params.fps).seconds,
             lineLife = params.lineLife.takeIf { params.outline == null },
         )
-        val total = plan.fold(Duration.ZERO) { acc, r -> acc + (r.stop - r.start) }
+        val total = plan.fold(Duration.ZERO) { acc, r -> acc + r.length }
         log.info { "$id : ${plan.size} passage(s) à relire, ${Durations.format(total)} sur ${Durations.format(end)}" }
         val done = AtomicLong()
         val semaphore = Semaphore(PARALLEL_REVIEWS)
@@ -817,13 +834,13 @@ class KillfeedDetector(override val id: String, private val params: KillfeedPara
                             spec = FrameSpec.fps(params.fps, params.hwaccel),
                             zones = listOf(state.zone),
                             from = r.start,
-                            length = r.stop - r.start,
+                            length = r.length,
                             label = id,
                             progress = ProgressReporter.NONE,
                             onReset = { rows.clear() },
                             onFrame = { _, zones -> rows += state.reader.rows(zones[0]) },
                         )
-                        val read = done.addAndGet((r.stop - r.start).inWholeMilliseconds).milliseconds
+                        val read = done.addAndGet(r.length.inWholeMilliseconds).milliseconds
                         state.review.update(read / total, tr("progress.reviewed", "done" to Durations.format(read), "total" to Durations.format(total)))
                         times.zip(rows)
                     }
@@ -832,7 +849,7 @@ class KillfeedDetector(override val id: String, private val params: KillfeedPara
         }
         plan.forEachIndexed { i, r ->
             r.known.forEachIndexed { k, (at, rows) -> tracker.known(at, rows, r.origins.getOrNull(k)) }
-            frames[i].forEach { (at, rows) -> tracker.add(at, rows) }
+            frames[i].forEach { (at, rows) -> if (at < r.stop) tracker.add(at, rows) else tracker.confirm(at, rows) }
         }
         state.review.complete()
     }
@@ -858,7 +875,11 @@ internal data class Review(
     val stop: Duration,
     val known: List<Pair<Duration, List<FeedRow>>>,
     val origins: List<List<Duration>> = emptyList(),
-)
+    /** Fin des images lues en plus, après [stop], pour confirmer une ligne peu nette ([FeedTracker.confirm]). */
+    val confirm: Duration = stop,
+) {
+    val length: Duration get() = confirm - start
+}
 
 /**
  * Passages à relire d'après les images clés ([times], lignes lues [rows]). Une ligne d'une image clé que n'explique
@@ -868,6 +889,10 @@ internal data class Review(
  *
  * Les passages qui se recouvrent sont fusionnés. Chacun garde les lignes des images clés de [lookback] avant son
  * début : le suivi les reconnaît au lieu de les compter, même masquées un instant par un flash.
+ *
+ * Si la nouvelle ligne est encore sur l'image clé suivante, la lecture continue jusqu'à elle ([Review.confirm], au plus
+ * tard au passage suivant). Devant un mur de sable, lu jaune comme le cadre et soudé à lui, une ligne affichée 5 s
+ * n'était nette que sur 2 images du passage, 3 exigées : kill perdu (partie du 01/12, 17 min 00).
  */
 internal fun planReview(
     times: List<Duration>,
@@ -894,13 +919,17 @@ internal fun planReview(
         if (rows[k].isEmpty() || matches.all { it != null }) continue
         val start = if (k > 0) times[k - 1] else Duration.ZERO
         val stop = minOf(times[k] + tail, end)
+        val fresh = rows[k].filterIndexed { r, _ -> matches[r] == null }
+        val stays = k + 1 < times.size && matches(rows[k + 1], fresh, tolerance).any { it != null }
+        val confirm = if (stays) maxOf(stop, minOf(times[k + 1] + tail, end)) else stop
         val last = out.lastOrNull()
         if (last != null && start <= last.stop) {
-            out[out.lastIndex] = last.copy(stop = maxOf(last.stop, stop))
+            out[out.lastIndex] = last.copy(stop = maxOf(last.stop, stop), confirm = maxOf(last.confirm, confirm))
         } else {
+            if (last != null && last.confirm > start) out[out.lastIndex] = last.copy(confirm = start)
             val known = if (k == 0) emptyList() else (listOf(k - 1) + before(k - 1)).filter { rows[it].isNotEmpty() }
             val sorted = known.sorted()
-            out += Review(start, stop, sorted.map { times[it] to rows[it] }, if (lineLife == null) emptyList() else sorted.map { origins[it] })
+            out += Review(start, stop, sorted.map { times[it] to rows[it] }, if (lineLife == null) emptyList() else sorted.map { origins[it] }, confirm)
         }
     }
     return out

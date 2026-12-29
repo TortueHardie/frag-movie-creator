@@ -109,7 +109,10 @@ ligne est un événement.
 - Lecture en deux temps (`keyframeScan`, 2 s par défaut) : seules les images clés sont d'abord lues, sans décoder les
   autres. Une ligne du joueur qu'aucune image clé des secondes précédentes n'explique (même bord gauche, même hauteur ou
   plus haut) est nouvelle : seul l'intervalle où elle est apparue est décodé à 5 img/s, de l'image clé d'avant à une
-  seconde après celle qui la montre, trois intervalles à la fois. Une ligne qui reste ou qui monte ne coûte rien. Sur
+  seconde après celle qui la montre, trois intervalles à la fois. Si la ligne est encore sur l'image clé suivante, la
+  lecture continue jusqu'à elle, seulement pour confirmer une ligne vue trop peu de fois, jamais pour en ajouter une
+  (`Review.confirm`, `FeedTracker.confirm`). Partie du 01/12, kill à 17 min 00 devant un mur de sable lu jaune comme le
+  cadre : ligne nette sur 2 images de l'intervalle, 3 exigées, kill perdu alors qu'elle reste 5 s à l'écran. Une ligne qui reste ou qui monte ne coûte rien. Sur
   une capture 3440x1440 de 2 min à 60 img/s (images clés toutes les 2 s), 5 s d'analyse au lieu de 35, mêmes kills aux
   mêmes instants. Si les images clés de la capture sont plus espacées (réglage « intervalle d'images clés » d'OBS), ou
   avec `keyframeScan: null`, toute la vidéo est décodée à 5 img/s comme avant.

@@ -97,7 +97,7 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
   suivi en attente oublié après `fillPendingGap` (`FeedTracker.pendingGap`), toute la vidéo décodée (pas de `keyframeScan`). Mesuré sur 2 parties 854x480.
   Utilisé par valorant.yaml en `fallbackFor: game-events`.
   Durée de vie des lignes (`lineLife` 5,3 s, `LineExpiry`, aussi dans `TeamTracker`) : un suivi apparu il y a plus longtemps n'est plus repris
-  (nouvelle ligne à la place d'une effacée) ; `planReview(lineLife)` propage l'instant d'apparition sur les images clés (`Review.origins`, `FeedTracker.known(firsts)`).
+  (nouvelle ligne à la place d'une effacée) ; `planReview(lineLife)` propage l'instant d'apparition sur les images clés (`Review.origins`, `FeedTracker.known(firsts)`) ; `Review.confirm` / `FeedTracker.confirm` : images lues après le passage, qui confirment une ligne peu nette sans en ouvrir.
   HD revérifiée le 22/11 sur 3 clips Outplayed réels 21:9 (`verite/valorant/Valorant_01-*.yaml`, `output/revue/valorant-hd/`) : `minHeight` 30, `minFill` 0,12.
   Partie entière 3440x1440 (23/11, `verite/valorant/FTHR_*.yaml`) : `maxInside` 0,42 (intérieur du cadre à `insideMargin` du bord : lampes et néons jaunes écartés, `FeedReader.inside`).
   Emplacements des lignes (29/12) : `slots: FeedSlots(top, pitch, height, tolerance)` en px de référence depuis le haut de la zone, `FeedSlots.holds` dans `FeedReader.frameOf` ;

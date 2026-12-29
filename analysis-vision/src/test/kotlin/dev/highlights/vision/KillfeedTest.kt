@@ -215,8 +215,12 @@ class KillfeedTest : FunSpec({
             val rows = times.indices.map { i -> at.firstOrNull { it.first == i }?.second ?: emptyList() }
             return planReview(times, rows, end = 41.seconds, tolerance = 6, lookback = 5.seconds, tail = 1.seconds)
         }
-        // Ligne vue sur trois images clés : seule son apparition est relue.
-        plan(5 to listOf(kill), 6 to listOf(kill), 7 to listOf(kill)) shouldBe listOf(Review(8.seconds, 11.seconds, emptyList()))
+        // Ligne vue sur trois images clés : seule son apparition est relue, et la suite jusqu'à la deuxième pour la confirmer.
+        plan(5 to listOf(kill)) shouldBe listOf(Review(8.seconds, 11.seconds, emptyList()))
+        plan(5 to listOf(kill), 6 to listOf(kill), 7 to listOf(kill)) shouldBe listOf(Review(8.seconds, 11.seconds, emptyList(), confirm = 13.seconds))
+        // La confirmation s'arrête où commence le passage suivant.
+        plan(5 to listOf(kill), 6 to listOf(kill), 7 to listOf(kill, below)).map { Triple(it.start, it.stop, it.confirm) } shouldBe
+            listOf(Triple(8.seconds, 11.seconds, 12.seconds), Triple(12.seconds, 15.seconds, 15.seconds))
         // Une seconde ligne en dessous, juste après : relue aussi, dans le même passage.
         plan(5 to listOf(kill), 6 to listOf(kill, below)) shouldBe listOf(Review(8.seconds, 13.seconds, emptyList()))
         // Une ligne qui monte quand la plus ancienne disparaît ne coûte rien.
@@ -230,6 +234,36 @@ class KillfeedTest : FunSpec({
         plan(0 to listOf(kill), 20 to listOf(other)) shouldBe
             listOf(Review(Duration.ZERO, 1.seconds, emptyList()), Review(38.seconds, 41.seconds, emptyList()))
         plan().shouldBeEmpty()
+    }
+
+    test("ligne peu nette devant un mur de sable : les images d'après le passage la confirment") {
+        // Partie du 01/12 (3440x1440), kill à 1020,2 s : images clés toutes les secondes, cadre lu sur 2 des 10 images
+        // du premier passage (1020,26 et 1021,06 s), puis sur toutes.
+        val row = FeedRow(KillfeedRole.KILL, 35, 57, 238, 307)
+        val times = (0..12).map { 1015.26.seconds + it.seconds }
+        val rows = times.map { if (it > 1020.2.seconds && it < 1025.1.seconds) listOf(row) else emptyList() }
+        val review = planReview(times, rows, end = 1100.seconds, tolerance = 6, lookback = 4.seconds, tail = 1.seconds, lineLife = 5300.milliseconds).single()
+        fun kills(until: Duration): List<Pair<KillfeedRole, Duration>> {
+            val t = FeedTracker(tolerance = 6, minSightings = 3, maxGap = 3.seconds, deathSpacing = 10.seconds, expiry = LineExpiry(5300.milliseconds))
+            var at = review.start
+            while (at < until) {
+                val seen = if (at > 1021.seconds || at in 1020.2.seconds..1020.3.seconds) listOf(row) else emptyList()
+                if (at < review.stop - 250.milliseconds) t.add(at, seen) else t.confirm(at, seen)
+                at += 200.milliseconds
+            }
+            return t.appearances()
+        }
+        kills(1021.2.seconds).shouldBeEmpty()
+        kills(review.confirm) shouldBe listOf(KillfeedRole.KILL to 1020.26.seconds)
+    }
+
+    test("les images de confirmation n'ouvrent pas de nouvelle ligne, même pour une ligne restée plus que sa durée de vie") {
+        // Partie du 26/12 : écran « DÉFAITE », la ligne du kill de 2072 s encore affichée 5,4 s après, à côté de la mort.
+        val kill = FeedRow(KillfeedRole.KILL, 10, 32, 100, 138)
+        val t = FeedTracker(tolerance = 6, minSightings = 3, maxGap = 3.seconds, deathSpacing = 10.seconds, expiry = LineExpiry(5300.milliseconds))
+        for (i in 0..25) t.add((200 * i).milliseconds, listOf(kill))
+        for (i in 26..40) t.confirm((200 * i).milliseconds, listOf(kill))
+        t.appearances() shouldBe listOf(KillfeedRole.KILL to Duration.ZERO)
     }
 
     test("une ligne connue avant le passage relu est suivie sans être comptée") {
