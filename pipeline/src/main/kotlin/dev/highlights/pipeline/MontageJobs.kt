@@ -359,12 +359,14 @@ internal class MontageJobs(
             text = base.text.copy(enabled = options.text ?: base.text.enabled, killCounter = options.killCounter ?: base.text.killCounter, roundScore = options.roundScore ?: base.text.roundScore),
             showcase = base.showcase.copy(enabled = options.showcase ?: base.showcase.enabled),
             fastParts = base.fastParts.copy(enabled = options.fastParts ?: base.fastParts.enabled),
-            reactions = options.reactions ?: base.reactions,
+            // Sans les voix, rien ne doit s'arranger autour d'elles : ni plans prolongés, ni musique baissée.
+            reactions = (options.reactions ?: base.reactions) && !(options.muteVoices ?: base.audio.muteVoices),
             reactionMontage = if (options.reactionSpacing == false) base.reactionMontage.copy(spacing = Duration.ZERO) else base.reactionMontage,
             skipAbilityKills = options.skipAbilityKills ?: base.skipAbilityKills,
             audio = base.audio.copy(
                 balance = options.audioBalance ?: base.audio.balance,
                 game = options.gameAudio ?: base.audio.game,
+                muteVoices = options.muteVoices ?: base.audio.muteVoices,
                 loudnessLufs = platform?.loudnessLufs ?: base.audio.loudnessLufs,
             ),
         ).let {

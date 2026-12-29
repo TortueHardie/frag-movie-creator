@@ -287,6 +287,7 @@ class MontageCommand : PipelineCommand("montage") {
     private val reactions by option("--reactions", help = "Mettre en avant voix et rires : plans prolongés jusqu'à la fin de la phrase, micro monté, musique baissée dessous").flag()
     private val gameAudio by option("--game-audio", help = "Son du jeu : full (défaut) ou kills (le son du kill seul, musique baissée dessous)")
         .choice("full" to GameAudio.FULL, "kills" to GameAudio.KILLS)
+    private val noVoices by option("--no-voices", help = "Sans les voix (micro, chat vocal) : le son du jeu seul, si la capture l'a sur sa propre piste").flag()
     private val fast by option("--fast", help = "Rythme rapide : un kill sur chaque temps de la musique (chaque coup de basse), un plan très court chacun").flag()
     private val noFastParts by option(
         "--no-fast-parts",
@@ -601,6 +602,7 @@ class MontageCommand : PipelineCommand("montage") {
         roundScore = roundScore,
         audioBalance = balance,
         gameAudio = gameAudio,
+        muteVoices = if (noVoices) true else null,
         reactions = if (reactions) true else null,
         oneTaps = if (oneTaps) true else null,
         fails = if (fails) true else null,

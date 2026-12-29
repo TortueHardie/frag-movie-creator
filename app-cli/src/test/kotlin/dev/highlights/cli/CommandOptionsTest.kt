@@ -89,7 +89,7 @@ class CommandOptionsTest : FunSpec({
             MontageCommand(), "montage", session.toString(), "-m", music.toString(),
             "--max", "45s", "--fill", "--chronological", "--effects", "heavy", "--no-hook", "--from-start",
             "--no-zoom", "--no-flash", "--no-whip", "--no-whoosh", "--no-motion-blur", "--no-match-cut", "--no-rounds",
-            "--no-slowmo", "--no-ramp", "--no-text", "--colors", "natural", "--game-audio", "kills", "--balance", "-0,5",
+            "--no-slowmo", "--no-ramp", "--no-text", "--colors", "natural", "--game-audio", "kills", "--no-voices", "--balance", "-0,5",
             "--reactions", "--fast", "--onetaps", "--showcase", "--flash-every-cut", "-f", "9:16,16:9", "--platform", "tiktok",
         ) { it.montageOptions() }
         options.maxDuration shouldBe 45.seconds
@@ -111,6 +111,7 @@ class CommandOptionsTest : FunSpec({
         options.text shouldBe false
         options.boostColors shouldBe false
         options.gameAudio shouldBe GameAudio.KILLS
+        options.muteVoices shouldBe true
         options.audioBalance shouldBe -0.5
         options.reactions shouldBe true
         options.fast shouldBe true

@@ -1165,6 +1165,11 @@ data class MontageAudio(
      */
     val balance: Double = 0.0,
     val game: GameAudio = GameAudio.FULL,
+    /**
+     * Sans les voix (micro, chat vocal) : la piste du jeu seule, retrouvée à l'écoute de chaque plan. Sans effet sur le
+     * montage des réactions ; une capture à piste unique garde ses voix, mêlées au jeu.
+     */
+    val muteVoices: Boolean = false,
     val musicVolume: Double = 1.0,
     /** Son du jeu (et voix) hors kills et réactions. */
     val gameVolume: Double = 0.5,

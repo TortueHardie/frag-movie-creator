@@ -121,6 +121,8 @@ data class MontageOptions(
     /** Équilibre jeu / musique, de -1 (musique devant) à 1 (jeu devant). */
     val audioBalance: Double? = null,
     val gameAudio: GameAudio? = null,
+    /** Sans les voix, le son du jeu seul ([dev.highlights.core.model.MontageAudio.muteVoices]) ; l'emporte sur [reactions]. */
+    val muteVoices: Boolean? = null,
     /** Mettre en avant voix et rires (plans prolongés, micro monté, musique baissée dessous). */
     val reactions: Boolean? = null,
     /** Musique prise depuis son début, au lieu du passage le plus intense autour de la drop. null : réglage de chaque musique. */

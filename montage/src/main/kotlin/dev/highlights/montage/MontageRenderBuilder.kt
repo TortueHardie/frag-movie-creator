@@ -69,6 +69,8 @@ data class MontageRenderRequest(
     val master: Boolean = false,
     /** Mesure de chaque plan ([ClipTones]) pour régler ses couleurs ; vide : les couleurs du réglage partout. */
     val tones: List<Tone?> = emptyList(),
+    /** Montage sans les voix : pistes du jeu de chaque plan ([GameSound]) ; null : le son habituel. */
+    val gameTracks: GameTracks? = null,
 )
 
 /**
@@ -312,7 +314,7 @@ object MontageRenderBuilder {
 
             // --- audio du jeu : même découpe, volume adaptatif, posé à son décalage (peut déborder sur le clip suivant)
             // Les pistes sont choisies par leur rôle : une capture à pistes séparées (OBS) est mixée ici même.
-            val streams = edit.audioIndices(AudioTracks.of(media.audio, request.audioLayout))
+            val streams = request.gameTracks?.byClip?.get(i) ?: edit.audioIndices(AudioTracks.of(media.audio, request.audioLayout))
             val source = ReactionRender.source(i, media, request.audioLayout, settings.reactionMontage, graph) ?: when {
                 streams.isEmpty() -> null
                 streams.size == 1 -> "[$i:a:${streams.first()}]"
@@ -326,7 +328,7 @@ object MontageRenderBuilder {
                 val e = minOf(seg.end, clip.end + bleeds[i])
                 if (e > s) TimeRange(clip.toOutput(s) + lead, clip.toOutput(e) + lead) else null
             }
-            val g = audio.gameGain
+            val g = audio.gameGain * (request.gameTracks?.gains?.get(i) ?: 1.0)
             val volume = when (audio.game) {
                 GameAudio.FULL -> {
                     voice.forEach { musicDuck += TimeRange(offsets[i] + it.start, minOf(offsets[i] + it.end, total)) }

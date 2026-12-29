@@ -413,6 +413,8 @@ data class MontageUiState(
     /** Équilibre jeu / musique, de -1 (musique devant) à 1 (jeu devant). */
     val balance: Double = 0.0,
     val gameAudio: GameAudio = GameAudio.FULL,
+    /** Sans les voix (micro, chat vocal) : le son du jeu seul. S'exclut avec [reactions]. */
+    val muteVoices: Boolean = false,
     /** Voix et rires mis en avant ; sinon le micro reste au niveau du jeu et l'écran décide seul. */
     val reactions: Boolean = false,
     /** Montage « onetaps » : que les kills d'une balle à la tête, un plan très court chacun. */

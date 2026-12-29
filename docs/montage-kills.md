@@ -321,6 +321,13 @@ En ligne de commande :
   (`audio.balance`, `--balance`, de -1 à 1 : ±6 dB par cran, jeu et musique en sens opposés). En mode « kills
   seulement » (`audio.game: kills`, `--game-audio kills`), on n'entend du jeu que le son du kill — tir, notification —
   et la musique baisse dessous pour le laisser passer (`audio.musicUnderKill`).
+  « Couper les voix » (`audio.muteVoices`, `--no-voices`) ne garde que la piste du jeu : ni micro, ni chat vocal. Elle est
+  retrouvée à l'écoute autour de chaque plan (`GameSound`), pas à son nom : dans les parties VALORANT enregistrées par
+  FTHRClips avec SteelSeries Sonar, le jeu est sur « Gaming », « Chat » ou « Microphone » selon la partie, et change même de
+  piste en cours de route. Le jeu est en vraie stéréo, les voix en mono : la piste stéréo est gardée, et
+  remontée si elle a été enregistrée trop bas (tirs vers −30 dB dans ces parties : on n'entendait que la musique). Une capture à piste
+  unique garde ses voix, mêlées au jeu, et une capture sans piste du jeu ne laisse que la musique : les deux sont dites
+  avec le résultat. L'option s'exclut avec « Garder mes réactions » et ne touche pas au montage des réactions.
   Deux réglages de volume : la musique est ramenée au même niveau d'un morceau à l'autre avant le mixage
   (`audio.levelMusic`, `MusicLevel` ; les 20 musiques de test vont de −3,9 à −18,6 LUFS), puis le montage fini est mis à
   `loudnessLufs` en mesurant le vrai rendu (`LoudnessMaster` : gain et limiteur, sur un son sans perte). Avant, les six

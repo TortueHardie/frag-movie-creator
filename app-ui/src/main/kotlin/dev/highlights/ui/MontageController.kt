@@ -222,6 +222,7 @@ internal class MontageController(private val app: AppController) {
         roundScore = montage.roundScore,
         audioBalance = montage.balance,
         gameAudio = montage.gameAudio,
+        muteVoices = montage.muteVoices,
         reactions = montage.reactions,
         // Bibliothèque : chaque musique garde son réglage « depuis le début ».
         musicFromStart = if (montage.useLibrary) null else montage.musicFromStart,
