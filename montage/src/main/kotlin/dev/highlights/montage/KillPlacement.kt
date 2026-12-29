@@ -220,8 +220,9 @@ object KillPlacement {
             MontageOrder.BUILD_UP -> {
                 val remaining = groups.sortedWith(compareByDescending<KillGroup> { it.rank }.thenBy { it.kills.first() }).toMutableList()
                 val dropIndex = cells.indexOfFirst { it.dropBeat != null }
-                // La drop : le groupe que l'utilisateur y a épinglé, sinon le meilleur qui n'a pas d'autre place imposée.
-                val onDrop = remaining.firstOrNull { it.pin == MontagePin.Drop } ?: remaining.firstOrNull { it.pin == null }
+                // La drop : le groupe que l'utilisateur y a épinglé, sinon le plus beau ([KeyShots]) qui n'a pas d'autre place
+                // imposée.
+                val onDrop = remaining.firstOrNull { it.pin == MontagePin.Drop } ?: KeyShots.sorted(remaining).firstOrNull { it.pin == null }
                 if (dropIndex >= 0 && onDrop != null) {
                     place(dropIndex, onDrop)
                     remaining -= onDrop
@@ -234,9 +235,11 @@ object KillPlacement {
                     if (index >= 0 && cells[index].group == null) place(index, g)
                     remaining -= g
                 }
-                // Accroche : le meilleur groupe restant ouvre le montage, là où le spectateur décide de rester.
+                // Accroche : le plus beau de ceux qui restent ouvre le montage, là où le spectateur décide de rester.
                 if (settings.hook && cells.size >= 3 && remaining.size >= 2 && cells[0].group == null) {
-                    place(0, remaining.removeAt(0))
+                    val opener = KeyShots.sorted(remaining).first()
+                    remaining -= opener
+                    place(0, opener)
                 }
                 // Pas de traitement particulier pour le dernier plan : l'importance croît avec la position dans la
                 // section, si bien que les meilleurs groupes restants finissent déjà le montage.

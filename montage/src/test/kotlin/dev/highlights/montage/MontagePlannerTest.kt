@@ -423,6 +423,21 @@ class MontagePlannerTest : FunSpec({
         (off.clips.first().rank < on.clips.first().rank) shouldBe true
     }
 
+    test("drop et accroche : deux kills nets plutôt qu'un triplé et un doublé lointains, mieux classés") {
+        val all = KillGrouping.groups(listOf(session(manyKills + listOf(1320, 1321))), settings)
+        val clear = all.filter { it.kills.size == 1 }.take(2).map { it.kills }
+        fun seen(view: (KillGroup) -> Double?) = all.map { g -> KillGrouping.withTraits(g, g.kills, g.kills.map { g.traitsOf(it).copy(view = view(g)) }, settings.killStyle) }
+        fun keyShots(p: MontagePlan) = listOf(p.clips.single { it.slot.dropBeat != null }, p.clips.first()).map { it.group.kills }
+
+        val p = MontagePlanner.plan(seen { if (it.kills in clear) 1.0 else 0.6 }, music(), settings)
+        check(p)
+        keyShots(p).toSet() shouldBe clear.toSet()
+        // Rien de mesuré : le triplé sur la drop, le doublé en ouverture, comme avant.
+        keyShots(MontagePlanner.plan(seen { null }, music(), settings)).map { it.size } shouldBe listOf(3, 2)
+        // Aucun kill assez net : les plus lisibles.
+        keyShots(MontagePlanner.plan(seen { if (it.kills in clear) 0.7 else 0.3 }, music(), settings)).toSet() shouldBe clear.toSet()
+    }
+
     test("le montage finit sur le meilleur groupe restant, sans règle dédiée") {
         // L'importance d'un slot croît avec sa position dans la section : les meilleurs atterrissent déjà à la fin.
         val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(manyKills, scores = { it / 2000.0 })), settings), music(), settings)

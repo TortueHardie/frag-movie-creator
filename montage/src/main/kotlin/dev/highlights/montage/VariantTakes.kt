@@ -79,16 +79,16 @@ internal object VariantTakes {
     }
 
     /**
-     * Mêmes kills, autres places : le [first]-ième suivant du classement prend la drop, les autres se mélangent entre
+     * Mêmes kills, autres places : le [first]-ième suivant du classement de la drop ([KeyShots]) la prend, les autres se mélangent entre
      * voisins de rang. Le tirage ne dépend que des kills : la version choisie après l'aperçu est refaite à l'identique.
      */
     private fun reorder(groups: List<KillGroup>, first: Int): List<KillGroup> {
         if (groups.size < 4) return groups
-        val sorted = groups.sortedByDescending { it.rank }
+        val sorted = KeyShots.sorted(groups)
         val lead = sorted[first.coerceAtMost(sorted.lastIndex)]
-        val top = sorted.first().rank
+        val top = groups.maxOf { it.rank }
         return groups.map { g ->
-            if (g === lead) g.copy(taste = g.taste + (top - g.rank) + SHUFFLE + 0.1)
+            if (g === lead) g.copy(lead = true, taste = g.taste + (top - g.rank) + SHUFFLE + 0.1)
             else g.copy(taste = g.taste + SHUFFLE * (draw(g.kills.first(), first) - 0.5))
         }
     }

@@ -67,7 +67,7 @@ object MontagePlanner {
         if (!length.fitKills) return settings.maxDuration
         val slow = settings.slowMotion
         val slowExtra = if (slow.enabled) (slow.before + slow.after) * (1 / slow.factor - 1) else Duration.ZERO
-        val best = groups.sortedByDescending { it.rank }.take(2).toSet()
+        val best = KeyShots.sorted(groups).take(2).toSet()
         val wanted = groups.fold(Duration.ZERO) { acc, g ->
             val anchor = g.kills.last()
             val reaction = g.protectedSegments.filter { it.end > anchor }.maxOfOrNull { it.end - anchor } ?: Duration.ZERO

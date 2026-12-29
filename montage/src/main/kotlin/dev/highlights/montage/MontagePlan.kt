@@ -41,6 +41,8 @@ data class KillGroup(
     val trade: Boolean = false,
     /** Préférence apprise des corrections de l'éditeur pour ce genre de groupe, en kills ([LearnedGroupTaste]). */
     val taste: Double = 0.0,
+    /** Tient la drop de cette version proposée, quel que soit son niveau (voir [VariantTakes]). */
+    val lead: Boolean = false,
     /**
      * Kills déplacés après l'inspection, à la main ([MontageConstraints.anchors]) ou par un décalage appris
      * ([KillTimingLearner]) : instant actuel → instant détecté et origine du déplacement.
@@ -58,6 +60,9 @@ data class KillGroup(
     val keeps: List<TimeRange> = emptyList(),
 ) {
     val rank: Double get() = kills.size + score / 10 + style + taste
+
+    /** Lisibilité du kill le moins visible du groupe ([KillTraits.view]) ; null si aucun n'a été regardé. */
+    val leastView: Double? get() = traits.mapNotNull { it.view }.minOrNull()
 
     /** Le plan a des repères posés à la main : ni coupe dans l'attente, ni passage vitrine pris autour. */
     val marked: Boolean get() = (cut != null && !cut.isEmpty) || skips.isNotEmpty() || keeps.isNotEmpty()
