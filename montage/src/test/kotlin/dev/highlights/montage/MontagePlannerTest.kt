@@ -446,6 +446,34 @@ class MontagePlannerTest : FunSpec({
         KillPlacement.opener(listOf(with(g[0], 1.0, 0.8), with(g[1], 0.9))).kills shouldBe g[0].kills
     }
 
+    test("accroche : un tir à la tête propre ouvre devant la rafale qui finit un ace") {
+        val base = KillGrouping.groups(listOf(session(listOf(100, 200, 300, 400))), settings)
+        fun kill(i: Int, traits: KillTraits, outcome: RoundOutcome = RoundOutcome.NONE) =
+            base[i].copy(traits = listOf(traits), outcome = outcome, style = KillGrouping.style(base[i].kills, listOf(traits), outcome, settings.killStyle))
+        // Partie du 13/12 à 23:32 : neuf balles, pas à la tête, mort aussitôt après, dernier kill d'un ace.
+        val spray = kill(0, KillTraits(shots = 9, view = 0.95), RoundOutcome(traded = true, ace = true))
+        val clean = kill(1, KillTraits(headshot = true, shots = 2, view = 1.0))
+        val burst = kill(2, KillTraits(headshot = true, shots = 7, view = 1.0))
+        val far = kill(3, KillTraits(headshot = true, shots = 1, view = 0.85))
+        (spray.rank > clean.rank) shouldBe true
+        KillPlacement.opener(listOf(spray, clean, burst, far)) shouldBe clean
+        // Le plus précis est lointain : un tir à la tête parfaitement lisible passe avant.
+        KillPlacement.opener(listOf(spray, burst, far)) shouldBe burst
+        KillPlacement.opener(listOf(spray, far)) shouldBe far
+        // Que des rafales : celle qui n'est pas payée d'une mort.
+        val plain = kill(2, KillTraits(shots = 10, view = 0.9))
+        KillPlacement.opener(listOf(spray, plain)) shouldBe plain
+        KillPlacement.opener(listOf(spray)) shouldBe spray
+    }
+
+    test("beauté d'un kill : la tête, peu de balles, le flick") {
+        KillTraits(headshot = true, shots = 1, flick = 1.0).punch shouldBe (3.0 plusOrMinus 1e-9)
+        KillTraits(headshot = true, shots = 9).punch shouldBe (1.0 plusOrMinus 1e-9)
+        KillTraits(shots = 1).punch shouldBe (0.5 plusOrMinus 1e-9)
+        KillTraits(shots = 0).punch shouldBe (0.0 plusOrMinus 1e-9)
+        KillTraits(shots = 12).punch shouldBe (0.0 plusOrMinus 1e-9)
+    }
+
     test("le montage finit sur le meilleur groupe restant, sans règle dédiée") {
         // L'importance d'un slot croît avec sa position dans la section : les meilleurs atterrissent déjà à la fin.
         val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(manyKills, scores = { it / 2000.0 })), settings), music(), settings)

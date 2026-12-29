@@ -255,11 +255,12 @@ En ligne de commande :
   le compteur), `--ability-kills` pour les garder, `--skip-ability-kills` pour les écarter.
 - **Variantes** (`variants`) : une douzaine de plans sont calculés (échelle de la grille, place de la drop) et seul le
   mieux noté est rendu, à condition de garder presque tous les clips du plan de base et de le battre nettement.
-- **Accroche** : le meilleur groupe après celui de la drop ouvre le montage (`--no-hook`) : c'est dans les premières
-  secondes que le spectateur décide de rester. Là où la lisibilité est mesurée (VALORANT, `picture`), chaque kill de ce
-  plan doit se voir nettement (0,8 sur 1) : un double kill sur deux silhouettes lointaines passait devant un kill net.
-  Aucun kill assez net : le plus lisible ouvre. Sur 17 plans d'essai (dix parties VALORANT, seules ou par deux), seules
-  les deux ouvertures sur ce double kill lointain ont changé.
+- **Accroche** (`--no-hook` pour s'en passer) : c'est dans les premières secondes que le spectateur décide de rester. Le
+  plan qui ouvre est le plus beau à regarder parmi ceux où l'ennemi se voit bien (0,8 sur 1, `picture`) : tir à la tête,
+  peu de balles, flick, et pas de mort du joueur aussitôt après. Les kills parfaitement lisibles passent d'abord : les
+  plus précis sont souvent lointains. L'ace, le clutch et la taille du combat ne comptent pas ici, le plan ne les montre
+  pas : la dernière rafale d'un ace ouvrait devant un tir à la tête de deux balles à bout portant. Dans un jeu où ni les
+  tirs à la tête ni les balles ne sont connus, le meilleur groupe après celui de la drop ouvre, comme avant.
 - **Musique depuis le début** (`cuts.fromStart`, `--from-start`, case de la fenêtre de montage retenue pour chaque
   musique dans `~/.highlights/music.json`) : le montage part du premier temps de la musique au lieu du passage le plus
   intense autour de la drop. Pour les musiques qu'on reconnaît à leur intro. Une musique peut avoir plusieurs drops
