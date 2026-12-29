@@ -30,15 +30,6 @@ object KillPlacement {
     internal const val ORDER_TOLERANCE = 0.5
 
     /**
-     * Lisibilité ([KillTraits.view]) demandée à chaque kill du plan qui ouvre. Sur 181 kills classés à l'œil, 81 des 98
-     * bien visibles l'atteignent, 11 des 40 petits ou en partie cachés, 1 des 43 cachés ; à 0,5, 31 des 40 petits passaient.
-     */
-    internal const val OPENER_VIEW = 0.8
-
-    /** Beauté ([KillGroup.punch]) d'un kill digne d'ouvrir : un tir à la tête, ou un enchaînement aussi propre. */
-    private const val OPENER_PUNCH = 1.0
-
-    /**
      * Plans d'un seul temps possibles : demandés, et un temps couvre le contexte voulu avant et après le kill (au-delà
      * de 142 BPM avec les réglages onetaps, deux temps).
      */
@@ -70,29 +61,6 @@ object KillPlacement {
     /** Les parties dans l'ordre où elles ont été jouées, pas dans celui des noms de fichiers. */
     private fun chronological(groups: List<KillGroup>): List<KillGroup> =
         groups.sortedWith(compareBy(MediaInfo.RECORDING_ORDER) { g: KillGroup -> g.media }.thenBy { it.kills.first() })
-
-    /**
-     * Groupe qui ouvre le montage, parmi [ranked] (du meilleur au moins bon) : le plus beau à regarder
-     * ([KillGroup.punch]) parmi ceux où chaque kill se voit bien, sans mort du joueur aussitôt après.
-     *
-     * Le rang ne convient pas : il compte ce que le plan ne montre pas. Le dernier kill d'un ace (neuf balles, pas à la
-     * tête, mort juste après) ouvrait devant un tir à la tête de deux balles à bout portant (jugé « nothing impressive »
-     * par le joueur, 29/12), et un double kill sur deux silhouettes minuscules devant un kill net. Les kills parfaitement
-     * lisibles d'abord : les plus précis sont souvent des cibles lointaines.
-     *
-     * Ni tête ni balles connues (autre jeu) : le meilleur rang assez lisible. Aucun d'assez lisible : le plus lisible.
-     */
-    internal fun opener(ranked: List<KillGroup>): KillGroup {
-        fun seen(limit: Double) = ranked.filter { (it.leastView ?: 1.0) >= limit }
-        val clear = seen(OPENER_VIEW).ifEmpty { return ranked.maxBy { it.leastView ?: 0.0 } }
-        if (ranked.none { g -> g.traits.any { it.headshot || it.shots != null } }) return clear.first()
-        // [KillGroup.taste] : préférences apprises, et le tirage qui donne une autre ouverture aux autres versions.
-        fun best(groups: List<KillGroup>) = groups.maxByOrNull { it.punch + it.taste }
-        for (limit in listOf(1.0, OPENER_VIEW)) {
-            best(seen(limit).filter { !it.outcome.traded && it.punch >= OPENER_PUNCH })?.let { return it }
-        }
-        return best(clear.filter { !it.outcome.traded }) ?: best(clear)!!
-    }
 
     private class Cell(var startBeat: Int, var endBeat: Int, val section: Int, val dropBeat: Int?, val held: Boolean = false) {
         var group: KillGroup? = null
@@ -252,8 +220,9 @@ object KillPlacement {
             MontageOrder.BUILD_UP -> {
                 val remaining = groups.sortedWith(compareByDescending<KillGroup> { it.rank }.thenBy { it.kills.first() }).toMutableList()
                 val dropIndex = cells.indexOfFirst { it.dropBeat != null }
-                // La drop : le groupe que l'utilisateur y a épinglé, sinon le meilleur qui n'a pas d'autre place imposée.
-                val onDrop = remaining.firstOrNull { it.pin == MontagePin.Drop } ?: remaining.firstOrNull { it.pin == null }
+                // La drop : le groupe que l'utilisateur y a épinglé, sinon le plus beau ([KeyShots]) qui n'a pas d'autre place
+                // imposée.
+                val onDrop = remaining.firstOrNull { it.pin == MontagePin.Drop } ?: KeyShots.sorted(remaining).firstOrNull { it.pin == null }
                 if (dropIndex >= 0 && onDrop != null) {
                     place(dropIndex, onDrop)
                     remaining -= onDrop
@@ -266,9 +235,9 @@ object KillPlacement {
                     if (index >= 0 && cells[index].group == null) place(index, g)
                     remaining -= g
                 }
-                // Accroche : un beau kill bien visible ouvre le montage, là où le spectateur décide de rester.
+                // Accroche : le plus beau de ceux qui restent ouvre le montage, là où le spectateur décide de rester.
                 if (settings.hook && cells.size >= 3 && remaining.size >= 2 && cells[0].group == null) {
-                    val opener = opener(remaining)
+                    val opener = KeyShots.sorted(remaining).first()
                     remaining -= opener
                     place(0, opener)
                 }

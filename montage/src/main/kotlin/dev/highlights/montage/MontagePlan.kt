@@ -41,6 +41,8 @@ data class KillGroup(
     val trade: Boolean = false,
     /** Préférence apprise des corrections de l'éditeur pour ce genre de groupe, en kills ([LearnedGroupTaste]). */
     val taste: Double = 0.0,
+    /** Tient la drop de cette version proposée, quel que soit son niveau (voir [VariantTakes]). */
+    val lead: Boolean = false,
     /**
      * Kills déplacés après l'inspection, à la main ([MontageConstraints.anchors]) ou par un décalage appris
      * ([KillTimingLearner]) : instant actuel → instant détecté et origine du déplacement.
@@ -61,12 +63,6 @@ data class KillGroup(
 
     /** Lisibilité du kill le moins visible du groupe ([KillTraits.view]) ; null si aucun n'a été regardé. */
     val leastView: Double? get() = traits.mapNotNull { it.view }.minOrNull()
-
-    /**
-     * Beauté de ce que le plan montre, sans ce qui n'est que contexte (ace, clutch, importance du combat entier) :
-     * moyenne de [KillTraits.punch] sur ses kills, plus un demi par kill enchaîné.
-     */
-    val punch: Double get() = if (traits.isEmpty()) 0.0 else traits.map { it.punch }.average() + (kills.size - 1) * 0.5
 
     /** Le plan a des repères posés à la main : ni coupe dans l'attente, ni passage vitrine pris autour. */
     val marked: Boolean get() = (cut != null && !cut.isEmpty) || skips.isNotEmpty() || keeps.isNotEmpty()
@@ -111,24 +107,11 @@ data class KillTraits(
     /** Un seul tir, à la tête : le kill des edits « onetaps ». */
     val oneTap: Boolean get() = headshot && shots == 1
 
-    /**
-     * Beauté du geste, de 0 (rafale au corps) à 3 (one tap en flick) : tir à la tête, peu de balles, flick. Peu de balles
-     * sans la tête compte pour moitié : souvent un ennemi déjà entamé, ou une balle manquée par le compteur.
-     */
-    val punch: Double
-        get() {
-            val precision = shots?.takeIf { it >= 1 }?.let { (1 - (it - 1) / SPRAY).coerceAtLeast(0.0) } ?: 0.0
-            return (if (headshot) 1 + precision else precision / 2) + flick
-        }
-
     companion object {
         val NONE = KillTraits()
 
         /** Flick assez net pour faire d'un plan un plan fort (ralenti, pour qu'on le voie). */
         const val STRONG_FLICK = 0.5
-
-        /** Balles après la première à partir desquelles un kill n'est plus qu'une rafale. */
-        private const val SPRAY = 5.0
     }
 }
 

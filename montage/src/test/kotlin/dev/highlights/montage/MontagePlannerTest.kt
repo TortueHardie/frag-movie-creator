@@ -423,55 +423,19 @@ class MontagePlannerTest : FunSpec({
         (off.clips.first().rank < on.clips.first().rank) shouldBe true
     }
 
-    test("accroche : un kill net ouvre plutôt qu'un double kill lointain, mieux classé") {
-        val times = manyKills + listOf(1320, 1321)
-        val all = KillGrouping.groups(listOf(session(times)), settings)
-        val clear = all.indexOfFirst { it.kills.size == 1 }
-        // Un triplé (il prend la drop) et un doublé, tous les kills petits, sauf un kill seul bien visible.
-        fun seen(view: (Int) -> Double?) = all.mapIndexed { i, g -> KillGrouping.withTraits(g, g.kills, g.kills.map { g.traitsOf(it).copy(view = view(i)) }, settings.killStyle) }
+    test("drop et accroche : deux kills nets plutôt qu'un triplé et un doublé lointains, mieux classés") {
+        val all = KillGrouping.groups(listOf(session(manyKills + listOf(1320, 1321))), settings)
+        val clear = all.filter { it.kills.size == 1 }.take(2).map { it.kills }
+        fun seen(view: (KillGroup) -> Double?) = all.map { g -> KillGrouping.withTraits(g, g.kills, g.kills.map { g.traitsOf(it).copy(view = view(g)) }, settings.killStyle) }
+        fun keyShots(p: MontagePlan) = listOf(p.clips.single { it.slot.dropBeat != null }, p.clips.first()).map { it.group.kills }
 
-        val p = MontagePlanner.plan(seen { if (it == clear) 1.0 else 0.6 }, music(), settings)
+        val p = MontagePlanner.plan(seen { if (it.kills in clear) 1.0 else 0.6 }, music(), settings)
         check(p)
-        p.clips.first().group.kills shouldBe all[clear].kills
-        // Rien de mesuré : le double kill ouvre, comme avant.
-        MontagePlanner.plan(seen { null }, music(), settings).clips.first().group.kills.size shouldBe 2
-        // Aucun kill assez net : le plus lisible.
-        MontagePlanner.plan(seen { if (it == clear) 0.7 else 0.3 }, music(), settings).clips.first().group.kills shouldBe all[clear].kills
-    }
-
-    test("accroche : un double kill dont un seul kill est net n'ouvre pas") {
-        val g = KillGrouping.groups(listOf(session(listOf(100, 101, 300))), settings).sortedByDescending { it.kills.size }
-        fun with(g: KillGroup, vararg views: Double) = g.copy(traits = views.map { KillTraits(view = it) })
-        KillPlacement.opener(listOf(with(g[0], 1.0, 0.4), with(g[1], 0.9))).kills shouldBe g[1].kills
-        KillPlacement.opener(listOf(with(g[0], 1.0, 0.8), with(g[1], 0.9))).kills shouldBe g[0].kills
-    }
-
-    test("accroche : un tir à la tête propre ouvre devant la rafale qui finit un ace") {
-        val base = KillGrouping.groups(listOf(session(listOf(100, 200, 300, 400))), settings)
-        fun kill(i: Int, traits: KillTraits, outcome: RoundOutcome = RoundOutcome.NONE) =
-            base[i].copy(traits = listOf(traits), outcome = outcome, style = KillGrouping.style(base[i].kills, listOf(traits), outcome, settings.killStyle))
-        // Partie du 13/12 à 23:32 : neuf balles, pas à la tête, mort aussitôt après, dernier kill d'un ace.
-        val spray = kill(0, KillTraits(shots = 9, view = 0.95), RoundOutcome(traded = true, ace = true))
-        val clean = kill(1, KillTraits(headshot = true, shots = 2, view = 1.0))
-        val burst = kill(2, KillTraits(headshot = true, shots = 7, view = 1.0))
-        val far = kill(3, KillTraits(headshot = true, shots = 1, view = 0.85))
-        (spray.rank > clean.rank) shouldBe true
-        KillPlacement.opener(listOf(spray, clean, burst, far)) shouldBe clean
-        // Le plus précis est lointain : un tir à la tête parfaitement lisible passe avant.
-        KillPlacement.opener(listOf(spray, burst, far)) shouldBe burst
-        KillPlacement.opener(listOf(spray, far)) shouldBe far
-        // Que des rafales : celle qui n'est pas payée d'une mort.
-        val plain = kill(2, KillTraits(shots = 10, view = 0.9))
-        KillPlacement.opener(listOf(spray, plain)) shouldBe plain
-        KillPlacement.opener(listOf(spray)) shouldBe spray
-    }
-
-    test("beauté d'un kill : la tête, peu de balles, le flick") {
-        KillTraits(headshot = true, shots = 1, flick = 1.0).punch shouldBe (3.0 plusOrMinus 1e-9)
-        KillTraits(headshot = true, shots = 9).punch shouldBe (1.0 plusOrMinus 1e-9)
-        KillTraits(shots = 1).punch shouldBe (0.5 plusOrMinus 1e-9)
-        KillTraits(shots = 0).punch shouldBe (0.0 plusOrMinus 1e-9)
-        KillTraits(shots = 12).punch shouldBe (0.0 plusOrMinus 1e-9)
+        keyShots(p).toSet() shouldBe clear.toSet()
+        // Rien de mesuré : le triplé sur la drop, le doublé en ouverture, comme avant.
+        keyShots(MontagePlanner.plan(seen { null }, music(), settings)).map { it.size } shouldBe listOf(3, 2)
+        // Aucun kill assez net : les plus lisibles.
+        keyShots(MontagePlanner.plan(seen { if (it.kills in clear) 0.7 else 0.3 }, music(), settings)).toSet() shouldBe clear.toSet()
     }
 
     test("le montage finit sur le meilleur groupe restant, sans règle dédiée") {

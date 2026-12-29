@@ -48,8 +48,8 @@ data class MontageSettings(
     val reactions: Boolean = false,
     val order: MontageOrder = MontageOrder.BUILD_UP,
     /**
-     * Accroche : un beau kill (tête, peu de balles, flick) où l'on voit bien l'ennemi ouvre le montage ; quand rien de
-     * cela n'est connu, le deuxième meilleur groupe (le meilleur reste pour la drop). Sans ça, les premières
+     * Accroche : le deuxième plus beau groupe (le plus beau reste pour la drop) ouvre le montage : tir à la tête, peu de
+     * balles, ennemi bien visible. Sans ça, les premières
      * secondes tombent sur un clip quelconque, là où se joue l'essentiel de la rétention.
      */
     val hook: Boolean = true,
