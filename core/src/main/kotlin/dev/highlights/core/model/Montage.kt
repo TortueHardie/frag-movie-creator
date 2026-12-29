@@ -722,10 +722,10 @@ data class KillPicture(
     val region: CropRegion = CropRegion(0.38, 0.25, 0.24, 0.47),
     /** Teinte du contour, en degrés (0 : rouge ; réglage daltonien de VALORANT : jaune vers 60, violet vers 290). */
     val hue: Double = 0.0,
-    /** Contour, en pour mille de la zone, en dessous duquel on ne voit pas l'ennemi… */
-    val from: Double = 0.7,
+    /** Contour, en pour mille pondéré par la distance au réticule, en dessous duquel on ne voit pas l'ennemi… */
+    val from: Double = 2.0,
     /** … et à partir duquel on le voit bien. */
-    val to: Double = 4.0,
+    val to: Double = 30.0,
     /** Les kills où l'ennemi ne se voit pas du tout sont écartés tant qu'il en reste au moins autant ; 0 : jamais écartés. */
     val dropHiddenAbove: Int = 10,
 ) {
