@@ -6,8 +6,8 @@ package dev.highlights.montage
  * 1. plusieurs one taps à la tête d'affilée ;
  * 2. plusieurs tirs à la tête propres ([CLEAN_SHOTS] balles au plus chacun) ;
  * 3. un one tap à la tête ;
- * 4. plusieurs tirs à la tête dont un moins propre ;
- * 5. un tir à la tête propre ;
+ * 4. un tir à la tête propre ;
+ * 5. plusieurs tirs à la tête moins propres ;
  * 6. un autre tir à la tête ;
  * 7. un double kill sans tir à la tête ;
  * 8. le reste : une rafale.
@@ -30,8 +30,8 @@ object KeyShots {
     private const val ONE_TAPS = 7
     private const val CLEAN_STREAK = 6
     private const val ONE_TAP = 5
-    private const val HEADSHOT_STREAK = 4
-    private const val CLEAN = 3
+    private const val CLEAN = 4
+    private const val HEADSHOT_STREAK = 3
     private const val HEADSHOT = 2
     private const val MULTI = 1
     private const val REST = 0
@@ -45,8 +45,8 @@ object KeyShots {
             multi && g.traits.isNotEmpty() && g.traits.all(::clean) -> CLEAN_STREAK
             // Double kill mêlé : il vaut au moins son plus beau kill.
             g.traits.any { it.oneTap } -> ONE_TAP
-            multi && g.traits.isNotEmpty() && g.traits.all { it.headshot } -> HEADSHOT_STREAK
             g.traits.any(::clean) -> CLEAN
+            multi && g.traits.isNotEmpty() && g.traits.all { it.headshot } -> HEADSHOT_STREAK
             g.traits.any { it.headshot } -> HEADSHOT
             multi -> MULTI
             else -> REST
@@ -61,7 +61,7 @@ object KeyShots {
      */
     private fun worth(g: KillGroup): Double {
         val level = level(g)
-        return if (level in HEADSHOT..CLEAN && (g.leastView ?: 1.0) < 1.0) MULTI + level / 4.0 else level.toDouble()
+        return if (g.kills.size == 1 && level in HEADSHOT..CLEAN && (g.leastView ?: 1.0) < 1.0) MULTI + level / 8.0 else level.toDouble()
     }
 
     /** Balles par kill ; inconnues : derrière les autres. */

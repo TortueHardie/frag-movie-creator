@@ -257,8 +257,8 @@ En ligne de commande :
   mieux noté est rendu, à condition de garder presque tous les clips du plan de base et de le battre nettement.
 - **Drop et accroche** : le plus beau groupe tombe sur la drop, le deuxième ouvre le montage (`--no-hook` pour s'en
   passer), là où le spectateur décide de rester. L'ordre est celui du joueur (`KeyShots`) : plusieurs one taps à la tête
-  d'affilée, plusieurs tirs à la tête propres (3 balles au plus), un one tap à la tête, plusieurs tirs à la tête moins
-  propres, un tir à la tête propre, un autre tir à la tête, un double kill sans tir à la tête, le reste. Un flick franc fait gagner un niveau. L'ace, le clutch et
+  d'affilée, plusieurs tirs à la tête propres (3 balles au plus), un one tap à la tête, un tir à la tête propre, plusieurs
+  tirs à la tête moins propres, un autre tir à la tête, un double kill sans tir à la tête, le reste. Un flick franc fait gagner un niveau. L'ace, le clutch et
   la taille du combat ne départagent que deux kills du même niveau, avant le nombre
   de balles : le plan ne les montre pas. Un ennemi mal visible
   (sous 0,8 sur 1, `picture`) ou une mort du joueur aussitôt après passe derrière tout le reste ; un tir à la tête
