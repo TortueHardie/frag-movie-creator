@@ -172,8 +172,13 @@ En ligne de commande :
   (`killStyle.pictureBonus`), un kill dans une fumée ou derrière un mur en perd autant : il n'ouvre plus le montage et ne
   tombe plus sur la drop. Un kill où l'ennemi ne se voit pas du tout est écarté tant qu'il en reste 10 autres
   (`dropHiddenAbove`) ; il reste dans la liste de l'éditeur, et un kill gardé, épinglé ou posé à la main n'est jamais
-  écarté. Mesuré sur 55 kills d'une seule partie (12/12) classés à l'œil : le contour sépare les lisibles des autres 92
-  fois sur 100 ; aucun des 30 lisibles n'était à zéro, 14 des 25 autres si. Réglage daltonien : `hue` (jaune vers 60,
+  écarté. Le rouge compte selon sa distance au réticule (la flamme de l'arme, un viseur rouge ou un mur orangé remplissaient
+  la zone sans que l'ennemi y soit) et l'image la plus parlante l'emporte (l'effet d'un skin cache la cible dès qu'elle
+  tombe). Mesuré sur 181 kills de dix enregistrements classés à l'œil, réglé sur cinq (69 kills bien visibles ou cachés) et
+  vérifié sur les cinq autres (72) : un kill bien visible y passe devant un kill caché 96 fois sur 100 (86 avant) ; 1 caché
+  sur 27 noté bien visible (4 avant), 3 bien visibles sur 45 notés invisibles (6 avant). Restent trompeurs : une flamme qui
+  passe une image près du réticule, un effet rouge plein cadre. N'en garder que le rouge présent sur plusieurs images a été
+  essayé : cela perdait plus de vrais kills. Réglage daltonien : `hue` (jaune vers 60,
   violet vers 290). Coupé pour les montages des morts et des réactions.
 - **Raccords sur la pose de l'arme** (`matchCut`) : la même pose de l'arme de part et d'autre d'une coupe, l'arme reste
   en place et seul le décor change. Deux poses selon le jeu (`pose`) :

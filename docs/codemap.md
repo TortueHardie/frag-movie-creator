@@ -100,6 +100,8 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
   (nouvelle ligne à la place d'une effacée) ; `planReview(lineLife)` propage l'instant d'apparition sur les images clés (`Review.origins`, `FeedTracker.known(firsts)`).
   HD revérifiée le 22/11 sur 3 clips Outplayed réels 21:9 (`verite/valorant/Valorant_01-*.yaml`, `output/revue/valorant-hd/`) : `minHeight` 30, `minFill` 0,12.
   Partie entière 3440x1440 (23/11, `verite/valorant/FTHR_*.yaml`) : `maxInside` 0,42 (intérieur du cadre à `insideMargin` du bord : lampes et néons jaunes écartés, `FeedReader.inside`).
+  Emplacements des lignes (29/12) : `slots: FeedSlots(top, pitch, height, tolerance)` en px de référence depuis le haut de la zone, `FeedSlots.holds` dans `FeedReader.frameOf` ;
+  écarte le panneau « ÉLIMINÉ PAR » (faux kills et fausses morts). null par défaut, posé dans valorant.yaml (`killfeed`, `kill-confirm`, `headshot-icon`) ; sans effet en `solid` ni en `outline`.
 - `KillfeedOutline.kt` — mode **`outline`** du `killfeed` (CS2, profil cs2.yaml) : `OutlineParams`, `OutlineReader` (ligne entière
   encadrée de la couleur du joueur = kill, fond plein = mort ; paires de traits finissant au même bord droit, `bridge` 16),
   `RowReader` (interface commune avec `FeedReader`). `FeedTracker(newLineGrowth)` : rapprochement par hauteur et ligne qui
@@ -245,7 +247,7 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
 - `CameraMotion.kt` : `CameraMotion.measure` (rotation de la caméra sur chaque plan, décodage 256 px, `FlickMeter.motions`) → `MotionTrack` ; `VectorBlur.sigmas/sourceAt/filters` (flou orienté `gblur@vbN` piloté par `sendcmd`) ; mesuré dans `KillMontageExporter` en même temps que la pré-découpe, passé par `MontageRenderRequest.motion`.
 - `SourceFrames.kt` : `SourceFrames.read` (plusieurs `FrameZoneSpec` d'une portion de source en un décodage : `split` + `pad` + `vstack`, mêmes octets que zone par zone), `PARALLELISM` (4 décodages courts à la fois, mesuré sur de vraies soirées).
 - `InspectionCache.kt` : inspections gardées d'un montage à l'autre (`<workDir>/cache/kills`, un `.json.gz` par capture, oublié si taille/date changent) : `kill/putKill` (KillInspector), `aim/putAim` (MatchCutter, poses en doubles bruts), clés = tout ce dont la mesure dépend ; `VERSION` à incrémenter si KillInspector ou MatchCutter changent.
-- `PictureInspector.kt` : ennemi visible au kill (`MontageSettings.picture: KillPicture`, `KillTraits.view` 0..1, `outline`/`view`), appelé après `KillInspector` + `split` ; rang par `KillGrouping.style`
+- `PictureInspector.kt` : ennemi visible au kill (`MontageSettings.picture: KillPicture`, `KillTraits.view` 0..1, `outline` pondéré par `weights` autour du réticule, image la plus parlante, `view`), appelé après `KillInspector` + `split` ; rang par `KillGrouping.style`
   (`KillStyle.pictureBonus`) ; `withoutHidden` écarte les groupes à zéro s'il en reste `dropHiddenAbove` (jamais `kept`/`marked`, ni avec `onlyKills`, `layout`, `intents`) ; gardé dans `InspectionCache` (`picture/putPicture`). Tests `PictureInspectorTest`.
 - `ClipTones.kt` : couleurs par plan (`measure` au kill sur la capture d'origine, `adapt(ColorBoost, Tone)`, `ColorBoost.adapt`) → `MontageRenderRequest.tones`. `MusicLevel.kt` : niveau de la musique avant mixage (`audio.levelMusic`).
 - `Lookalikes.kt` : `alike` (même moment d'une partie, `varietyGap`), `spread` (kills posés sur les repères) ; `VariantTakes.kt` : `Take` (BASE, CONTRAST, OTHER_DROP), `DropCandidates` → `MontageVariants.distinct`.

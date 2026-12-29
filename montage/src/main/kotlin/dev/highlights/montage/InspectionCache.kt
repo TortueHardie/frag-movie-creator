@@ -85,7 +85,7 @@ class InspectionCache(private val dir: Path) {
     }
 
     /** Les seuils n'y sont pas : ils se relisent sur la mesure gardée. */
-    private fun pictureKey(kill: Duration, settings: KillPicture) = digest("${kill.inWholeNanoseconds}|${settings.region}|${settings.hue}")
+    private fun pictureKey(kill: Duration, settings: KillPicture) = digest("$PICTURE|${kill.inWholeNanoseconds}|${settings.region}|${settings.hue}")
 
     /** Écrit les captures dont une mesure a changé. Un échec n'empêche pas le montage : on remesurera la prochaine fois. */
     fun flush() {
@@ -155,6 +155,9 @@ class InspectionCache(private val dir: Path) {
     companion object {
         /** À incrémenter quand le calcul de [KillInspector] ou de [MatchCutter] change : les mesures gardées sont refaites. */
         const val VERSION = 1
+
+        /** Idem pour [PictureInspector] seul : les autres mesures, plus longues, restent bonnes. */
+        private const val PICTURE = 2
 
         private val json = Json { ignoreUnknownKeys = true }
 

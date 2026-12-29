@@ -3,6 +3,7 @@ package dev.highlights.montage
 import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegService
 import dev.highlights.core.ffmpeg.StdoutHandler
+import dev.highlights.core.model.CropRegion
 import dev.highlights.core.model.KillPicture
 import dev.highlights.core.model.MediaInfo
 import dev.highlights.core.model.MontageSettings
@@ -17,6 +18,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
 import kotlin.io.path.isRegularFile
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.time.Duration
@@ -29,8 +31,12 @@ private val log = KotlinLogging.logger {}
  * nulle derrière une fumée, un mur ou un flash, faible quand la cible est minuscule. Un quart des kills d'une partie
  * VALORANT ne montrent rien de lisible, et rien ne les empêchait d'ouvrir le montage ou de tomber sur la drop.
  *
- * Mesuré sur 55 kills de la partie du 12/12 classés à l'œil (30 lisibles, 25 non) : un kill lisible a plus de contour
- * qu'un kill illisible 92 fois sur 100. La luminosité et le détail de l'image ne les séparaient pas (47 et 53).
+ * Chaque pixel compte selon sa distance au réticule : la flamme de l'arme, un viseur rouge, un mur orangé ou l'ultime
+ * d'un coéquipier remplissaient la zone sans que l'ennemi y soit. L'image la plus parlante l'emporte, pas la médiane :
+ * l'effet d'un skin cache la cible dès qu'elle tombe.
+ *
+ * Mesuré sur 181 kills de dix enregistrements classés à l'œil, réglé sur cinq et vérifié sur les cinq autres : un kill
+ * bien visible y passe devant un kill caché 96 fois sur 100 (86 avec la médiane de toute la zone).
  */
 class PictureInspector(private val ffmpeg: FfmpegService, private val cache: InspectionCache? = null) {
 
@@ -58,11 +64,12 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
         return result
     }
 
-    /** Contour visible (pour mille de la zone) : médiane des images autour du kill ; null si la capture ne se lit pas. */
+    /** Contour visible (pour mille, voir [outline]) : la plus parlante des images autour du kill ; null si la capture ne se lit pas. */
     private suspend fun measure(media: MediaInfo, kill: Duration, picture: KillPicture): Double? {
         val start = (kill - BEFORE).coerceAtLeast(Duration.ZERO)
         val r = picture.region
         fun n(v: Double) = String.format(Locale.ROOT, "%.4f", v)
+        val weights = weights(r, media.video?.let { it.width.toDouble() / it.height } ?: (16.0 / 9))
         val shares = mutableListOf<Double>()
         try {
             ffmpeg.run(
@@ -77,7 +84,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
                 StdoutHandler.Binary { input ->
                     val bytes = input.readAllBytes()
                     val size = WIDTH * HEIGHT * 3
-                    for (f in 0 until bytes.size / size) shares += outline(bytes, f * size, size, picture.hue)
+                    for (f in 0 until bytes.size / size) shares += outline(bytes, f * size, picture.hue, weights)
                 },
             )
         } catch (e: CancellationException) {
@@ -85,7 +92,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
         } catch (e: Exception) {
             log.warn { "Image du kill ${Durations.format(kill)} de ${media.path.fileName} illisible : ${e.message}" }
         }
-        return shares.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+        return shares.maxOrNull()
     }
 
     companion object {
@@ -100,12 +107,25 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
 
         /** Couleur franche et assez claire : le contour, pas un mur orangé ou une ombre. */
         private const val MIN_VALUE = 110
-        private const val MIN_SATURATION = 0.6
+        private const val MIN_SATURATION = 0.7
 
-        /** Part (pour mille) des pixels de la couleur du contour, de teinte [hue] à [HUE_TOLERANCE] degrés près. */
-        internal fun outline(pixels: ByteArray, from: Int, size: Int, hue: Double): Double {
-            var count = 0
-            for (i in from until from + size step 3) {
+        /** Étendue de la cible autour du réticule (écart type, en hauteurs d'écran) : la même en 16:9 et en 21:9. */
+        private const val SPREAD = 0.07
+
+        /** Poids de chaque pixel de la zone [region] lue : en cloche autour du réticule (centre de l'écran), de somme 1. */
+        internal fun weights(region: CropRegion, aspect: Double, width: Int = WIDTH, height: Int = HEIGHT): DoubleArray {
+            fun bell(d: Double) = exp(-(d / SPREAD) * (d / SPREAD) / 2)
+            val xs = DoubleArray(width) { bell((region.x + (it + 0.5) / width * region.width - 0.5) * aspect) }
+            val ys = DoubleArray(height) { bell(region.y + (it + 0.5) / height * region.height - 0.5) }
+            val sum = xs.sum() * ys.sum()
+            return DoubleArray(width * height) { xs[it % width] * ys[it / width] / sum }
+        }
+
+        /** Part (pour mille, pondérée par [weights]) des pixels de la couleur du contour, de teinte [hue] à [HUE_TOLERANCE] degrés près. */
+        internal fun outline(pixels: ByteArray, from: Int, hue: Double, weights: DoubleArray): Double {
+            var share = 0.0
+            for (p in weights.indices) {
+                val i = from + 3 * p
                 val r = pixels[i].toInt() and 0xFF
                 val g = pixels[i + 1].toInt() and 0xFF
                 val b = pixels[i + 2].toInt() and 0xFF
@@ -118,16 +138,16 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
                     g -> 2 + (b - r) / delta
                     else -> 4 + (r - g) / delta
                 }
-                if (abs((h - hue + 540).mod(360.0) - 180) < HUE_TOLERANCE) count++
+                if (abs((h - hue + 540).mod(360.0) - 180) < HUE_TOLERANCE) share += weights[p]
             }
-            return count * 3000.0 / size
+            return share * 1000
         }
 
-        private const val HUE_TOLERANCE = 13.0
+        private const val HUE_TOLERANCE = 10.0
 
         /**
-         * Sans les groupes où l'ennemi ne se voit à aucun kill, quand assez d'autres restent : sur 55 kills classés à
-         * l'œil, aucun des 30 lisibles n'était dans ce cas, 14 des 25 autres si. Sinon les moins bons servent, les
+         * Sans les groupes où l'ennemi ne se voit à aucun kill, quand assez d'autres restent : sur 181 kills classés à
+         * l'œil, 3 des 98 bien visibles étaient dans ce cas, 34 des 43 cachés. Sinon les moins bons servent, les
          * derniers au classement : un montage trop court vaut moins. Ce que l'utilisateur garde ou marque reste toujours.
          */
         fun withoutHidden(groups: List<KillGroup>, picture: KillPicture): List<KillGroup> {

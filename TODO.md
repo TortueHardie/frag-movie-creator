@@ -22,8 +22,8 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 ## À valider sur de vraies données
 
 - [ ] `perClip` (2,5 s) et `min` (12 s) de `montage.length`.
-- [ ] Ennemi visible au kill (`picture`) : seuils mesurés sur une seule partie VALORANT ; autres cartes, autres couleurs de
-  contour, autres jeux (pas de contour coloré ailleurs) à mesurer.
+- [ ] Ennemi visible au kill (`picture`) : mesuré sur dix enregistrements VALORANT, contour rouge en 3440x1440 ; autres couleurs de
+  contour, 16:9, autres jeux (pas de contour coloré ailleurs) à mesurer.
 - [ ] Goûts appris (choix de variantes, corrections de l'éditeur) : démontrés sur données synthétiques seulement.
 - [ ] Ressenti par musique : recueillir les réponses, vérifier que le modèle s'active.
 - [ ] Webcam réelle (OBS, fichier séparé et second flux) : calage au son, recherche « auto ».
