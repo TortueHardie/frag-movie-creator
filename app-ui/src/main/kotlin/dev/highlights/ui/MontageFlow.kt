@@ -719,7 +719,9 @@ private fun FinishingStep(montage: MontageUiState, state: UiState, actions: UiAc
                     Text(tr("ui.montage.balanceGame"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
                 }
                 Text(balanceLabel(montage.balance), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-                FlowSwitch(tr("ui.flow.reactions"), montage.reactions, tr("ui.flow.reactions.hint")) { v -> actions.updateMontage { it.copy(reactions = v) } }
+                // L'un ou l'autre : garder ses réactions au micro et couper les voix se contredisent.
+                FlowSwitch(tr("ui.flow.muteVoices"), montage.muteVoices, tr("ui.flow.muteVoices.hint")) { v -> actions.updateMontage { it.copy(muteVoices = v, reactions = it.reactions && !v) } }
+                FlowSwitch(tr("ui.flow.reactions"), montage.reactions, tr("ui.flow.reactions.hint")) { v -> actions.updateMontage { it.copy(reactions = v, muteVoices = it.muteVoices && !v) } }
                 FlowSwitch(tr("ui.flow.whoosh"), montage.whoosh) { v -> actions.updateMontage { it.copy(whoosh = v) } }
             }
             FlowCard(tr("ui.flow.texts"), Modifier.fillMaxWidth()) {

@@ -42,6 +42,14 @@ class PictureInspectorTest : FunSpec({
         (PictureInspector.view(7.7, p) in 0.4..0.6) shouldBe true
     }
 
+    test("contour vu dans une ou deux images seulement : une flamme ou un éclat, pas l'ennemi") {
+        // Mesures réelles, en pour mille : un éclat derrière une fumée, puis un ennemi que l'effet du skin cache en tombant.
+        PictureInspector.lasting(listOf(3.9, 0.0, 0.0, 0.0, 0.0)) shouldBe 0.0
+        PictureInspector.lasting(listOf(7.6, 6.4, 0.0, 0.0, 0.0)) shouldBe 0.0
+        PictureInspector.lasting(listOf(0.1, 1.0, 1.3, 12.8, 39.6)) shouldBe 39.6
+        PictureInspector.lasting(emptyList()) shouldBe null
+    }
+
     test("kills où l'ennemi ne se voit pas : écartés s'il en reste assez, jamais ceux gardés à la main") {
         val media = MediaInfo(Path("partie.mp4"), 1, 30.minutes)
         fun g(at: Int, view: Double?, forced: Boolean = false) = KillGroup(media, listOf(at.seconds), 0.5, emptyList(), emptyList(), traits = listOf(KillTraits(view = view)), forced = forced)

@@ -1,5 +1,6 @@
 package dev.highlights.pipeline
 
+import dev.highlights.core.io.AtomicFiles
 import dev.highlights.core.serialization.SerialInstant
 import dev.highlights.core.serialization.SerialPath
 import io.github.oshai.kotlinlogging.KotlinLogging
@@ -10,7 +11,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.io.path.createDirectories
-import kotlin.io.path.exists
 import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -75,7 +75,7 @@ class EveningHistory(val file: Path) {
     }
 
     private fun load(): List<EveningRecord> {
-        if (!file.exists()) return emptyList()
+        if (!AtomicFiles.exists(file)) return emptyList()
         return try {
             json.decodeFromString(Stored.serializer(), file.readText()).evenings
         } catch (e: Exception) {

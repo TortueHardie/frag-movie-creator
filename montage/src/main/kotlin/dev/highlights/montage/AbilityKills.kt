@@ -43,7 +43,19 @@ object AbilityKills {
     }
 
     /**
-     * Groupes sans leurs kills à la capacité ([ability]). Un groupe qui n'a que ça disparaît ; un multi-kill qui en
+     * Kills aussitôt payés de la mort du joueur ([MontageSettings.skipDeathWithin]). Une mort sépare toujours deux
+     * groupes : seule compte la première après le groupe. Écartés du montage seulement : statistiques et recherche
+     * passent par [KillGrouping.groups], qui les garde.
+     */
+    fun paid(groups: List<KillGroup>, settings: MontageSettings): Set<Pair<Path, Duration>> {
+        if (!settings.skipDeathWithin.isPositive()) return emptySet()
+        return groups.flatMap { g ->
+            g.diedAt?.let { died -> g.kills.filter { died - it <= settings.skipDeathWithin }.map { g.media.path to it } }.orEmpty()
+        }.toSet()
+    }
+
+    /**
+     * Groupes sans leurs kills à la capacité ([ability]) ou aussitôt payés ([paid]). Un groupe qui n'a que ça disparaît ; un multi-kill qui en
      * contient garde son importance (le combat entier était un triplé), son issue (ace, clutch) et ses autres kills.
      * [keep] : kills que l'utilisateur a choisis (forcés, épinglés), montés quoi qu'il arrive.
      */

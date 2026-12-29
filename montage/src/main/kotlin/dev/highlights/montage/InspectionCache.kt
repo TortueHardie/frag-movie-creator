@@ -157,7 +157,7 @@ class InspectionCache(private val dir: Path) {
         const val VERSION = 1
 
         /** Idem pour [PictureInspector] seul : les autres mesures, plus longues, restent bonnes. */
-        private const val PICTURE = 2
+        private const val PICTURE = 3
 
         private val json = Json { ignoreUnknownKeys = true }
 

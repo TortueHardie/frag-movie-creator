@@ -3,8 +3,10 @@ package dev.highlights.core.io
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /** Remplacement d'un fichier par sa copie temporaire, sans instant où il n'existe plus. */
 object AtomicFiles {
@@ -30,6 +32,29 @@ object AtomicFiles {
                 Thread.sleep(RETRY_DELAY_MS)
             }
         }
+    }
+
+    /**
+     * [file] existe-t-il ? `isRegularFile()` répond non dès que Windows refuse de le lire, ce qui arrive un instant pendant
+     * un remplacement : un échec isolé sur la CI, des dizaines de milliers de lectures plus tard (29/12). L'index des
+     * analyses passait alors pour absent, et l'écriture suivante l'aurait vidé. Un refus est donc redemandé, et une absence
+     * confirmée une fois avant d'y croire.
+     */
+    fun exists(file: Path): Boolean {
+        var absent = 0
+        repeat(RETRIES) {
+            try {
+                return Files.readAttributes(file, BasicFileAttributes::class.java).isRegularFile
+            } catch (e: NoSuchFileException) {
+                if (++absent >= 2) return false
+            } catch (e: AccessDeniedException) {
+                // Remplacement en cours : redemandé.
+            } catch (e: java.io.IOException) {
+                return false
+            }
+            Thread.sleep(RETRY_DELAY_MS)
+        }
+        return false
     }
 
     private const val RETRIES = 100

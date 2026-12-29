@@ -278,6 +278,17 @@ internal class MontageJobs(
         return kept.ifEmpty { groups }
     }
 
+    /** Kills aussitôt suivis de la mort du joueur écartés ([MontageSettings.skipDeathWithin]), sauf ceux que l'utilisateur a choisis ou placés. */
+    private fun withoutPaidKills(groups: List<KillGroup>, settings: MontageSettings, options: MontageOptions): List<KillGroup> {
+        val c = options.constraints
+        val chosen = c.forced + c.pins.keys + c.layout?.keys.orEmpty() + c.intents?.fixed?.values.orEmpty()
+        val paid = dev.highlights.montage.AbilityKills.paid(groups, settings)
+        val kept = dev.highlights.montage.AbilityKills.remove(groups, paid) { g, kill -> chosen.any { it.matches(g.media, kill) } }
+        val removed = groups.sumOf { it.kills.size } - kept.sumOf { it.kills.size }
+        if (removed > 0) log.info { "$removed kill(s) aussitôt suivi(s) de la mort du joueur écarté(s) du montage : ${paid.joinToString { (f, at) -> "${f.fileName}@${at.toTimecode()}" }}" }
+        return kept.ifEmpty { groups }
+    }
+
     private fun normalized(p: Path) = p.toAbsolutePath().normalize().toString().lowercase()
 
     /** Choix enregistré à côté du rapport du rendu final ([MontageChoiceRecord]). */
@@ -359,12 +370,14 @@ internal class MontageJobs(
             text = base.text.copy(enabled = options.text ?: base.text.enabled, killCounter = options.killCounter ?: base.text.killCounter, roundScore = options.roundScore ?: base.text.roundScore),
             showcase = base.showcase.copy(enabled = options.showcase ?: base.showcase.enabled),
             fastParts = base.fastParts.copy(enabled = options.fastParts ?: base.fastParts.enabled),
-            reactions = options.reactions ?: base.reactions,
+            // Sans les voix, rien ne doit s'arranger autour d'elles : ni plans prolongés, ni musique baissée.
+            reactions = (options.reactions ?: base.reactions) && !(options.muteVoices ?: base.audio.muteVoices),
             reactionMontage = if (options.reactionSpacing == false) base.reactionMontage.copy(spacing = Duration.ZERO) else base.reactionMontage,
             skipAbilityKills = options.skipAbilityKills ?: base.skipAbilityKills,
             audio = base.audio.copy(
                 balance = options.audioBalance ?: base.audio.balance,
                 game = options.gameAudio ?: base.audio.game,
+                muteVoices = options.muteVoices ?: base.audio.muteVoices,
                 loudnessLufs = platform?.loudnessLufs ?: base.audio.loudnessLufs,
             ),
         ).let {
@@ -407,7 +420,7 @@ internal class MontageJobs(
         // Montage des réactions : les réactions au micro deviennent les ancres des plans, classées par leur force.
         val reactions = if (settings.reactionMontage.enabled) reactions.findReactions(sessions, base.copy(reactionMontage = settings.reactionMontage), profile, progress.child(tr("progress.reactions"), 0.04)) else emptyList()
         val anchored = if (settings.reactionMontage.enabled) reactions.map { it.session } else sessions
-        val picked = KillGrouping.groups(anchored, settings).let { all -> options.onlyKills?.let { pick -> all.filter(pick::keeps) } ?: withoutAbilityKills(all, sessions, settings, options) }
+        val picked = KillGrouping.groups(anchored, settings).let { all -> options.onlyKills?.let { pick -> all.filter(pick::keeps) } ?: withoutAbilityKills(withoutPaidKills(all, settings, options), sessions, settings, options) }
             .let { if (settings.reactionMontage.enabled) Reactions.rescore(it, reactions) else it }
         if (settings.reactionMontage.enabled && picked.isEmpty()) throw InputException(Message("error.montage.noReactions"))
         if (options.fails == true && picked.isEmpty()) throw InputException(Message("error.montage.noDeaths"))

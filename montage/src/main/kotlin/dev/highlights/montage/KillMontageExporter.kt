@@ -73,6 +73,8 @@ data class MontageExportRequest(
     val roundScores: RoundScores = RoundScores.NONE,
     /** Webcam de chaque capture (clé : chemin de la capture) ; vide : pas d'incrustation. */
     val webcams: Map<Path, dev.highlights.core.model.WebcamFeed> = emptyMap(),
+    /** Montage sans les voix : pistes du jeu de chaque plan, posées par [KillMontageExporter.export] ([GameSound]). */
+    val gameTracks: GameTracks? = null,
 )
 
 @Serializable
@@ -183,8 +185,11 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
     private val json = Json { prettyPrint = true }
     private val clipTones = ClipTones(ffmpeg)
 
-    suspend fun export(plan: MontagePlan, request: MontageExportRequest, progress: ProgressReporter): ExportResult {
-        if (request.formats.isEmpty()) throw HighlightsException(Message("error.export.noFormat"))
+    suspend fun export(plan: MontagePlan, requested: MontageExportRequest, progress: ProgressReporter): ExportResult {
+        if (requested.formats.isEmpty()) throw HighlightsException(Message("error.export.noFormat"))
+        // Sur les captures d'origine elles aussi : l'aperçu fait entendre les mêmes pistes que le rendu final.
+        val game = if (plan.settings.audio.muteVoices && !plan.settings.reactionMontage.enabled) GameSound(ffmpeg).pick(plan, requested.audioLayout) else null
+        val request = if (game == null) requested else requested.copy(gameTracks = game, notices = requested.notices + game.notices)
         // Aperçu : même plan (même empreinte, mêmes images), réglages de rendu ramenés à l'aperçu.
         val signature = MontageVariants.signature(plan)
         // Sur les captures d'origine, avant les passages réduits : l'aperçu a les couleurs du rendu final.
@@ -247,6 +252,7 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
                     webcams = request.webcams,
                     master = !request.preview,
                     tones = tones,
+                    gameTracks = request.gameTracks,
                 ),
             )
             script.writeText(render.filterGraph)

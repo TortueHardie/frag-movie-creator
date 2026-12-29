@@ -92,7 +92,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
         } catch (e: Exception) {
             log.warn { "Image du kill ${Durations.format(kill)} de ${media.path.fileName} illisible : ${e.message}" }
         }
-        return shares.maxOrNull()
+        return lasting(shares)
     }
 
     companion object {
@@ -100,6 +100,20 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
         private val BEFORE = 250.milliseconds
         private val LENGTH = 450.milliseconds
         private const val FPS = 10
+
+        /** Contour (pour mille) au-dessus duquel l'image médiane montre quelque chose. */
+        private const val LASTING = 0.1
+
+        /**
+         * Contour retenu des images [shares] : la plus parlante, si le rouge s'y voit dans la moitié des images au moins ;
+         * zéro sinon. Un ennemi debout reste à l'écran ; une flamme, une fumée rougie ou un éclat n'en teinte qu'une ou deux.
+         * Sur les 181 kills : 39 des 43 cachés à zéro au lieu de 34 (26 sur 27 dans les parties jamais vues au réglage),
+         * pour 4 des 98 bien visibles au lieu de 3.
+         */
+        internal fun lasting(shares: List<Double>): Double? {
+            if (shares.isEmpty()) return null
+            return if (shares.sorted()[shares.size / 2] < LASTING) 0.0 else shares.max()
+        }
 
         /** Zone lue réduite à cette taille : le contour d'un ennemi éloigné y fait encore quelques pixels. */
         private const val WIDTH = 310
@@ -147,7 +161,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
 
         /**
          * Sans les groupes où l'ennemi ne se voit à aucun kill, quand assez d'autres restent : sur 181 kills classés à
-         * l'œil, 3 des 98 bien visibles étaient dans ce cas, 34 des 43 cachés. Sinon les moins bons servent, les
+         * l'œil, 4 des 98 bien visibles étaient dans ce cas, 39 des 43 cachés. Sinon les moins bons servent, les
          * derniers au classement : un montage trop court vaut moins. Ce que l'utilisateur garde ou marque reste toujours.
          */
         fun withoutHidden(groups: List<KillGroup>, picture: KillPicture): List<KillGroup> {

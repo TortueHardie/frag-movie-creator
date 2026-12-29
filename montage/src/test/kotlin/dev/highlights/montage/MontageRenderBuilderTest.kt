@@ -258,6 +258,18 @@ class MontageRenderBuilderTest : FunSpec({
         g shouldNotContain "-0.5500*("
     }
 
+    test("sans les voix : la piste du jeu de chaque plan, silence quand il n'y en a pas") {
+        val p = plan()
+        val tracks = List(p.clips.size) { if (it == 0) listOf(2) else emptyList() }
+        val g = MontageRenderBuilder.build(
+            MontageRenderRequest(p, OutputFormat.SOURCE, edit, EncoderProfile("libx264", listOf("-c:v", "libx264"), false), Path("out.mp4"), Path("f.txt"), gameTracks = GameTracks(tracks, tracks.map { 2.0 })),
+        ).filterGraph
+        g shouldContain "[0:a:2]"
+        g shouldNotContain "[1:a:"
+        // Jeu trop faible remonté : base 0,5 → 1, kill 1 → 2.
+        g shouldContain "(1.0000+1.0000*"
+    }
+
     test("enveloppes de volume évaluées sur des trames courtes : pas d'escalier audible") {
         val g = build(plan()).filterGraph
         // Chaque volume variable (jeu de chaque clip, musique) est précédé du découpage en trames de 64 échantillons.
