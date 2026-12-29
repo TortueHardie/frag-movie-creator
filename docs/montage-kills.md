@@ -170,7 +170,8 @@ En ligne de commande :
 - **Ennemi visible au kill** (`picture`, activé pour VALORANT) : le contour rouge de l'ennemi autour du réticule, juste
   avant et juste après le kill (`PictureInspector`). Un kill bien visible gagne jusqu'à 0,4 kill de rang
   (`killStyle.pictureBonus`), un kill dans une fumée ou derrière un mur en perd autant : il n'ouvre plus le montage et ne
-  tombe plus sur la drop. Un kill où l'ennemi ne se voit pas du tout est écarté tant qu'il en reste 10 autres
+  tombe plus sur la drop. Un kill où l'ennemi ne se voit pas du tout, ou dont le rouge n'apparaît que dans une ou deux images
+  sur cinq (une flamme, une fumée), est écarté tant qu'il en reste 10 autres
   (`dropHiddenAbove`) ; il reste dans la liste de l'éditeur, et un kill gardé, épinglé ou posé à la main n'est jamais
   écarté. Le rouge compte selon sa distance au réticule (la flamme de l'arme, un viseur rouge ou un mur orangé remplissaient
   la zone sans que l'ennemi y soit) et l'image la plus parlante l'emporte (l'effet d'un skin cache la cible dès qu'elle
@@ -263,7 +264,10 @@ En ligne de commande :
   de balles : le plan ne les montre pas. Un ennemi mal visible
   (sous 0,8 sur 1, `picture`) ou une mort du joueur aussitôt après passe derrière tout le reste ; un tir à la tête
   lointain, derrière ceux qu'on voit bien. Dans un jeu où ni les tirs à la tête ni les balles ne sont connus, le rang
-  décide comme avant. En ordre chronologique, la drop suit toujours le rang.
+  décide comme avant. Le plan le plus long d'avant la drop, quand il dépasse nettement les autres (1,5 fois), prend le plus
+  beau kill suivant : on le regarde autant que la drop. En ordre chronologique, le passage de la musique est choisi pour
+  qu'un des trois plus beaux kills tombe sur la drop, sinon un tir à la tête bien visible, sinon le mieux classé, sans
+  perdre de groupe ; l'ouverture, elle, reste le premier kill de la partie.
 - **Musique depuis le début** (`cuts.fromStart`, `--from-start`, case de la fenêtre de montage retenue pour chaque
   musique dans `~/.highlights/music.json`) : le montage part du premier temps de la musique au lieu du passage le plus
   intense autour de la drop. Pour les musiques qu'on reconnaît à leur intro. Une musique peut avoir plusieurs drops

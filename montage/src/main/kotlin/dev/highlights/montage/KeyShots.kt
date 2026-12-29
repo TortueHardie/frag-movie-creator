@@ -1,7 +1,7 @@
 package dev.highlights.montage
 
 /**
- * Les deux plans dont on se souvient, la drop et l'ouverture : quel groupe les mérite. L'ordre est celui du joueur
+ * Les plans dont on se souvient (la drop, l'ouverture, puis le plan tenu avant la drop) : quel groupe les mérite. L'ordre est celui du joueur
  * (29/12), qui ne regarde que ce que le plan montre :
  * 1. plusieurs one taps à la tête d'affilée ;
  * 2. plusieurs tirs à la tête propres ([CLEAN_SHOTS] balles au plus chacun) ;
@@ -63,6 +63,9 @@ object KeyShots {
         val level = level(g)
         return if (g.kills.size == 1 && level in HEADSHOT..CLEAN && (g.leastView ?: 1.0) < 1.0) MULTI + level / 8.0 else level.toDouble()
     }
+
+    /** Les groupes à la tête bien visibles et sans mort aussitôt après, du plus beau au moins beau ; vide si le jeu ne dit rien des tirs. */
+    internal fun stars(groups: List<KillGroup>): List<KillGroup> = sorted(groups.filter { level(it) >= HEADSHOT && clear(it) && !it.outcome.traded })
 
     /** Balles par kill ; inconnues : derrière les autres. */
     private fun shots(g: KillGroup): Double = g.traits.mapNotNull { it.shots }.takeIf { it.isNotEmpty() }?.average() ?: Double.MAX_VALUE

@@ -438,6 +438,33 @@ class MontagePlannerTest : FunSpec({
         keyShots(MontagePlanner.plan(seen { if (it.kills in clear) 0.7 else 0.3 }, music(), settings)).toSet() shouldBe clear.toSet()
     }
 
+    test("plan tenu avant la drop : le plus beau kill qui reste, pas une rafale mieux classée") {
+        val all = KillGrouping.groups(listOf(session(manyKills)), settings)
+        val singles = all.filter { it.kills.size == 1 }
+        // Trois tirs à la tête seulement, notés plus bas que les rafales : la drop, l'ouverture, et le plan tenu.
+        val heads = singles.sortedBy { it.rank }.take(3).map { it.kills }
+        val groups = all.map { g ->
+            KillGrouping.withTraits(g, g.kills, g.kills.map { KillTraits(headshot = g.kills in heads, shots = if (g.kills in heads) 2 else 10) }, settings.killStyle)
+        }
+        val window = listOf(CutSlot(0, 4, 0), CutSlot(4, 8, 0), CutSlot(8, 12, 0), CutSlot(12, 20, 0), CutSlot(20, 24, 1, dropBeat = 20), CutSlot(24, 28, 1), CutSlot(28, 32, 1))
+        val placed = KillPlacement.assign(window, groups.filter { it.kills.size == 1 }, music(), settings, 1, 1)
+        listOf(placed.first(), placed.single { it.first.startBeat == 12 }, placed.single { it.first.dropBeat != null }).map { it.second.kills }.toSet() shouldBe heads.toSet()
+    }
+
+    test("ordre chronologique : la drop va au plus beau kill qui peut y tomber, même devant un doublé") {
+        val chrono = settings.copy(order = MontageOrder.CHRONOLOGICAL)
+        fun drop(head: Int): List<Long> {
+            val groups = KillGrouping.groups(listOf(session(listOf(100, 200, 300, 400, 401, 500))), chrono).map { g ->
+                KillGrouping.withTraits(g, g.kills, g.kills.map { KillTraits(headshot = it == head.seconds, shots = if (it == head.seconds) 2 else 10) }, chrono.killStyle)
+            }
+            val p = MontagePlanner.plan(groups, music(), chrono)
+            check(p)
+            p.clips.map { it.group.kills.first() } shouldBe p.clips.map { it.group.kills.first() }.sorted()
+            return p.clips.single { it.slot.dropBeat != null }.group.kills.map { it.inWholeSeconds }
+        }
+        drop(300) shouldBe listOf(300L)
+    }
+
     test("le montage finit sur le meilleur groupe restant, sans règle dédiée") {
         // L'importance d'un slot croît avec sa position dans la section : les meilleurs atterrissent déjà à la fin.
         val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(manyKills, scores = { it / 2000.0 })), settings), music(), settings)

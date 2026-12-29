@@ -1,5 +1,6 @@
 package dev.highlights.core.session
 
+import dev.highlights.core.io.AtomicFiles
 import dev.highlights.core.i18n.Message
 import dev.highlights.core.InputException
 import dev.highlights.core.model.Highlight
@@ -11,7 +12,6 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.extension
-import kotlin.io.path.isRegularFile
 import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -51,11 +51,11 @@ object SessionStore {
         file.parent?.createDirectories()
         val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
         tmp.writeText(json.encodeToString(Session.serializer(), session))
-        dev.highlights.core.io.AtomicFiles.replace(tmp, file)
+        AtomicFiles.replace(tmp, file)
     }
 
     fun load(file: Path): Session {
-        if (!file.isRegularFile()) throw InputException(Message("error.session.notFound", "file" to file))
+        if (!AtomicFiles.exists(file)) throw InputException(Message("error.session.notFound", "file" to file))
         // Une vidéo passée à la place de sa session : la lire en texte épuisait la mémoire (pile d'erreur, pas de message).
         if (!file.extension.equals("json", ignoreCase = true)) {
             throw InputException(Message("error.session.notSession", "file" to file))

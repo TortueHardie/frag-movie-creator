@@ -17,6 +17,9 @@ private val log = KotlinLogging.logger {}
  * Quel groupe va dans quel créneau de la musique : longueur nécessaire, moments forts, ordre, variété.
  */
 object KillPlacement {
+    /** Longueur d'un plan, rapportée au plan médian de la montée, à partir de laquelle il est tenu. */
+    private const val LONG_SHOT = 1.5
+
     /** Recul d'importance d'un slot dont un voisin porte déjà un clip qui se ressemble. */
     private const val MONOTONY_PENALTY = 0.5
 
@@ -64,8 +67,23 @@ object KillPlacement {
 
     private class Cell(var startBeat: Int, var endBeat: Int, val section: Int, val dropBeat: Int?, val held: Boolean = false) {
         var group: KillGroup? = null
+
+        /** Place choisie pour ce que le plan montre ([KeyShots]) : elle ne s'échange pas. */
+        var key = false
         val beats: Int get() = endBeat - startBeat
         fun toSlot() = CutSlot(startBeat, endBeat, section, dropBeat, held)
+    }
+
+    /**
+     * Plan libre le plus long avant la drop, le dernier à longueur égale ; null si aucun ne dépasse nettement les autres
+     * plans libres de la montée ([LONG_SHOT]) : rien ne le distingue alors.
+     */
+    private fun longestBefore(cells: List<Cell>): Cell? {
+        val free = cells.takeWhile { it.dropBeat == null }.filter { it.group == null }
+        if (free.size < 2 || free.size == cells.size) return null
+        val longest = free.asReversed().maxBy { it.beats }
+        val usual = free.map { it.beats }.sorted()[(free.size - 1) / 2]
+        return longest.takeIf { it.beats >= usual * LONG_SHOT }
     }
 
     /** Attribue un groupe à chaque slot ; les multi-kills et réactions fusionnent des slots libres voisins. */
@@ -241,6 +259,16 @@ object KillPlacement {
                     remaining -= opener
                     place(0, opener)
                 }
+                // Le plan le plus long de la montée, tenu juste avant que tout accélère : on le regarde autant que la drop.
+                // Au rang, il allait à une rafale de dix balles sur un ennemi lointain (jugé le 29/12 : bonne longueur,
+                // mauvais kill).
+                longestBefore(cells)?.let { cell ->
+                    KeyShots.sorted(remaining).firstOrNull { need(it, section = cell.section) <= cell.beats }?.let { g ->
+                        cell.group = g
+                        cell.key = true
+                        remaining -= g
+                    }
+                }
                 // Pas de traitement particulier pour le dernier plan : l'importance croît avec la position dans la
                 // section, si bien que les meilleurs groupes restants finissent déjà le montage.
                 // Multi-kills (et plans aux bornes posées à la main) : le slot le plus important qui peut les contenir entièrement.
@@ -267,11 +295,16 @@ object KillPlacement {
             }
             MontageOrder.CHRONOLOGICAL -> {
                 // Les groupes que l'utilisateur impose d'abord, puis les meilleurs.
-                val kept = groups.sortedWith(compareByDescending<KillGroup> { it.kept }.thenByDescending { it.rank }).take(cells.size)
+                val star = KeyShots.sorted(groups).firstOrNull()
+                val kept = groups.sortedWith(compareByDescending<KillGroup> { it.kept }.thenByDescending { it === star }.thenByDescending { it.rank }).take(cells.size)
                 val ordered = chronological(kept)
                 val dropIndex = cells.indexOfFirst { it.dropBeat != null }
-                val best = kept.firstOrNull { it.pin == MontagePin.Drop } ?: kept.maxByOrNull { it.rank }
-                // Le meilleur groupe sur la drop, les autres dans l'ordre de part et d'autre : possible si chaque côté a
+                val pinned = kept.firstOrNull { it.pin == MontagePin.Drop }
+                // Joué trop tôt ou trop tard pour y tomber, le plus beau laisse la drop au suivant, tant que c'est un tir à la
+                // tête : la drop allait sinon à n'importe quel kill.
+                val stars = if (pinned != null) listOf(pinned) else KeyShots.stars(kept).ifEmpty { KeyShots.sorted(kept).take(1) }
+                var best = stars.firstOrNull()
+                // Le plus beau groupe ([KeyShots]) sur la drop, les autres dans l'ordre de part et d'autre : possible si chaque côté a
                 // assez de plans. Sinon (grille qui ne s'y prête pas), l'ordre seul, comme avant.
                 val snapshot = cells.map { Cell(it.startBeat, it.endBeat, it.section, it.dropBeat, it.held) }
                 fun sequential(from: Int, until: () -> Int, list: List<KillGroup>): Boolean {
@@ -292,13 +325,14 @@ object KillPlacement {
                 }
                 fun align(list: List<KillGroup>): Boolean {
                     val before = list.indexOf(best)
-                    if (best == null || before !in 0..dropIndex) return false
+                    val star = best
+                    if (star == null || before !in 0..dropIndex) return false
                     restore()
-                    place(dropIndex, best)
+                    place(dropIndex, star)
                     return sequential(0, ::bestAt, list.take(before)) && sequential(bestAt() + 1, { cells.size }, list.drop(before + 1))
                 }
                 var shown = ordered
-                var aligned = align(shown)
+                var aligned = stars.any { best = it; align(shown) }
                 // Épinglé sur la drop par l'utilisateur : tant qu'il n'y tombe pas, le moins bon des groupes joués avant lui
                 // (puis après) que rien n'impose lui cède sa place. Une partie jouée tard n'atteignait jamais une drop placée
                 // au premier tiers du montage.
@@ -360,7 +394,7 @@ object KillPlacement {
         val needs = Array(n) { g -> IntArray(n) { c -> need(groups[g], cells[c]) } }
         val ranks = DoubleArray(n) { groups[it].rank }
         val beats = IntArray(n) { cells[it].beats }
-        val fixed = BooleanArray(n) { it == 0 || cells[it].dropBeat != null || groups[it].pin != null || groups[it].marked }
+        val fixed = BooleanArray(n) { it == 0 || cells[it].key || cells[it].dropBeat != null || groups[it].pin != null || groups[it].marked }
         // Place de chaque groupe (indice dans [groups]) le long du montage.
         val order = IntArray(n) { it }
         fun links() = (0 until n - 1).count { compatible[order[it]][order[it + 1]] }

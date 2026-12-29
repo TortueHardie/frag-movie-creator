@@ -47,6 +47,9 @@ object MontagePlanner {
     /** Allongement de la durée visée quand elle fait perdre des clips. */
     private const val TARGET_STEP = 1.5
 
+    /** Ordre chronologique : la drop vise un des tant de plus beaux kills avant de se contenter d'un autre. */
+    private const val CHRONO_STARS = 3
+
     /**
      * Valeur d'un raccord visée sur visée, en note de montage ([MontageScorer]) : ce qu'on accepte de perdre ailleurs
      * (un kill qui arrive un peu plus tard, un passage sans kill un peu plus long) pour en gagner un.
@@ -225,13 +228,16 @@ object MontagePlanner {
             // Le meilleur, ou un groupe qui le vaut ([ORDER_TOLERANCE]) : exiger le meilleur seul envoyait la drop à 95 %
             // du montage quand il est joué en dernier, alors qu'un double kill de même valeur la tenait à 41 %. Épinglé
             // sur la drop par l'utilisateur : lui seul.
-            select { w ->
-                assigned(w)?.let { cells ->
-                    cells.size >= shown && cells.any { (slot, g) ->
-                        slot.dropBeat != null && (if (dropPinned != null) g === dropPinned else g.rank >= best.rank - ORDER_TOLERANCE)
-                    }
-                } == true
-            }
+            fun lands(w: List<CutSlot>, worthy: (KillGroup) -> Boolean) =
+                assigned(w)?.let { cells -> cells.size >= shown && cells.any { (slot, g) -> slot.dropBeat != null && worthy(g) } } == true
+            // Les plus beaux kills d'abord ([KeyShots]), puis un tir à la tête qu'on voit bien, puis le rang.
+            val stars = if (dropPinned != null) emptyList() else KeyShots.stars(groups)
+            val goals = listOfNotNull<(KillGroup) -> Boolean>(
+                { g: KillGroup -> stars.take(CHRONO_STARS).any { it === g } }.takeIf { stars.isNotEmpty() },
+                { g: KillGroup -> stars.any { it === g } }.takeIf { stars.size > CHRONO_STARS },
+            )
+            goals.firstNotNullOfOrNull { goal -> select { lands(it, goal) }.takeIf { lands(it.window, goal) } }
+                ?: select { w -> lands(w) { if (dropPinned != null) it === dropPinned else it.rank >= best.rank - ORDER_TOLERANCE } }
         } else {
             select()
         }

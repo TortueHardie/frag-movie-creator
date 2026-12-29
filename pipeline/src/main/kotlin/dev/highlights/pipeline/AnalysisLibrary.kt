@@ -1,5 +1,6 @@
 package dev.highlights.pipeline
 
+import dev.highlights.core.io.AtomicFiles
 import com.charleskorn.kaml.YamlList
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
@@ -22,10 +23,8 @@ import java.security.MessageDigest
 import java.time.Instant
 import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
-import kotlin.io.path.exists
 import kotlin.io.path.fileSize
 import kotlin.io.path.getLastModifiedTime
-import kotlin.io.path.isRegularFile
 import kotlin.io.path.moveTo
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -81,7 +80,7 @@ class AnalysisLibrary(val file: Path) {
             e.copy(events = countEvents(session), eventsCountedAt = modified, duration = session.media.duration)
         }
         if (changed) runCatching { save(fresh) }.onFailure { log.warn(it) { "Mémoire des analyses non mise à jour ($file)" } }
-        fresh.filter { it.sessionFile.isRegularFile() }.sortedByDescending { it.analyzedAt }
+        fresh.filter { AtomicFiles.exists(it.sessionFile) }.sortedByDescending { it.analyzedAt }
     }
 
     /** Analyse réutilisable pour [source] tel qu'il est sur le disque, avec ce profil et ces réglages. */
@@ -89,14 +88,14 @@ class AnalysisLibrary(val file: Path) {
         val (size, modified) = stamp(source) ?: return null
         load().firstOrNull {
             it.source == key(source) && it.profileId == profileId && it.fingerprint == fingerprint &&
-                it.sizeBytes == size && it.modifiedAtMillis == modified && it.sessionFile.isRegularFile()
+                it.sizeBytes == size && it.modifiedAtMillis == modified && AtomicFiles.exists(it.sessionFile)
         }
     }
 
     /** [source] a déjà été analysé dans son état actuel (quel que soit le profil). */
     fun contains(source: Path): Boolean = synchronized(lock) {
         val (size, modified) = stamp(source) ?: return false
-        load().any { it.source == key(source) && it.sizeBytes == size && it.modifiedAtMillis == modified && it.sessionFile.isRegularFile() }
+        load().any { it.source == key(source) && it.sizeBytes == size && it.modifiedAtMillis == modified && AtomicFiles.exists(it.sessionFile) }
     }
 
     /** Enregistre (ou remplace) l'analyse d'une capture pour un profil. */
@@ -136,7 +135,7 @@ class AnalysisLibrary(val file: Path) {
     }
 
     private fun load(): List<LibraryEntry> {
-        if (!file.exists()) return emptyList()
+        if (!AtomicFiles.exists(file)) return emptyList()
         return try {
             json.decodeFromString(LibraryIndex.serializer(), file.readText().removePrefix("﻿")).entries
         } catch (e: Exception) {
@@ -149,7 +148,7 @@ class AnalysisLibrary(val file: Path) {
         file.parent?.createDirectories()
         val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
         tmp.writeText(json.encodeToString(LibraryIndex.serializer(), LibraryIndex(entries = entries)))
-        dev.highlights.core.io.AtomicFiles.replace(tmp, file)
+        AtomicFiles.replace(tmp, file)
     }
 
     companion object {
