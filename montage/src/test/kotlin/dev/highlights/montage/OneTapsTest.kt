@@ -164,16 +164,19 @@ class OneTapsTest : FunSpec({
         (plan.duration < 10.seconds) shouldBe true
     }
 
-    test("rythme rapide : un kill aussitôt suivi de la mort du joueur est écarté") {
+    test("rythme rapide ou normal : un kill aussitôt suivi de la mort du joueur est écarté du montage") {
         val fast = MontageSettings(killOffset = Duration.ZERO, maxDuration = 60.seconds).forFast()
         val base = session(listOf(Triple(100.0, 1, true), Triple(200.0, 1, true), Triple(300.0, 1, true)))
         // Mort 0,1 s après le kill de 200 s (échange), et 3 s après celui de 300 s (il a eu le temps).
         val withDeaths = base.copy(
             timeline = base.timeline.copy(events = (base.timeline.events + event(200.1, "death") + event(303.0, "death")).sortedBy { it.at }),
         )
-        KillGrouping.groups(listOf(withDeaths), fast).flatMap { it.kills } shouldBe listOf(100.seconds, 300.seconds)
-        // Au rythme normal, l'échange reste (il recule seulement dans le classement).
-        KillGrouping.groups(listOf(withDeaths), MontageSettings(killOffset = Duration.ZERO)).sumOf { it.kills.size } shouldBe 3
+        for (s in listOf(fast, MontageSettings(killOffset = Duration.ZERO))) {
+            val groups = KillGrouping.groups(listOf(withDeaths), s)
+            // Les groupes le gardent : statistiques et recherche en dépendent.
+            groups.sumOf { it.kills.size } shouldBe 3
+            AbilityKills.remove(groups, AbilityKills.paid(groups, s)).flatMap { it.kills } shouldBe listOf(100.seconds, 300.seconds)
+        }
     }
 
     test("plans d'un temps seulement si on les demande") {

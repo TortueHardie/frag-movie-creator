@@ -70,6 +70,19 @@ class AbilityKillsTest : FunSpec({
         kept.rank shouldBe g.single().rank
     }
 
+    test("kill payé d'une mort à moins de 0,6 s : écarté du montage, gardé dans les groupes ; plus tard, il reste") {
+        // Doublé dont le second est payé 0,4 s après, kill mort 1,4 s après, kill et mort au même instant.
+        val base = session(listOf(100.0, 102.0, 300.0, 500.0))
+        val s = base.copy(timeline = base.timeline.copy(events = (base.timeline.events + listOf(102.4, 301.4, 500.0).map { event(it, "death") }).sortedBy { it.at }))
+        val g = groups(s)
+        g.flatMap { it.kills } shouldBe listOf(100.seconds, 102.seconds, 300.seconds, 500.seconds)
+        AbilityKills.remove(g, AbilityKills.paid(g, settings)).map { it.kills.single() } shouldBe listOf(100.seconds, 300.seconds)
+        AbilityKills.paid(g, settings.copy(skipDeathWithin = Duration.ZERO)) shouldBe emptySet()
+        val ref = KillRef.of(media, 500.seconds)
+        AbilityKills.remove(g, AbilityKills.paid(g, settings)) { grp, kill -> ref.matches(grp.media, kill) }.flatMap { it.kills } shouldBe
+            listOf(100.seconds, 300.seconds, 500.seconds)
+    }
+
     test("un kill choisi par l'utilisateur est monté même à la capacité") {
         val s = session(listOf(100.0, 300.0), hud = listOf(99.8))
         val g = groups(s)

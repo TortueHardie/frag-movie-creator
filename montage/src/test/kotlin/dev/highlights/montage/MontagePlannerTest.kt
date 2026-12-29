@@ -87,7 +87,8 @@ class MontagePlannerTest : FunSpec({
                 c.speeds.zipWithNext().forEach { (a, b) -> (a.range.end <= b.range.start) shouldBe true }
                 c.speeds.forEach { (it.range.start >= c.start && it.range.end <= c.end) shouldBe true }
                 c.ramps.forEach { kotlin.math.abs(it.factor - 1) shouldBe (0.0 plusOrMinus p.settings.speedRamp.maxChange + 1e-9) }
-                c.slow?.let { slow ->
+                // Un plan fini juste avant la mort du joueur reste ralenti jusqu'à sa coupe : il n'a rien d'autre à montrer.
+                c.slow?.takeIf { c.group.alive == null || it.range.end < c.end }?.let { slow ->
                     val tail = seconds(m.beatTime(c.slot.endBeat) - m.beatTime(c.slot.startBeat) - c.anchorOutput(m))
                     (tail >= seconds(slow.range.end - c.anchor) / slow.factor + seconds(p.settings.cuts.minTail) - 1e-6) shouldBe true
                 }
@@ -688,11 +689,60 @@ class MontagePlannerTest : FunSpec({
         )
     }
 
+    test("rounds : un début de round lu à l'image coupe, cinq kills sur trois rounds ne font pas un ace") {
+        // Mesuré sur « VALORANT 2026-12-13 22-07-00 » : aucun silence de 40 s entre ces kills, deux débuts de round.
+        val s = withDeaths(session(listOf(140, 153, 170, 181, 211)), listOf(130.0, 300.0))
+        KillGrouping.groups(listOf(s), settings).last().outcome.ace shouldBe true
+        val read = s.copy(timeline = s.timeline.copy(events = (s.timeline.events + listOf(159.2, 189.8).map { TimelineEvent(it.seconds, "round-start", 1.0, "teams") }).sortedBy { it.at }))
+        KillGrouping.groups(listOf(read), settings).none { it.outcome.ace } shouldBe true
+    }
+
+    test("un kill seul n'est jamais tenu plus de 8 s, même avec peu de kills pour beaucoup de musique") {
+        for (count in listOf(3, 6, 12)) {
+            val groups = KillGrouping.groups(listOf(session((1..count).map { it * 60 })), settings)
+            for (scale in MontagePlanner.SCALES) {
+                val p = runCatching { MontagePlanner.plan(groups, music(), settings, PlanVariant(scale, 0.0)) }.getOrNull() ?: continue
+                p.clips.filter { it.slot.dropBeat == null && it.kills.size == 1 }.all { it.outputLength <= 8.seconds } shouldBe true
+            }
+        }
+    }
+
     test("un kill aussitôt suivi de sa propre mort recule") {
         val groups = KillGrouping.groups(listOf(withDeaths(session(listOf(100, 400)), listOf(101.5))), settings)
         groups.map { it.outcome.traded } shouldBe listOf(true, false)
         groups[0].style shouldBe (-settings.killStyle.deathPenalty plusOrMinus 1e-9)
         (groups[0].rank < groups[1].rank) shouldBe true
+    }
+
+    test("mort juste après un kill : aucun plan ne la montre, kills sur les temps et longueurs inchangées") {
+        for (after in listOf(0.17, 0.2, 0.45, 0.9, 1.6)) {
+            val s = withDeaths(session(manyKills), manyKills.map { it + after }.filter { d -> manyKills.none { k -> k > d - after && k <= d } })
+            val p = MontagePlanner.plan(KillGrouping.groups(listOf(s), settings), music(), settings)
+            check(p)
+            p.clips.filter { !it.showcase && it.slot.dropBeat == null }.forEach { c ->
+                withClue("mort $after s après, kill ${c.anchor}, plan de ${c.beats} temps, fin ${c.end}") {
+                    c.group.diedAt?.let { (c.end < it) shouldBe true }
+                    seconds(c.toOutput(c.end)) shouldBe (seconds(c.outputLength) plusOrMinus 1e-3)
+                }
+            }
+        }
+    }
+
+    test("mort 0,2 s après le meilleur kill : la drop va à un autre, sauf s'il y est épinglé") {
+        val s = withDeaths(session(manyKills), listOf(186.2))
+        val groups = KillGrouping.groups(listOf(s), settings)
+        val best = groups.maxBy { it.rank }
+        best.diedAt shouldBe 186.2.seconds
+        fun onDrop(g: List<KillGroup>) = MontagePlanner.plan(g, music(), settings).clips.first { it.slot.dropBeat != null }.group
+        (onDrop(groups).kills == best.kills) shouldBe false
+        onDrop(groups.map { if (it === best) it.copy(pin = MontagePin.Drop) else it }).kills shouldBe best.kills
+    }
+
+    test("mort après une coupe posée à la main : la fin choisie par l'utilisateur l'emporte") {
+        KillGrouping.groups(listOf(withDeaths(session(listOf(100)), listOf(100.4))), settings).single().let { g ->
+            g.alive shouldBe 350.milliseconds
+            g.copy(cut = ClipCut(end = 101.seconds)).alive shouldBe null
+        }
     }
 
     test("à terre : ignoré par défaut, compté comme une mort avec downedAsDeath") {

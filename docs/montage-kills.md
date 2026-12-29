@@ -572,6 +572,11 @@ ne descendent jamais à plus de 5,8 dB. Avec beaucoup de kills, le montage peut 
 d'un plan d'un temps tiennent en 25 s après la drop, et la première partie calme de « Rome Is Burning » arrive 61 s
 après la sienne.
 
+**Un kill seul n'est pas tenu plus de 8 s** (`cuts.maxShot`) : dans un passage calme avec peu de kills, un plan montait à
+32 ou 44 temps (15 à 16 s sur un kill). Un multi-kill ou une réaction gardée entière peut dépasser. Le kill tenu avant une partie
+rapide est l'un des mieux classés ; un faux « ace » (cinq kills sur plusieurs rounds) y passait toujours, les débuts de round lus
+à l'image coupent maintenant les rounds.
+
 **Des respirations dans les parties rapides** : le dernier plan de chaque phrase de `phraseBars` (4) mesures est tenu
 une mesure entière, avec les effets du style (ralenti compris) ; un meilleur kill y va. Toutes les 8 mesures sur une musique
 ressentie rapide, `phraseBars: 0` pour un kill par temps sans pause. Et le seuil d'une partie rapide suit le morceau :
@@ -631,8 +636,12 @@ En 21:9, l'ennemi n'est souvent que quelques pixels au fond d'un couloir : il gr
 
 - Mesuré sur R2D2 (161 BPM) avec deux parties : 45 kills en 19,6 s, 42 plans d'un temps (0,37 s), contre des plans de
   quatre temps (1,5 s, un kill toutes les 1,5 s) au rythme normal. Le marqueur de kill reste lisible à l'image.
-- Un kill aussitôt suivi de la mort du joueur (moins de 0,6 s, `fast.skipDeathWithin`) est écarté : son plan finit
-  0,17 s après le kill et ne montrait que l'écran de mort.
+- Votre mort n'est pas montrée après un kill (tous les rythmes, morts connues seulement) :
+  - moins de 0,6 s après (`skipDeathWithin`), le kill est écarté du montage, sauf si vous l'avez choisi, forcé, épinglé ou
+    placé à la main ; il reste dans les statistiques et la recherche ;
+  - plus tard, le kill tombe plus loin dans son plan et ce qui reste avant la mort est ralenti au besoin (×0,3 au plus) pour
+    finir sur la coupe. Un kill payé trop vite pour remplir le plan de la drop laisse la drop au suivant, sauf si vous l'y
+    épinglez. Une fin de plan posée à la main l'emporte.
 - Dans un dossier de musiques, celles qui gardent des plans d'un temps passent devant (`fast.musicPace`).
 - `montage.fast.enabled: true` dans le profil pour l'avoir par défaut.
 

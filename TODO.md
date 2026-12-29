@@ -7,16 +7,15 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 
 ## À juger sur un vrai rendu (choix du joueur)
 
-- [ ] Volume du souffle des whip pans, à l'oreille ; aucun dossier de souffles livré dans `config/`.
-- [ ] Kills au contretemps : écouter sur « Big Dawgs ».
+- [ ] Kills au contretemps : jugés sans différence sur « Big Dawgs » (29/12) ; la règle n'y joue d'ailleurs plus (drop en plans d'un temps). La retirer ?
 - [ ] Zoom d'approche du rythme rapide ; recadrage fixe plus serré pas fait (il couperait le HUD).
 - [ ] Plans coupés dans l'attente (`cuts.jumpCuts`) ; plusieurs coupes dans un plan de 16 temps, plans d'inspection
   d'arme : pas faits.
 - [ ] Ouverture vitrine : inspection d'arme non repérée, un ennemi lointain peut se voir.
-- [ ] Plans d'un temps : 0,3 s de visée avant l'impact suffit-il à lire le one tap ?
+- [ ] Plans d'un temps : quelques kills illisibles (jugé le 29/12 sur BACK2BACK, 0:10 à 0:16) ; n'y mettre que des kills où l'ennemi se voit bien.
 - [ ] Montage des réactions : seuil `rise`, gain du micro, longueur des plans.
 - [ ] Webcam : hauteur du bandeau (30 %), liseré, coins arrondis, coin du 16:9.
-- [ ] Versions « contraste » et « autre drop », plans tenus des parties rapides, couleurs par plan : à juger sur des rendus.
+- [ ] Couleurs par plan : elles sautent d'un plan à l'autre (jugé le 29/12). La version « contraste » est la préférée des trois.
 - [ ] Onetaps : élan de la drop, ralenti rejoué du one tap, ajout des meilleurs autres headshots.
 
 ## À valider sur de vraies données
