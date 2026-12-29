@@ -79,7 +79,7 @@ installation (le code de mise à niveau, `upgradeUuid` dans `app-ui/build.gradle
 - **Montages** : écrits dans `Vidéos\Highlights` (`outputDir` dans `app.yaml` ; `~/` désigne le dossier de l'utilisateur).
 - **FFmpeg** : celui de l'installeur est utilisé en priorité (sauf `ffmpeg.ffmpegPath` dans `app.yaml`). À la
   construction, il est pris dans `-PffmpegDir=<dossier contenant bin\ffmpeg.exe>`, sinon dans l'installation winget
-  `Gyan.FFmpeg`, sinon téléchargé (build Windows 64 bits GPL ; `-PffmpegUrl` pour changer d'archive et
+  `Gyan.FFmpeg`, sinon téléchargé (9.0.1 stable, Windows 64 bits, GPL ; `-PffmpegUrl` pour changer d'archive et
   `-PffmpegSha256` pour figer son empreinte). Sa licence (GPL) est livrée à côté, dans `resources\ffmpeg`.
 - **whisper-cli** (sous-titres) : livré dans `resources\whisper` (whisper.cpp b5454 et ses bibliothèques, ~20 Mo
   compressés). À la construction, l'archive est téléchargée depuis GitHub et refusée si son empreinte n'est pas celle
