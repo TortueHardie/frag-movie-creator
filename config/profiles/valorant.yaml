@@ -60,6 +60,9 @@ detectors:
       referenceWidth: 3440
       referenceHeight: 1440
       anchor: right
+      # Emplacements des lignes (px de la capture de référence, depuis le haut de la zone) : une tous les 52 px, nulle part
+      # ailleurs. Écarte le panneau « ÉLIMINÉ PAR » (portrait ou bannière jaunes du tueur), lu comme une ligne du joueur.
+      slots: { top: 18, pitch: 52, height: 46 }
       # Ligne vue après son apparition (0,1 s en moyenne à 5 img/s, plus son affichage) : sur deux parties, 0,12 et
       # 0,23 s en médiane après les kills d'Outplayed recalés sur le killfeed (la troisième : 0,5 s avant).
       offset: -150ms
@@ -79,6 +82,7 @@ detectors:
       referenceWidth: 3440
       referenceHeight: 1440
       anchor: right
+      slots: { top: 18, pitch: 52, height: 46 }
 
   # Tirs du joueur dans le son du jeu : les attaques les plus fortes de la partie (son arme ; tirs adverses, pas et
   # capacités arrivent atténués). Avec ou sans Outplayed, qui ne transmet pas les tirs : c'est ce qui désigne les kills
@@ -137,6 +141,7 @@ detectors:
         referenceWidth: 3440
         referenceHeight: 1440
         anchor: right
+        slots: { top: 18, pitch: 52, height: 46 }
 
   # Morts des alliés et des adversaires, à la couleur de la victime de chaque ligne du killfeed (sarcelle pour l'équipe
   # du joueur, rouge pour l'adversaire, lue juste avant son portrait) : c'est ce qui compte les alliés en vie dans un

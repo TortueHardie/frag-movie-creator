@@ -100,6 +100,8 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
   (nouvelle ligne à la place d'une effacée) ; `planReview(lineLife)` propage l'instant d'apparition sur les images clés (`Review.origins`, `FeedTracker.known(firsts)`).
   HD revérifiée le 22/11 sur 3 clips Outplayed réels 21:9 (`verite/valorant/Valorant_01-*.yaml`, `output/revue/valorant-hd/`) : `minHeight` 30, `minFill` 0,12.
   Partie entière 3440x1440 (23/11, `verite/valorant/FTHR_*.yaml`) : `maxInside` 0,42 (intérieur du cadre à `insideMargin` du bord : lampes et néons jaunes écartés, `FeedReader.inside`).
+  Emplacements des lignes (29/12) : `slots: FeedSlots(top, pitch, height, tolerance)` en px de référence depuis le haut de la zone, `FeedSlots.holds` dans `FeedReader.frameOf` ;
+  écarte le panneau « ÉLIMINÉ PAR » (faux kills et fausses morts). null par défaut, posé dans valorant.yaml (`killfeed`, `kill-confirm`, `headshot-icon`) ; sans effet en `solid` ni en `outline`.
 - `KillfeedOutline.kt` — mode **`outline`** du `killfeed` (CS2, profil cs2.yaml) : `OutlineParams`, `OutlineReader` (ligne entière
   encadrée de la couleur du joueur = kill, fond plein = mort ; paires de traits finissant au même bord droit, `bridge` 16),
   `RowReader` (interface commune avec `FeedReader`). `FeedTracker(newLineGrowth)` : rapprochement par hauteur et ligne qui

@@ -90,6 +90,19 @@ ligne est un événement.
   part de pixels jaunes à l'intérieur (à 4 px de référence du bord) ne dépasse plus 42 % (`maxInside`). Mesuré : vrais
   cadres à 7-23 % (kills, ici et dans les clips 2580x1080 et 1720x720) et 33-35 % (morts : visage du joueur), décor à
   48-71 %. Après : aucun faux kill ni fausse confirmation, rien de perdu ailleurs (vraies zones dans `KillfeedTest`).
+- Panneau « ÉLIMINÉ PAR <agent> » (29/12) : affiché à droite après la mort du joueur, il descend dans le bas de la zone,
+  qui en montre le haut du portrait du tueur et de sa bannière. Du jaune (capuche de Miks, veste de Killjoy, bannière dorée d'une Sage) y
+  avait la forme d'un cadre : un faux kill, ou une fausse mort au bord droit, recompté toutes les 6 à 12 s tant que le
+  panneau restait, puisqu'une ligne ne vit que 5,3 s (`lineLife`). Les lignes, elles, s'empilent toujours aux mêmes
+  emplacements : une tous les 52 px à partir de 18 px du haut de la zone, 46 px de haut (px de référence). Un cadre qui
+  déborde de son emplacement de plus de 4 px n'est pas une ligne (`slots`, posé dans le profil VALORANT). Mesuré sur
+  12 parties 3440x1440 : 1 983 cadres sur 2 013 dans leur emplacement ; le panneau en déborde de 6 px au moins. Mêmes
+  emplacements en 2580x1080 et 1720x720. Résultat sur 10 parties, comparé aux
+  analyses d'avant (chaque disparition vérifiée à l'image) : 12 faux kills, 6 fausses morts et une vingtaine de fausses
+  confirmations en moins, aucun vrai kill perdu ; vérités du 29/11 et des trois clips inchangées.
+  La même règle écarte du décor, des icônes de ping et le graphe « Erreur de tir ». Limites : un panneau dont un morceau
+  jaune tomberait juste dans un emplacement passerait encore (jamais vu) ; pas de contrôle en basse définition
+  (`fillBelow`), faute de capture 480p sur le disque pour le mesurer.
 - Il ne tourne que si Outplayed n'a rien donné (`fallbackFor: game-events` dans le profil) : les kills ne sont jamais
   comptés deux fois, et une capture Outplayed ne coûte pas un décodage vidéo de plus. Il tourne alors en même temps
   que l'analyse audio, pas après.
