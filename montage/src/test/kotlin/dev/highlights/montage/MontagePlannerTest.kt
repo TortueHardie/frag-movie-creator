@@ -423,6 +423,29 @@ class MontagePlannerTest : FunSpec({
         (off.clips.first().rank < on.clips.first().rank) shouldBe true
     }
 
+    test("accroche : un kill net ouvre plutôt qu'un double kill lointain, mieux classé") {
+        val times = manyKills + listOf(1320, 1321)
+        val all = KillGrouping.groups(listOf(session(times)), settings)
+        val clear = all.indexOfFirst { it.kills.size == 1 }
+        // Un triplé (il prend la drop) et un doublé, tous les kills petits, sauf un kill seul bien visible.
+        fun seen(view: (Int) -> Double?) = all.mapIndexed { i, g -> KillGrouping.withTraits(g, g.kills, g.kills.map { g.traitsOf(it).copy(view = view(i)) }, settings.killStyle) }
+
+        val p = MontagePlanner.plan(seen { if (it == clear) 1.0 else 0.6 }, music(), settings)
+        check(p)
+        p.clips.first().group.kills shouldBe all[clear].kills
+        // Rien de mesuré : le double kill ouvre, comme avant.
+        MontagePlanner.plan(seen { null }, music(), settings).clips.first().group.kills.size shouldBe 2
+        // Aucun kill assez net : le plus lisible.
+        MontagePlanner.plan(seen { if (it == clear) 0.7 else 0.3 }, music(), settings).clips.first().group.kills shouldBe all[clear].kills
+    }
+
+    test("accroche : un double kill dont un seul kill est net n'ouvre pas") {
+        val g = KillGrouping.groups(listOf(session(listOf(100, 101, 300))), settings).sortedByDescending { it.kills.size }
+        fun with(g: KillGroup, vararg views: Double) = g.copy(traits = views.map { KillTraits(view = it) })
+        KillPlacement.opener(listOf(with(g[0], 1.0, 0.4), with(g[1], 0.9))).kills shouldBe g[1].kills
+        KillPlacement.opener(listOf(with(g[0], 1.0, 0.8), with(g[1], 0.9))).kills shouldBe g[0].kills
+    }
+
     test("le montage finit sur le meilleur groupe restant, sans règle dédiée") {
         // L'importance d'un slot croît avec sa position dans la section : les meilleurs atterrissent déjà à la fin.
         val p = MontagePlanner.plan(KillGrouping.groups(listOf(session(manyKills, scores = { it / 2000.0 })), settings), music(), settings)

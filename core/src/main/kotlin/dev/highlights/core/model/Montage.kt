@@ -48,7 +48,8 @@ data class MontageSettings(
     val reactions: Boolean = false,
     val order: MontageOrder = MontageOrder.BUILD_UP,
     /**
-     * Accroche : le deuxième meilleur groupe ouvre le montage (le meilleur reste pour la drop). Sans ça, les premières
+     * Accroche : le deuxième meilleur groupe (le meilleur reste pour la drop), choisi parmi ceux où l'on voit bien
+     * l'ennemi quand c'est mesuré ([picture]), ouvre le montage. Sans ça, les premières
      * secondes tombent sur un clip quelconque, là où se joue l'essentiel de la rétention.
      */
     val hook: Boolean = true,

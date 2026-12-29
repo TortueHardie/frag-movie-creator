@@ -59,6 +59,9 @@ data class KillGroup(
 ) {
     val rank: Double get() = kills.size + score / 10 + style + taste
 
+    /** Lisibilité du kill le moins visible du groupe ([KillTraits.view]) ; null si aucun n'a été regardé. */
+    val leastView: Double? get() = traits.mapNotNull { it.view }.minOrNull()
+
     /** Le plan a des repères posés à la main : ni coupe dans l'attente, ni passage vitrine pris autour. */
     val marked: Boolean get() = (cut != null && !cut.isEmpty) || skips.isNotEmpty() || keeps.isNotEmpty()
 

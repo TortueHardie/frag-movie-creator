@@ -30,6 +30,12 @@ object KillPlacement {
     internal const val ORDER_TOLERANCE = 0.5
 
     /**
+     * Lisibilité ([KillTraits.view]) demandée à chaque kill du plan qui ouvre. Sur 181 kills classés à l'œil, 81 des 98
+     * bien visibles l'atteignent, 11 des 40 petits ou en partie cachés, 1 des 43 cachés ; à 0,5, 31 des 40 petits passaient.
+     */
+    internal const val OPENER_VIEW = 0.8
+
+    /**
      * Plans d'un seul temps possibles : demandés, et un temps couvre le contexte voulu avant et après le kill (au-delà
      * de 142 BPM avec les réglages onetaps, deux temps).
      */
@@ -61,6 +67,14 @@ object KillPlacement {
     /** Les parties dans l'ordre où elles ont été jouées, pas dans celui des noms de fichiers. */
     private fun chronological(groups: List<KillGroup>): List<KillGroup> =
         groups.sortedWith(compareBy(MediaInfo.RECORDING_ORDER) { g: KillGroup -> g.media }.thenBy { it.kills.first() })
+
+    /**
+     * Groupe qui ouvre le montage, parmi [ranked] (du meilleur au moins bon) : le premier dont chaque kill se voit bien.
+     * Au rang seul, un double kill sur deux silhouettes minuscules ouvrait devant un kill net (26/12). Aucun d'assez
+     * net : le plus lisible. Lisibilité non mesurée (autre jeu, capture absente) : le meilleur, comme avant.
+     */
+    internal fun opener(ranked: List<KillGroup>): KillGroup =
+        ranked.firstOrNull { (it.leastView ?: 1.0) >= OPENER_VIEW } ?: ranked.maxBy { it.leastView ?: 0.0 }
 
     private class Cell(var startBeat: Int, var endBeat: Int, val section: Int, val dropBeat: Int?, val held: Boolean = false) {
         var group: KillGroup? = null
@@ -234,9 +248,12 @@ object KillPlacement {
                     if (index >= 0 && cells[index].group == null) place(index, g)
                     remaining -= g
                 }
-                // Accroche : le meilleur groupe restant ouvre le montage, là où le spectateur décide de rester.
+                // Accroche : le meilleur groupe restant où l'on voit bien l'ennemi ouvre le montage, là où le spectateur
+                // décide de rester.
                 if (settings.hook && cells.size >= 3 && remaining.size >= 2 && cells[0].group == null) {
-                    place(0, remaining.removeAt(0))
+                    val opener = opener(remaining)
+                    remaining -= opener
+                    place(0, opener)
                 }
                 // Pas de traitement particulier pour le dernier plan : l'importance croît avec la position dans la
                 // section, si bien que les meilleurs groupes restants finissent déjà le montage.

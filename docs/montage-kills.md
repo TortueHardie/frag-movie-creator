@@ -256,7 +256,10 @@ En ligne de commande :
 - **Variantes** (`variants`) : une douzaine de plans sont calculés (échelle de la grille, place de la drop) et seul le
   mieux noté est rendu, à condition de garder presque tous les clips du plan de base et de le battre nettement.
 - **Accroche** : le meilleur groupe après celui de la drop ouvre le montage (`--no-hook`) : c'est dans les premières
-  secondes que le spectateur décide de rester.
+  secondes que le spectateur décide de rester. Là où la lisibilité est mesurée (VALORANT, `picture`), chaque kill de ce
+  plan doit se voir nettement (0,8 sur 1) : un double kill sur deux silhouettes lointaines passait devant un kill net.
+  Aucun kill assez net : le plus lisible ouvre. Sur 17 plans d'essai (dix parties VALORANT, seules ou par deux), seules
+  les deux ouvertures sur ce double kill lointain ont changé.
 - **Musique depuis le début** (`cuts.fromStart`, `--from-start`, case de la fenêtre de montage retenue pour chaque
   musique dans `~/.highlights/music.json`) : le montage part du premier temps de la musique au lieu du passage le plus
   intense autour de la drop. Pour les musiques qu'on reconnaît à leur intro. Une musique peut avoir plusieurs drops
