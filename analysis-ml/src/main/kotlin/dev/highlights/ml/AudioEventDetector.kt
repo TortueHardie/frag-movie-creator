@@ -119,8 +119,8 @@ class AudioEventDetector(override val id: String, private val params: AudioEvent
                 }
                 ctx.ffmpeg.run(
                     FfmpegCommand(
-                        listOf(
-                            "-i", ctx.media.path.toString(), "-map", "0:a:${stream.audioIndex}", "-vn", "-sn", "-dn",
+                        listOf("-i", ctx.media.path.toString()) + (ctx.audio.takeIf { params.stream == null }?.mapping(params.role) ?: AudioTracks.mapping(stream.audioIndex)) + listOf(
+                            "-vn", "-sn", "-dn",
                             "-ac", "1", "-ar", "${LogMelStream.SAMPLE_RATE}", "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1",
                         ),
                         "$id : événements audio ${stream.label}",

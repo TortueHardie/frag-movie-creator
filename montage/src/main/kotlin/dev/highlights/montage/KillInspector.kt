@@ -137,7 +137,8 @@ class KillInspector(private val ffmpeg: FfmpegService, private val cache: Inspec
 
     private suspend fun locateShot(media: MediaInfo, kill: Duration, align: ShotAlign, layout: AudioLayout): Duration? {
         val tracks = AudioTracks.of(media.audio, layout)
-        val track = tracks.indexOf(AudioRole.GAME) ?: tracks.mixIndices().firstOrNull() ?: return null
+        // Que des voix (aucune piste du jeu ni mix) : l'instant annoncé vaut mieux qu'une syllabe prise pour un tir.
+        val track = tracks.indexOf(AudioRole.GAME, kill) ?: return null
         val start = (kill - align.before - ShotLocator.HISTORY).coerceAtLeast(Duration.ZERO)
         val end = (kill + align.after + ShotLocator.TAIL).coerceAtMost(media.duration)
         if (end <= start) return null

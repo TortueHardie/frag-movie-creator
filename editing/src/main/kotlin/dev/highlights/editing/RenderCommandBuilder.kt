@@ -270,7 +270,7 @@ object RenderCommandBuilder {
 
     private fun audioChain(i: Int, clip: PlannedClip, settings: EditSettings, layout: AudioLayout): String {
         val length = Durations.ffmpegSeconds(clip.range.length)
-        val streams = settings.audioIndices(AudioTracks.of(clip.media.audio, layout))
+        val streams = settings.audioIndices(AudioTracks.of(clip.media.audio, layout), clip.range.start + clip.range.length / 2)
         // Longueur audio forcée à celle du clip : sinon une piste plus courte décalerait la synchro des clips suivants.
         val tail = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=$length,asetpts=PTS-STARTPTS[a$i]"
         return when (streams.size) {

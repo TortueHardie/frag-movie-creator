@@ -28,13 +28,13 @@ object ReactionRender {
     /**
      * Son d'un plan, micro devant : piste du jeu et piste micro mixées, le micro à [ReactionMontage.micGain]. La piste
      * « mix » d'Outplayed mêle déjà les deux au même niveau, le micro n'y passe pas devant une explosion. Null (son
-     * habituel) hors montage des réactions, ou sans pistes jeu et micro séparées.
+     * habituel) hors montage des réactions, ou sans pistes jeu et micro séparées. [at] : milieu du plan dans la capture.
      */
-    fun source(input: Int, media: MediaInfo, layout: AudioLayout, settings: ReactionMontage, graph: MutableList<String>): String? {
+    fun source(input: Int, media: MediaInfo, at: Duration, layout: AudioLayout, settings: ReactionMontage, graph: MutableList<String>): String? {
         if (!settings.enabled) return null
         val tracks = AudioTracks.of(media.audio, layout)
-        val mic = tracks.indexOf(AudioRole.MIC) ?: return null
-        val game = tracks.indexOf(AudioRole.GAME) ?: return null
+        val mic = tracks.indexOf(AudioRole.MIC, at) ?: return null
+        val game = tracks.indexOf(AudioRole.GAME, at) ?: return null
         val label = "[rv$input]"
         graph += "[$input:a:$game][$input:a:$mic]amix=inputs=2:weights='1 ${String.format(Locale.ROOT, "%.3f", settings.micGain)}':normalize=0:duration=longest$label"
         return label

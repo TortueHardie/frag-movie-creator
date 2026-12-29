@@ -84,6 +84,18 @@ Rien à régler avant d'analyser une première capture : l'application s'adapte 
   leur nombre. Le montage garde tout le son sans le doubler : la piste de mix si elle existe, sinon les pistes
   qu'aucune autre ne contient déjà (les pistes d'application de FTHRClips sont dans sa « Default Mix »). Pour imposer
   des index : `audio: { game: 1, mic: 2, chat: 3 }` dans le profil.
+  Exception : les noms des pistes de SteelSeries Sonar enregistrées par FTHRClips, souvent faux. FTHRClips réunit en un
+  fichier les morceaux coupés à chaque alt-tab, chacun avec ses pistes dans un ordre à lui, et ne garde que les noms du
+  premier (cause probable, déduite de ces fichiers). Mesuré le 29/12/2026 : dans onze captures VALORANT sur quinze à plusieurs
+  pistes, les noms sont faux la moitié du temps ou plus, et les pistes échangent leur contenu en cours de route. L'analyse
+  les vérifie donc à l'écoute, 4 s toutes les 40 s (10 à 35 s de plus par partie) : le jeu est en vraie stéréo ; le
+  micro garde un souffle (−110 à −125 dB) quand le joueur se tait ; le chat, lui, tombe au zéro numérique. Sans preuve
+  nette, les noms restent. Contrôlé par les voix : aucun des 564 passages attribués au chat ne ressemble au joueur. Les
+  autres enregistreurs ne sont pas concernés : un micro d'OBS derrière un « noise gate » tombe lui aussi à zéro. Limites :
+  l'échange est situé à quelques secondes près (à 20 s près au pire, si personne ne parle autour), et une capture à
+  piste unique, ou à quatre pistes et plus, s'en tient aux noms. Une capture qui n'a que des voix (jeu non enregistré)
+  n'a pas de tirs : avant, la voix du joueur y passait pour des tirs. `app probe` et `app doctor` n'écoutent pas : ils
+  montrent les rôles d'après les noms.
 - **Format d'écran** : les zones du HUD mesurées sur un écran ultrawide sont converties pour une capture 16:9 (et
   l'inverse). Une zone garde sa taille et sa distance au bord auquel elle est accrochée, comme le fait l'interface du
   jeu ; il suffit de déclarer la capture de référence (`referenceWidth`/`referenceHeight`, ou `vertical.reference`).

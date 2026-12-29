@@ -262,6 +262,7 @@ Vitesse (28/12/2026) : la lecture se fait en deux parties à la fois, et les dé
 
 ## Voix et rires
 
+- Le micro est suivi d'une piste à l'autre quand l'enregistreur les a mal nommées (voir [Installation](installation.md), « Pistes audio »).
 - `voice-activity` : prises de parole sur la piste micro. Avec `selection.keepWhole: [speech, laughter]`, un moment
   n'est jamais coupé au milieu d'une phrase ou d'un rire (extension jusqu'à `maxExtension`).
 - `audio-events` : rires et exclamations détectés par YAMNet (Google, hors ligne, `config/models/`), qui deviennent

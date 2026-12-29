@@ -81,8 +81,9 @@ data class GameSoundsParams(
 class GameSoundsDetector(override val id: String, private val params: GameSoundsParams) : SignalDetector {
 
     override suspend fun analyze(ctx: AnalysisContext): SignalTrack {
+        // Sans piste du jeu (que des voix nommées, parties du 26/12) : pas de tirs. Le mix ne serait qu'un micro, et la
+        // voix du joueur y passait pour 1756 tirs.
         val stream = if (params.stream != null) ctx.media.audio.getOrNull(params.stream) else ctx.audio[params.role]
-            ?: ctx.audio.mixIndices().firstOrNull()?.let { ctx.media.audio.getOrNull(it) }
         if (stream == null) return missing(ctx, Message("notice.track.missing", "track" to (params.stream?.let { "a:$it" } ?: Message("audio.track.ofRole", "role" to AudioTracks.roleName(AudioRole.GAME)))))
 
         val matchers = params.sounds.mapNotNull { (kind, spec) ->
@@ -105,7 +106,7 @@ class GameSoundsDetector(override val id: String, private val params: GameSounds
         var decoded = 0L
         var lastReported = 0.0
         ctx.ffmpeg.run(
-            FfmpegCommand(pcmArgs(ctx.media.path, stream.audioIndex), "$id : sons du jeu ${stream.label}"),
+            FfmpegCommand(pcmArgs(ctx.media.path, mapping(ctx.audio, stream, params.role.takeIf { params.stream == null })), "$id : sons du jeu ${stream.label}"),
             StdoutHandler.Binary { input ->
                 readFloats(input) { chunk, n ->
                     onsets?.push(chunk, n)
@@ -167,15 +168,15 @@ class GameSoundsDetector(override val id: String, private val params: GameSounds
     companion object {
         const val RATE = 48_000
 
-        private fun pcmArgs(path: Path, audioIndex: Int) = listOf(
-            "-i", path.toString(), "-map", "0:a:$audioIndex", "-vn", "-sn", "-dn",
+        private fun pcmArgs(path: Path, map: List<String>) = listOf("-i", path.toString()) + map + listOf(
+            "-vn", "-sn", "-dn",
             "-ac", "1", "-ar", "$RATE", "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1",
         )
 
         private suspend fun decode(ffmpeg: FfmpegService, file: Path, label: String): FloatArray {
             var result = FloatArray(0)
             ffmpeg.run(
-                FfmpegCommand(pcmArgs(file, 0), label),
+                FfmpegCommand(pcmArgs(file, AudioTracks.mapping(0)), label),
                 StdoutHandler.Binary { input ->
                     val bytes = input.readAllBytes()
                     result = FloatArray(bytes.size / 4).also { ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) }

@@ -53,7 +53,7 @@ class AudioLoudnessDetector(override val id: String, private val params: AudioLo
 
     override suspend fun analyze(ctx: AnalysisContext): SignalTrack {
         val grid = ctx.grid
-        val stream = selectStream(ctx)
+        val (stream, byRole) = selectStream(ctx)
             ?: return missing(ctx, Message("notice.track.missingAmong", "track" to wanted(), "tracks" to ctx.audio.describe()))
 
         val windowMax = DoubleArray(grid.count) { Double.NaN }
@@ -63,12 +63,8 @@ class AudioLoudnessDetector(override val id: String, private val params: AudioLo
 
         ctx.ffmpeg.run(
             FfmpegCommand(
-                listOf(
-                    "-i", ctx.media.path.toString(),
-                    "-map", "0:a:${stream.audioIndex}", "-vn", "-sn", "-dn",
-                    "-af", "ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.M:file=-",
-                    "-f", "null", "-",
-                ),
+                listOf("-i", ctx.media.path.toString()) + mapping(ctx.audio, stream, params.role.takeIf { byRole }, "ebur128=metadata=1,ametadata=mode=print:key=lavfi.r128.M:file=-") +
+                    listOf("-vn", "-sn", "-dn", "-f", "null", "-"),
                 "$id : loudness ${stream.label}",
             ),
             StdoutHandler.Lines { line ->
@@ -101,19 +97,20 @@ class AudioLoudnessDetector(override val id: String, private val params: AudioLo
         ?: params.stream?.let { Message.raw("a:$it") }
         ?: Message("audio.track.ofRole", "role" to AudioTracks.roleName(params.role))
 
-    private fun selectStream(ctx: AnalysisContext): AudioStream? {
+    /** Piste à lire, et si c'est son rôle qui l'a désignée (il peut alors changer de piste en cours de capture). */
+    private fun selectStream(ctx: AnalysisContext): Pair<AudioStream, Boolean>? {
         val streams = ctx.media.audio
         params.titleContains?.let { needle ->
-            streams.firstOrNull { it.title?.contains(needle, ignoreCase = true) == true }?.let { return it }
+            streams.firstOrNull { it.title?.contains(needle, ignoreCase = true) == true }?.let { return it to false }
         }
         val explicit = params.stream
         if (explicit != null) {
-            streams.getOrNull(explicit)?.let { return it }
+            streams.getOrNull(explicit)?.let { return it to false }
             return params.fallbackStream?.let { fallback ->
-                streams.getOrNull(fallback)?.also { log.info { "$id : piste a:$explicit absente, repli sur ${it.label}" } }
+                streams.getOrNull(fallback)?.also { log.info { "$id : piste a:$explicit absente, repli sur ${it.label}" } }?.let { it to false }
             }
         }
-        return ctx.audio[params.role]?.also { log.info { "$id : rôle ${params.role.name.lowercase()} → ${it.label}" } }
+        return ctx.audio[params.role]?.also { log.info { "$id : rôle ${params.role.name.lowercase()} → ${it.label}" } }?.let { it to true }
     }
 
     private fun accumulate(grid: WindowGrid, windowMax: DoubleArray, t: Duration, lufs: Double) {
@@ -136,6 +133,10 @@ class AudioLoudnessDetectorFactory : SignalDetectorFactory {
     override fun create(id: String, params: DetectorParams): SignalDetector =
         AudioLoudnessDetector(id, params.decode(AudioLoudnessParams.serializer()) { AudioLoudnessParams() })
 }
+
+/** Lecture de [stream] par un détecteur : tout le rôle [role] s'il l'a désignée, même s'il change de piste ; null, la piste imposée. */
+internal fun mapping(audio: AudioTracks, stream: AudioStream, role: AudioRole?, filters: String? = null): List<String> =
+    role?.let { audio.mapping(it, filters) } ?: AudioTracks.mapping(stream.audioIndex, filters)
 
 /** Parse la sortie de `ametadata=mode=print` : une ligne "frame:… pts_time:T" suivie de "lavfi.r128.M=V". */
 class Ebur128MetadataParser(private val onSample: (Duration, Double) -> Unit) {

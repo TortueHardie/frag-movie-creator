@@ -314,8 +314,8 @@ object MontageRenderBuilder {
 
             // --- audio du jeu : même découpe, volume adaptatif, posé à son décalage (peut déborder sur le clip suivant)
             // Les pistes sont choisies par leur rôle : une capture à pistes séparées (OBS) est mixée ici même.
-            val streams = request.gameTracks?.byClip?.get(i) ?: edit.audioIndices(AudioTracks.of(media.audio, request.audioLayout))
-            val source = ReactionRender.source(i, media, request.audioLayout, settings.reactionMontage, graph) ?: when {
+            val streams = request.gameTracks?.byClip?.get(i) ?: edit.audioIndices(AudioTracks.of(media.audio, request.audioLayout), (clip.start + clip.end) / 2)
+            val source = ReactionRender.source(i, media, (clip.start + clip.end) / 2, request.audioLayout, settings.reactionMontage, graph) ?: when {
                 streams.isEmpty() -> null
                 streams.size == 1 -> "[$i:a:${streams.first()}]"
                 else -> "[xa$i]".also {

@@ -166,11 +166,11 @@ class Webcams(private val ffmpeg: FfmpegService) {
         val camMedia = runCatching { ffmpeg.probe(feed.file) }.getOrNull() ?: return feed
         if (camMedia.audio.isEmpty() || media.audio.isEmpty()) return feed
         val tracks = AudioTracks.of(media.audio, layout)
-        val track = tracks.indexOf(AudioRole.MIC) ?: tracks.mixIndices().firstOrNull() ?: 0
         // Début de la partie commune, un peu après (les premières secondes d'un enregistrement sont souvent vides).
         val from = (if (feed.offset.isNegative()) -feed.offset else Duration.ZERO) + LEAD_IN
         val length = minOf(WINDOW, media.duration - from, feed.duration - (from + feed.offset))
         if (length < MIN_WINDOW) return feed
+        val track = tracks.indexOf(AudioRole.MIC, from + length / 2) ?: tracks.mixIndices().firstOrNull() ?: 0
         val capture = envelope(decode(media.path, track, from, length))
         val camFrom = from + feed.offset - SEARCH
         val camStart = camFrom.coerceAtLeast(Duration.ZERO)

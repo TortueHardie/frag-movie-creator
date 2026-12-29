@@ -284,7 +284,7 @@ class HighlightPipeline(
         }
         val probeStep = progress.child(tr("progress.probe"), 0.02)
         // Plusieurs pistes audio : on les écoute pour savoir laquelle est le jeu, le micro, le chat (AudioTracks).
-        val media = TrackListener(ffmpeg).listen(ffmpeg.probe(file))
+        val media = RoleListener(ffmpeg).listen(TrackListener(ffmpeg).listen(ffmpeg.probe(file)))
         probeStep.complete()
         if (media.video == null) throw InputException(Message("error.input.noVideo", "file" to file))
         if (!media.duration.isPositive()) throw InputException(Message("error.input.zeroDuration", "file" to file))
@@ -391,7 +391,7 @@ class HighlightPipeline(
     /** Extrait basse résolution d'un segment (son du montage), mis en cache. */
     suspend fun clipPreview(session: Session, highlight: Highlight): Path {
         val profile = profiles.byId(session.profileId)
-        val audio = profile.edit.audioIndices(AudioTracks.of(session.media.audio, profile.audio)).firstOrNull()
+        val audio = profile.edit.audioIndices(AudioTracks.of(session.media.audio, profile.audio), highlight.range.start + highlight.range.length / 2).firstOrNull()
         val name = "clip_${highlight.range.start.inWholeMilliseconds}_${highlight.range.end.inWholeMilliseconds}.mp4"
         return exporter.clipPreview(session.media, highlight.range, audio, cacheDir(session.media).resolve(name))
     }

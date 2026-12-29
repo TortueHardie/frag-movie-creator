@@ -101,9 +101,18 @@ data class AudioStream(
     val source: AudioSourceKind? = null,
     /** Ce que l'écoute de la piste a montré ([TrackContent]), null tant qu'elle n'a pas été écoutée. */
     val content: TrackContent? = null,
+    /**
+     * Rôle que la piste tient vraiment à chaque moment, bout à bout sur toute la capture, quand l'écoute a contredit son
+     * nom ([HeardRoles]) ; vide sinon.
+     */
+    val spans: List<RoleSpan> = emptyList(),
 ) {
     val label: String get() = "a:$audioIndex" + (title?.let { " \"$it\"" } ?: "")
 }
+
+/** Rôle tenu par une piste pendant [range] (voir [AudioStream.spans]). */
+@Serializable
+data class RoleSpan(val range: TimeRange, val role: AudioRole)
 
 /** Nature d'une piste telle que l'enregistreur la déclare (vocabulaire de FTHRClips, le seul qui la déclare aujourd'hui). */
 @Serializable

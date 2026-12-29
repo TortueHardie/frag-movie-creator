@@ -28,6 +28,9 @@ import kotlin.time.Duration
 
 private val log = KotlinLogging.logger {}
 
+/** Filtre de mesure de la sonie. */
+private const val LOUDNESS = "ebur128"
+
 /**
  * Réactions à la voix : repérage, liste, vidéo de réactions.
  */
@@ -103,8 +106,9 @@ internal class ReactionJobs(
      */
     private suspend fun leveledMusic(settings: EditSettings, music: Path, session: Session, profile: GameProfile): EditSettings {
         val tracks = dev.highlights.core.model.AudioTracks.of(session.media.audio, profile.audio)
-        val voiceTrack = tracks.indexOf(dev.highlights.core.model.AudioRole.MIC) ?: tracks.mixIndices().firstOrNull()
-        val musicLufs = integratedLufs(music, null)
+        val voiceTrack = tracks.mapping(dev.highlights.core.model.AudioRole.MIC, LOUDNESS)
+            ?: tracks.mixIndices().firstOrNull()?.let { dev.highlights.core.model.AudioTracks.mapping(it, LOUDNESS) }
+        val musicLufs = integratedLufs(music, dev.highlights.core.model.AudioTracks.mapping(0, LOUDNESS))
         val voiceLufs = voiceTrack?.let { integratedLufs(session.media.path, it) }
         val bed = settings.story.music
         val (volume, under) = if (musicLufs != null && voiceLufs != null) ReactionVideo.musicVolumes(musicLufs, voiceLufs) else bed.volume / 4 to bed.underVoice / 4
@@ -112,11 +116,11 @@ internal class ReactionJobs(
         return settings.copy(story = settings.story.copy(music = bed.copy(volume = volume, underVoice = under)))
     }
 
-    /** Sonie intégrée (LUFS) de [file] (piste audio [track], sinon la première), lue dans le bilan d'`ebur128` ; null si illisible. */
-    private suspend fun integratedLufs(file: Path, track: Int?): Double? = runCatching {
+    /** Sonie intégrée (LUFS) de [file], lu par [map] ([LOUDNESS] compris), lue dans le bilan d'`ebur128` ; null si illisible. */
+    private suspend fun integratedLufs(file: Path, map: List<String>): Double? = runCatching {
         val result = ffmpeg.run(
             dev.highlights.core.ffmpeg.FfmpegCommand(
-                listOf("-nostats", "-i", file.toString(), "-map", "0:a:${track ?: 0}", "-vn", "-af", "ebur128", "-f", "null", "-"),
+                listOf("-nostats", "-i", file.toString()) + map + listOf("-vn", "-f", "null", "-"),
                 "sonie de ${file.fileName}",
             ),
         )

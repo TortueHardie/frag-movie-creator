@@ -132,7 +132,7 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
         cacheDir: Path?,
     ): List<Caption> {
         if (!settings.friends || settings.role != AudioRole.MIC) return emptyList()
-        val chat = AudioTracks.of(media.audio, layout).indexOf(AudioRole.CHAT) ?: return emptyList()
+        val chat = AudioTracks.of(media.audio, layout).indexOf(AudioRole.CHAT, padded.start + padded.length / 2) ?: return emptyList()
         val speech = safely(media, padded) { ChatVoice(ffmpeg).spans(media, padded, chat) } ?: return emptyList()
         if (speech.isEmpty()) return emptyList()
         val raw = safely(media, padded) { rawTranscript(media, padded, chat, settings, model, workDir, cacheDir) } ?: return emptyList()
@@ -174,7 +174,7 @@ class CaptionTranscriber(private val ffmpeg: FfmpegService) {
      */
     private fun trackFor(media: MediaInfo, settings: CaptionSettings, layout: AudioLayout, voice: List<TimeRange>, range: TimeRange): Int? {
         val tracks = AudioTracks.of(media.audio, layout)
-        tracks.indexOf(settings.role)?.let { return it }
+        tracks.indexOf(settings.role, range.start + range.length / 2)?.let { return it }
         val transcribe = when (settings.withoutMic) {
             true -> true
             false -> false
