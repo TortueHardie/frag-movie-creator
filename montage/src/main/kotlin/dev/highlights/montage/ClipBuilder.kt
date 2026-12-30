@@ -324,7 +324,9 @@ object ClipBuilder {
 
         // Sans rampe : début de la source, kills visibles.
         val plainStart = anchor - sb - (preOut - outBefore)
-        val visible = group.kills.filter { it >= plainStart }
+        // Kills d'avant posés chacun sur son repère : tous à l'écran, même si la rampe doit accélérer pour les y amener.
+        val earlier = group.earlierPins.takeIf { pinShift != null && it.size == group.kills.size - 1 && outBefore == Duration.ZERO }.orEmpty()
+        val visible = if (earlier.isNotEmpty()) group.kills else group.kills.filter { it >= plainStart }
 
         // Rampes de vitesse : chaque kill visible précédent est ramené sur le temps le plus proche (vitesse ±maxChange).
         var firstOut = preOut
@@ -340,7 +342,12 @@ object ClipBuilder {
                 val gap = segEnd - k
                 val wanted = segEndOut - gap
                 var out = wanted
-                if (gap >= MIN_RAMP_GAP) {
+                val own = earlier.getOrNull(j)?.let { it - slotStart }
+                if (own != null && !own.isNegative() && own < segEndOut) {
+                    val factor = gap / (segEndOut - own)
+                    if (abs(factor - 1) > 1e-3) speeds += SpeedSegment(TimeRange(k, segEnd), factor)
+                    out = own
+                } else if (gap >= MIN_RAMP_GAP) {
                     // Frappes à portée d'une rampe : la plus forte, au moindre changement de vitesse. Sans les
                     // contretemps, simplement le temps le plus proche.
                     val hits = if (ramp.onHits) music.hits(slot.startBeat, anchorBeat)
