@@ -17,6 +17,7 @@ import dev.highlights.core.profile.ProfileRepository
 import dev.highlights.core.session.Session
 import dev.highlights.scoring.ScoringEngine
 import dev.highlights.scoring.MomentEdits
+import dev.highlights.montage.LyricsReader
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
 import java.nio.file.Path
@@ -65,6 +66,17 @@ internal class PipelineCore(
     /** `llama-completion` qui choisit les répliques sous-titrées, cherché à chaque export comme `whisper-cli`. */
     private val llamaCli: Path?
         get() = LlamaLocator.locate(config.app.llama.cli?.let { config.resolve(it) }, config.baseDir)
+
+    /** Réseau qui sépare les morceaux en pistes ; null tant qu'il n'est pas téléchargé. */
+    val songModel: Path?
+        get() = ModelPacks.SONGS.downloads.single().takeIf { ModelPacks.installed(it, config.baseDir) }?.let { config.baseDir.resolve(it.target) }
+
+    /** De quoi lire les paroles d'un morceau : le programme et le premier modèle whisper présent parmi ceux du profil ; null sinon. */
+    fun lyricsReader(profile: GameProfile): LyricsReader? {
+        val captions = profile.edit.story.captions
+        val model = (listOfNotNull(captions.model) + captions.fallbackModels + ModelPacks.SUBTITLES.downloads.first().target).map { config.resolve(it) }.firstOrNull { it.exists() }
+        return LyricsReader(whisperCli ?: return null, model ?: return null)
+    }
 
     /**
      * Réglages d'édition du profil, table d'étalonnage résolue depuis le dossier de configuration (comme les modèles

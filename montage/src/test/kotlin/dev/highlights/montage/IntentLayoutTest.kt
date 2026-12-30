@@ -54,6 +54,26 @@ class IntentLayoutTest : FunSpec({
         p.clips.zipWithNext().all { (x, y) -> x.slot.endBeat == y.slot.startBeat } shouldBe true
     }
 
+    // Les repères tapés sur « Bleed It Out » (140 bpm) : cinq au calme, puis vingt-huit au demi-temps.
+    val tapped = listOf(
+        15.243, 16.962, 18.68, 20.375, 22.082, 24.015, 24.23, 24.444, 24.659, 24.874, 25.089, 25.298, 25.507, 25.721, 25.936, 26.151, 26.366,
+        26.581, 27.01, 27.225, 27.44, 27.654, 27.869, 28.084, 28.299, 28.734, 28.955, 29.164, 29.373, 29.582, 29.791, 30.005, 30.65,
+    )
+    val tappedBeats = 380
+    val song = music.copy(
+        bpm = 140.1, beats = List(tappedBeats) { (0.23 + it * 60 / 140.1).seconds }, beatEnergy = DoubleArray(tappedBeats) { 1.0 },
+        beatAccent = DoubleArray(tappedBeats) { if (it % 4 == 3) 1.0 else 0.5 },
+        sections = listOf(MusicSection(0, 55, -20.0, 0.1), MusicSection(55, tappedBeats, -8.0, 0.8)), dropBeat = 299,
+    )
+
+    /** Les kills vus à l'écran tombent exactement (2 ms) sur les instants [at] du morceau, ni plus ni moins. */
+    fun heard(p: MontagePlan, at: List<Double>) = p.clips.filter { !it.showcase }.flatMap { c ->
+        c.group.kills.filter { it >= c.start }.map { s(p.music.beatTime(c.slot.startBeat)) + s(c.toOutput(it)) }
+    }.sorted().let { seen ->
+        seen.size shouldBe at.size
+        seen.zip(at).forEach { (x, y) -> x shouldBe (y plusOrMinus 2e-3) }
+    }
+
     test("le meilleur kill va sur la drop, les suivants sur les repères les plus forts") {
         val intents = MusicIntents(listOf(kill(1, 26.0), kill(2, 32.0), kill(3, 37.0)))
         val a = IntentLayout.assign(groups, music, intents)
@@ -84,6 +104,76 @@ class IntentLayoutTest : FunSpec({
         a.byMark.values.count { it.kills.size == 2 } shouldBe 2
         a.laid.size shouldBe 6
         a.extras shouldBe emptyList()
+    }
+
+    test("rafale : le doublé l'ouvre, ses deux kills à l'écran, et les kills seuls remplissent le reste") {
+        // Deux doublés (1 s et 1,4 s entre leurs kills) et assez de kills seuls pour le reste.
+        val times = listOf(20.0, 21.0, 60.0, 61.4) + (0 until 45).map { 100.0 + it * 30 }
+        val many = session.copy(timeline = session.timeline.copy(events = times.map { TimelineEvent(it.seconds, "kill", 1.0, "game-events") }))
+        val pool = KillGrouping.groups(listOf(many), settings)
+        val intents = MusicIntents(tapped.mapIndexed { i, t -> kill(i + 1, t) })
+        for (gap in listOf(Duration.ZERO, 45.seconds)) {
+            val own = settings.copy(varietyGap = gap)
+            val a = IntentLayout.assign(pool, song, intents, gap)
+            a.byMark.size shouldBe tapped.size
+            // Le premier repère de la rafale est le sixième.
+            val head = a.byMark.getValue(6)
+            head.kills.size shouldBe 2
+            a.byMark.filterValues { it == head }.keys shouldBe setOf(6, 7)
+            (8..tapped.size).forEach { a.byMark.getValue(it).kills.size shouldBe 1 }
+            val p = IntentLayout.plan(pool, song, own, intents)
+            p.clips.filter { it.group.kills.size == 2 && !it.showcase }.forEach { c ->
+                withClue("doublé ${c.group.kills}, plan ${c.start}..${c.end}") { (c.start < c.group.kills.first()) shouldBe true }
+            }
+        }
+    }
+
+    test("deux repères au même écart que les kills d'un doublé : il y va, chaque kill exactement sur le sien") {
+        // 1 s entre ses kills, 1,1 s entre les repères 2 et 3 : la rampe (±15 %) fait le reste. Le repère 5 est sur la drop.
+        val intents = MusicIntents(listOf(kill(1, 20.0), kill(2, 24.0), kill(3, 25.1), kill(4, 28.0), kill(5, 32.0)))
+        val a = IntentLayout.assign(groups, music, intents)
+        val double = a.byMark.getValue(2)
+        double.kills.size shouldBe 2
+        a.byMark.filterValues { it == double }.keys shouldBe setOf(2, 3)
+        a.extras shouldBe emptyList()
+        val p = IntentLayout.plan(groups, music, settings, intents)
+        check(p, a)
+        heard(p, listOf(20.0, 24.0, 25.1, 28.0, 32.0))
+        // Un repère entre les deux resterait sans kill : le doublé va ailleurs.
+        val between = IntentLayout.assign(groups, music, MusicIntents(intents.marks + kill(6, 24.6)))
+        between.byMark.values.count { it.earlierPins.isNotEmpty() } shouldBe 0
+        // Sans rampe, 0,1 s d'écart ne tombe pas juste ; 0,03 s si.
+        IntentLayout.fits(double, listOf(24.0.seconds, 25.1.seconds), 0.0) shouldBe false
+        IntentLayout.fits(double, listOf(24.0.seconds, 25.03.seconds), 0.0) shouldBe true
+        // Un repère « multi-kill » posé à la main passe avant.
+        val marked = IntentLayout.assign(groups, music, MusicIntents(intents.marks + kill(6, 40.0, IntentKind.MULTI)))
+        marked.byMark.getValue(6).kills.size shouldBe 2
+    }
+
+    test("doublé et triplé rapides dans la rafale tapée : chaque kill sur un repère, aucun repère muet") {
+        // Doublé à 0,23 s, triplé à 0,2 puis 0,23 s : les écarts de la rafale (0,21 s), à la rampe près.
+        val times = listOf(20.0, 20.23, 60.0, 60.2, 60.43) + (0 until 40).map { 100.0 + it * 30 }
+        val many = session.copy(timeline = session.timeline.copy(events = times.map { TimelineEvent(it.seconds, "kill", 1.0, "game-events") }))
+        val pool = KillGrouping.groups(listOf(many), settings)
+        val intents = MusicIntents(tapped.mapIndexed { i, t -> kill(i + 1, t) })
+        val a = IntentLayout.assign(pool, song, intents, settings.varietyGap)
+        a.laid.map { it.first }.filter { it.earlierPins.isNotEmpty() }.map { it.kills.size }.sorted() shouldBe listOf(2, 3)
+        a.laid.size shouldBe tapped.size - 3
+        val p = IntentLayout.plan(pool, song, settings, intents)
+        check(p, a)
+        heard(p, tapped)
+    }
+
+    test("rafale juste après un kill : pas la place des deux kills du doublé, il va ailleurs") {
+        // 0,75 s entre le kill d'avant et la rafale ; le doublé demande 1 s entre ses kills, plus un temps.
+        val intents = MusicIntents(listOf(kill(1, 33.25)) + (0 until 6).map { kill(it + 2, 34.0 + it * 0.25) })
+        val a = IntentLayout.assign(groups, music, intents)
+        a.extras shouldBe emptyList()
+        a.byMark.getValue(1).kills.size shouldBe 2
+        (2..7).forEach { a.byMark.getValue(it).kills.size shouldBe 1 }
+        // Seul en tête du montage : l'ouverture montre ses deux kills.
+        val c = IntentLayout.plan(groups, music, settings, intents).clips.first()
+        (c.start < c.group.kills.first()) shouldBe true
     }
 
     test("plus de repères que de kills : les repères en trop deviennent de la vitrine, ou restent vides") {
@@ -143,6 +233,20 @@ class IntentLayoutTest : FunSpec({
     test("coupe entre deux repères rapprochés : deux plans, pas un double kill d'un seul tenant") {
         val a = IntentLayout.assign(groups, music, MusicIntents(listOf(kill(1, 30.0), cut(2, 30.3), kill(3, 30.5))))
         (a.byMark.getValue(1) == a.byMark.getValue(3)) shouldBe false
+    }
+
+    test("coupe entre deux repères au même écart que les kills d'un doublé : il va ailleurs, la coupe reste") {
+        val marks = listOf(kill(1, 30.0), kill(2, 31.0), kill(3, 40.0))
+        IntentLayout.assign(groups, music, MusicIntents(marks)).byMark.getValue(1).earlierPins shouldBe listOf(30.seconds)
+        // Au milieu, et à l'instant même du second kill.
+        for (at in listOf(30.6, 31.0)) {
+            val intents = MusicIntents(marks + cut(4, at))
+            val a = IntentLayout.assign(groups, music, intents)
+            (a.byMark.getValue(1) == a.byMark.getValue(2)) shouldBe false
+            val p = IntentLayout.plan(groups, music, settings, intents)
+            check(p, a)
+            (at in starts(p)) shouldBe true
+        }
     }
 
     test("coupe et vitrine entre deux temps : gardées à l'instant exact, les kills restent sur leurs repères") {

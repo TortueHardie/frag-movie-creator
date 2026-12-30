@@ -127,6 +127,7 @@ data class MusicEditorUi(
         val over = marks.size - groups.size
         if (over <= 0) return emptyList()
         fun value(m: IntentMark): Double {
+            m.strength?.let { return IntentLayout.PIN_SCALE * it }
             val b = beats.indices.minByOrNull { (beats[it] - m.at).absoluteValue } ?: return 0.0
             val drop = dropAt?.let { d -> beats.indices.minByOrNull { (beats[it] - d).absoluteValue } }
             return strengths.getOrElse(b) { 0.0 } + (if (drop != null && abs(b - drop) <= 1) IntentLayout.DROP_BONUS else 0.0)
@@ -575,7 +576,7 @@ internal class MusicEditorController(
                 val m = e.intents?.marks?.firstOrNull { it.id == key?.toIntOrNull() } ?: return
                 val at = e.placed(m.kind, raw, free)
                 val ids = attached(e.intents, m)
-                edit { i -> i.copy(marks = i.marks.map { if (it.id in ids) it.copy(at = at, byHand = true) else it }.sortedBy { it.at }) }
+                edit { i -> i.copy(marks = i.marks.map { if (it.id in ids) it.copy(at = at, byHand = true, strength = null) else it }.sortedBy { it.at }) }
                 select(markKey(m.id))
             }
             EditorMove.SHOWCASE, EditorMove.SHOWCASE_START, EditorMove.SHOWCASE_END -> {
@@ -680,7 +681,7 @@ internal class MusicEditorController(
         val next = if (target == null || target.id == source) {
             // Loin de tout autre repère : le plan va là (son repère déplacé), ou un nouveau plan s'ajoute là.
             if (source != null && intents.marks.any { it.id == source && (it.at - at).absoluteValue <= SAME }) return select(ref.toString())
-            if (source != null) intents.copy(marks = intents.marks.map { m -> if (m.id == source) m.copy(at = at, byHand = true) else m }.sortedBy { it.at }, fixed = intents.fixed + (source to ref))
+            if (source != null) intents.copy(marks = intents.marks.map { m -> if (m.id == source) m.copy(at = at, byHand = true, strength = null) else m }.sortedBy { it.at }, fixed = intents.fixed + (source to ref))
             else IntentMark(intents.nextId, IntentKind.KILL, at, byHand = true).let { m -> intents.copy(marks = (intents.marks + m).sortedBy { it.at }, fixed = intents.fixed + (m.id to ref)) }
         } else {
             var fixed = intents.fixed.filterValues { r -> refs.none { it.toString() == r.toString() } } + (target.id to ref)

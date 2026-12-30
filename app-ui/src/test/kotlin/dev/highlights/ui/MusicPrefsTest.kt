@@ -7,6 +7,13 @@ import kotlin.io.path.Path
 import kotlin.io.path.writeText
 
 class MusicPrefsTest : FunSpec({
+    test("les kills sur ce qu'on entend sont proposés d'office, et le refus est retenu") {
+        val file = tempdir().toPath().resolve("music.json")
+        MusicPrefsStore(file).songPins() shouldBe true
+        MusicPrefsStore(file).rememberSongPins(false)
+        MusicPrefsStore(file).songPins() shouldBe false
+    }
+
     test("« Couper les voix » est retenu d'un montage à l'autre, sans toucher aux musiques") {
         val file = tempdir().toPath().resolve("music.json")
         val store = MusicPrefsStore(file)

@@ -1,6 +1,8 @@
 package dev.highlights.pipeline
 
 import dev.highlights.core.model.MusicFeel
+import dev.highlights.core.profile.GameProfile
+import dev.highlights.core.progress.ProgressReporter
 import dev.highlights.core.model.MontageSettings
 import dev.highlights.export.ExportResult
 import dev.highlights.montage.FeelEntry
@@ -33,11 +35,20 @@ import dev.highlights.montage.TasteHistory
 import dev.highlights.montage.KillTimingLearner
 import dev.highlights.montage.TimingHistory
 import dev.highlights.montage.MontageConstraints
+import dev.highlights.montage.MusicAnalysis
 import dev.highlights.montage.MusicAnalyzer
 import dev.highlights.montage.MusicHistory
 import dev.highlights.montage.MusicLibrary
+import dev.highlights.montage.SongPartsStore
+import dev.highlights.montage.SongPinMap
+import dev.highlights.montage.SongPins
+import dev.highlights.montage.SongSeparation
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.oshai.kotlinlogging.KotlinLogging
 import java.nio.file.Path
+import kotlin.io.path.isDirectory
 import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -57,6 +68,32 @@ internal class MontageMemory(
 
     /** Musiques déjà analysées : une bibliothèque se réessaie à chaque montage sans tout redécoder. */
     val musicLibrary = MusicLibrary(config.workDir.resolve("cache").resolve("music"))
+
+    /** Morceaux séparés en pistes, et ce qu'on y a entendu : quelques secondes par morceau. */
+    val songParts = SongPartsStore(config.outputDir.resolve("sessions").resolve("song-parts"))
+    private val songPins = ConcurrentHashMap<List<Any?>, SongPinMap>()
+    private val separation = SongSeparation(ffmpeg, songParts)
+
+    /** Reste-t-il à séparer [music] (ou à lire ses paroles) ? Pour un dossier de musiques : peut-être, selon la choisie. */
+    fun songNeedsListening(music: Path, profile: GameProfile): Boolean =
+        if (music.isDirectory()) core.songModel != null else separation.needed(music, core.songModel, core.lyricsReader(profile))
+
+    suspend fun listenToSong(music: Path, profile: GameProfile, progress: ProgressReporter) {
+        if (songNeedsListening(music, profile)) {
+            separation.prepare(music, core.songModel, core.lyricsReader(profile)) { progress.update(it) }
+            songPins.clear()
+        }
+        progress.complete()
+    }
+
+    /** Où les kills ont du sens dans [music] ; null si le morceau n'est pas séparé. */
+    suspend fun songPinsOf(music: MusicAnalysis): SongPinMap? {
+        // L'analyse elle-même porte des tableaux, comparés par identité : la clé est ce dont les repères dépendent.
+        val key = listOf(music.file, music.bpm, music.beats, music.sections, music.dropBeat, music.dropByHand)
+        songPins[key]?.let { return it }
+        val parts = songParts.load(ffmpeg, music.file) ?: return null
+        return withContext(Dispatchers.Default) { SongPins.of(parts, music) }.also { songPins[key] = it }
+    }
 
     /** Musiques des derniers montages : une bibliothèque ne ressort pas toujours la même. */
     val musicHistory = MusicHistory(config.outputDir.resolve("sessions").resolve("music-history.json"))

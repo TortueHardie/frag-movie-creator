@@ -40,7 +40,7 @@ object KillLayout {
         // Une plage de vitrine qui recouvre des kills n'est pas abandonnée (22/11 : vitrine tirée sur tout le début du
         // morceau, un kill posé dedans, montage de 4,8 s au lieu de 31) : elle garde ses morceaux sans kill, chaque kill
         // gardant devant lui son approche et derrière lui sa fin.
-        val fillerRanges = intents?.fillers.orEmpty().flatMap { (a, b) -> fillerPieces(a, b, placed.map { it.second }, period) }
+        val fillerRanges = intents?.fillers.orEmpty().flatMap { (a, b) -> fillerPieces(a, b, placed.flatMap { it.first.earlierPins + it.second }, period) }
         val forced = (intents?.cuts.orEmpty() + fillerRanges.flatMap { listOf(it.first, it.second) }).filter { it >= Duration.ZERO }
             .map { c -> music.beats.firstOrNull { (it - c).absoluteValue <= SNAP_TO_BEAT } ?: c }
         // Une coupe demandée entre deux kills passe avant celle du planificateur, même entre deux kills à moins d'un temps :
@@ -62,9 +62,12 @@ object KillLayout {
         fun deathAfter(g: KillGroup): Duration = (-g.traitsOf(g.kills.last()).shift).coerceAtLeast(Duration.ZERO) + DEATH_TAIL
         fun shotBefore(g: KillGroup): Duration = g.traitsOf(g.kills.last()).shift.coerceAtLeast(Duration.ZERO) + SHOT_LEAD
         fun tailBeatsOf(g: KillGroup) = maxOf(tailBeats, beats(deathAfter(g), period))
+        // Premier kill d'un multi-kill dont chaque kill a son repère : c'est lui qui a besoin de l'approche.
+        fun firstAt(i: Int): Duration = placed[i].first.earlierPins.firstOrNull() ?: placed[i].second
+        fun spanOf(i: Int): Duration = placed[i].let { (g, at) -> if (g.earlierPins.isEmpty()) g.span else at - g.earlierPins.first() }
         for (i in 1 until placed.size) {
             val before = placed[i - 1].second
-            val at = placed[i].second
+            val at = firstAt(i)
             if (asked(before, at).isNotEmpty()) continue
             val gap = at - before
             val wholeBeats = MontageEdits.nearestBeat(music, at) - MontageEdits.nearestBeat(music, before)
@@ -98,7 +101,7 @@ object KillLayout {
         // deux kills, le premier finit sur le premier repère, le second commence au dernier, entre eux de la vitrine.
         val bounds = mutableListOf<Int>()
         val before = forcedBeats.filter { it <= anchors.first() }
-        if (before.isNotEmpty()) bounds += before else bounds += (anchors.first() - LEAD_BEATS).coerceAtLeast(0).coerceAtMost(anchors.first())
+        if (before.isNotEmpty()) bounds += before else bounds += (anchors.first() - maxOf(LEAD_BEATS, beats(spanOf(0) + period, period))).coerceIn(0, anchors.first())
         for (i in 0 until anchors.size - 1) {
             val a = anchors[i]
             val b = anchors[i + 1]
@@ -111,10 +114,13 @@ object KillLayout {
                 // Coupe ajoutée : le plan court s'ouvre sur elle.
                 extra.containsKey(i + 1) -> index(extra.getValue(i + 1))
                 else -> {
-                    val range = (a + tailBeatsOf(placed[i].first))..(b - leadBeats)
+                    val free = (a + tailBeatsOf(placed[i].first))..(b - leadBeats)
+                    // Un multi-kill montre aussi ses premiers kills : la coupe passe avant eux quand il y a la place.
+                    val next = placed[i + 1]
+                    val range = if (next.first.kills.size < 2) free.toList() else free.filter { next.second - grid.beatTime(it) >= spanOf(i + 1) + period }.ifEmpty { free.toList() }
                     val beforeBeat = placed[i + 1].second < grid.beatTime(b)
                     when {
-                        !range.isEmpty() -> range.maxBy { c -> cutScore(grid, c, a, b) }
+                        range.isNotEmpty() -> range.maxBy { c -> cutScore(grid, c, a, b) }
                         beforeBeat && b - 1 > a -> b - 1
                         else -> b
                     }
@@ -274,7 +280,7 @@ object KillLayout {
                 if (pg.media.path == g.media.path && musicGap < period && cuts.none { it > pat && it <= at } && captureGap.isPositive() && (captureGap - musicGap).absoluteValue <= MERGE_TOLERANCE) {
                     out[out.lastIndex] = pg.copy(
                         kills = pg.kills + g.kills, traits = if (pg.traits.isEmpty() || g.traits.isEmpty()) emptyList() else pg.traits + g.traits,
-                        pin = g.pin, retimed = pg.retimed + g.retimed, forced = true,
+                        pin = g.pin, earlierPins = emptyList(), retimed = pg.retimed + g.retimed, forced = true,
                     ) to at
                     continue
                 }

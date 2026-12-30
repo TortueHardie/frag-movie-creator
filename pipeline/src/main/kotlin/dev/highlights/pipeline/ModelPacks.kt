@@ -29,13 +29,16 @@ import kotlin.io.path.name
 
 private val log = KotlinLogging.logger {}
 
-/** Les deux paquets de sous-titres que l'application sait télécharger. */
+/** Les paquets que l'application sait télécharger. */
 enum class ModelPackId {
     /** Sous-titres justes : modèle whisper large-v3, détection de la voix, voix des amis (~1,1 Go). */
     SUBTITLES,
 
     /** Choix des répliques : modèle de langue Qwen 2.5 7B et le programme llama.cpp qui le lit (~4,7 Go). */
     LINES,
+
+    /** Écoute des morceaux : le réseau qui les sépare en voix, batterie, basse et reste (~0,1 Go). */
+    SONGS,
 }
 
 /**
@@ -112,7 +115,22 @@ object ModelPacks {
         ),
     )
 
-    val ALL: List<ModelPack> = listOf(SUBTITLES, LINES)
+    /**
+     * Réseau de Demucs (Meta, MIT) exporté par `outils/exporter-demucs.py` : personne ne publie cette version, elle est dans
+     * une release à part du projet, marquée « pre-release » pour que la recherche de mise à jour ne la prenne pas.
+     */
+    val SONGS = ModelPack(
+        ModelPackId.SONGS,
+        listOf(
+            ModelDownload(
+                "https://github.com/TortueHardie/frag-movie-creator/releases/download/modele-musique-1/htdemucs-core.onnx",
+                "models/htdemucs-core.onnx",
+                "818509bc5522cb9fda2ce55d8a7c77cd696f9af7e4831bace08e9604de734472", 101_875_680,
+            ),
+        ),
+    )
+
+    val ALL: List<ModelPack> = listOf(SUBTITLES, LINES, SONGS)
 
     fun of(id: ModelPackId): ModelPack = ALL.first { it.id == id }
 

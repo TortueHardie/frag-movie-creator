@@ -362,6 +362,8 @@ data class MontageUiState(
     val musicLibrary: Path? = null,
     /** Musique prise depuis son début ; retenu pour chaque musique (voir [MusicPrefs]). */
     val musicFromStart: Boolean = false,
+    /** Kills posés sur la batterie, la voix, la mélodie et les drops du morceau ; sans effet sans le modèle téléchargé. */
+    val songPins: Boolean = true,
     val maxDurationText: String = I18n.duration(60.seconds),
     /** Durée tirée du nombre de kills, la durée maximale restant un plafond. */
     val fitKills: Boolean = true,

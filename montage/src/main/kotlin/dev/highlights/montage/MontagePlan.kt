@@ -40,6 +40,11 @@ data class KillGroup(
     val forced: Boolean = false,
     /** Place imposée par l'utilisateur : la drop ou un temps du morceau (voir [MontageConstraints.pins]). */
     val pin: MontagePin? = null,
+    /**
+     * Multi-kill posé sur des repères qui ont le même écart que ses kills ([IntentLayout.assign]) : instant du morceau de
+     * chaque kill avant le dernier (lui a [pin]). Une légère rampe les y amène exactement. Vide : rien d'imposé.
+     */
+    val earlierPins: List<Duration> = emptyList(),
     /** Montage des morts : le joueur avait tué juste avant de mourir ([FailMontage.tradeWindow]), un échange. */
     val trade: Boolean = false,
     /** Préférence apprise des corrections de l'éditeur pour ce genre de groupe, en kills ([LearnedGroupTaste]). */
