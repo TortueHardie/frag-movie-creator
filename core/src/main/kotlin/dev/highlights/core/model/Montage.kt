@@ -958,14 +958,22 @@ data class ColorBoost(
     val lut: String? = null,
     /** Renfort baissé sur les plans déjà sombres ou déjà vifs (voir `ClipTones`) ; faux : le même partout. */
     val adapt: Boolean = true,
+    /**
+     * Part de l'écart de lumière et de couleur retirée entre un plan et ses voisins (voir `ClipTones.match`), 0 à 1 ; 0 :
+     * chaque plan réglé seul, sans regarder les autres.
+     */
+    val match: Double = 0.8,
+    /** Tons moyens (1 = inchangés), plus clairs au-dessus de 1. */
+    val gamma: Double = 1.0,
 ) {
     /** Étalonnage à appliquer ; neutre quand les couleurs ne sont pas boostées. */
     fun grade(): GradeSettings = if (!enabled) GradeSettings()
-    else GradeSettings(lut = lut, saturation = saturation, contrast = contrast, vignette = vignette, vibrance = vibrance, brightness = brightness)
+    else GradeSettings(lut = lut, saturation = saturation, contrast = contrast, vignette = vignette, vibrance = vibrance, brightness = brightness, gamma = gamma)
 
     init {
         // Mêmes bornes que l'étalonnage des highlights : une valeur hors bornes est refusée au chargement du profil.
-        GradeSettings(lut = lut, saturation = saturation, contrast = contrast, vignette = vignette, vibrance = vibrance, brightness = brightness)
+        GradeSettings(lut = lut, saturation = saturation, contrast = contrast, vignette = vignette, vibrance = vibrance, brightness = brightness, gamma = gamma)
+        require(match in 0.0..1.0) { "montage.colors.match doit être entre 0 et 1" }
     }
 }
 

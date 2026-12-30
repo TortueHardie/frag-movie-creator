@@ -142,6 +142,8 @@ data class GradeSettings(
     val vibrance: Double = 0.0,
     /** Luminosité ajoutée, -1 à 1 (0 = inchangée) ; un peu en dessous de zéro, les noirs deviennent francs. */
     val brightness: Double = 0.0,
+    /** Tons moyens (1 = inchangés), plus clairs au-dessus de 1 : ni les blancs ni les noirs ne bougent, au contraire de [brightness]. */
+    val gamma: Double = 1.0,
 ) {
     init {
         require(saturation in 0.0..3.0) { "grade.saturation doit être entre 0 et 3" }
@@ -149,11 +151,12 @@ data class GradeSettings(
         require(vignette in 0.0..1.0) { "grade.vignette doit être entre 0 et 1" }
         require(vibrance in -2.0..2.0) { "grade.vibrance doit être entre -2 et 2" }
         require(brightness in -1.0..1.0) { "grade.brightness doit être entre -1 et 1" }
+        require(gamma in 0.1..10.0) { "grade.gamma doit être entre 0,1 et 10" }
     }
 
     /** Vrai si l'étalonnage laisse l'image telle quelle. */
     val isNeutral: Boolean
-        get() = lut == null && saturation == 1.0 && contrast == 1.0 && vignette == 0.0 && vibrance == 0.0 && brightness == 0.0
+        get() = lut == null && saturation == 1.0 && contrast == 1.0 && vignette == 0.0 && vibrance == 0.0 && brightness == 0.0 && gamma == 1.0
 }
 
 @Serializable

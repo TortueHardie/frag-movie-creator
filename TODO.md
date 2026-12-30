@@ -15,7 +15,8 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 - [ ] Plans d'un temps : quelques kills illisibles (jugé le 29/12 sur BACK2BACK, 0:10 à 0:16) ; n'y mettre que des kills où l'ennemi se voit bien.
 - [ ] Montage des réactions : seuil `rise`, gain du micro, longueur des plans.
 - [ ] Webcam : hauteur du bandeau (30 %), liseré, coins arrondis, coin du 16:9.
-- [ ] Couleurs par plan : elles sautent d'un plan à l'autre (jugé le 29/12). La version « contraste » est la préférée des trois.
+- [ ] Couleurs accordées entre plans voisins (`colors.match` 0,8) : à juger, les plans sombres perdent un peu de noir. Écart de lumière moyen
+  à la coupe sur 26 plans VALORANT : 50 % avant, 15 % après.
 - [ ] Onetaps : élan de la drop, ralenti rejoué du one tap, ajout des meilleurs autres headshots.
 
 ## À valider sur de vraies données
