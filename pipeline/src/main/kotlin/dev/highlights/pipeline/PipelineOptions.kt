@@ -165,6 +165,8 @@ data class MontageOptions(
     val skipAbilityKills: Boolean? = null,
     /** Rythme rapide sur les parties rapides de la musique ([dev.highlights.core.model.FastParts]) ; null : réglage du profil. */
     val fastParts: Boolean? = null,
+    /** Kills posés d'après les pistes séparées du morceau ([dev.highlights.montage.SongPins]) ; null : réglage du profil. */
+    val songPins: Boolean? = null,
     /** Style de montage ([dev.highlights.core.model.MontageStyle]) : remplit les réglages laissés à null ci-dessus. */
     val style: String? = null,
     /** Corrections de l'utilisateur sur le plan : kills exclus, groupes forcés ou épinglés (voir [MontageConstraints]). */

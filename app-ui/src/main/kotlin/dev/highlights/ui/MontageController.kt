@@ -66,6 +66,7 @@ internal class MontageController(private val app: AppController) {
                     skipAbilityKills = montage?.skipAbilityKills ?: false,
                     abilityKillsKnown = runCatching { p.profiles.byId(profileId).detectors.any { d -> d.enabled && d.type == "ammo-counter" } }.getOrDefault(false),
                     muteVoices = musicPrefs.muteVoices(),
+                    songPins = musicPrefs.songPins() && montage?.songPins != false,
                     balance = montage?.audio?.balance ?: 0.0,
                     killCounter = montage?.text?.killCounter ?: dev.highlights.core.model.KillCounterMode.OFF,
                     roundScore = montage?.text?.roundScore ?: false,
@@ -109,6 +110,10 @@ internal class MontageController(private val app: AppController) {
         // Garder ses réactions coupe la case pour ce montage : ce n'est pas un renoncement au « sans voix ».
         val forReactions = after.reactions && before?.reactions == false
         if (before != null && before.muteVoices != after.muteVoices && !forReactions) musicPrefs.rememberMuteVoices(after.muteVoices)
+        if (before != null && before.songPins != after.songPins) {
+            musicPrefs.rememberSongPins(after.songPins)
+            flow.songPinsChanged()
+        }
     }
 
     fun createMontage() {
@@ -232,6 +237,7 @@ internal class MontageController(private val app: AppController) {
         gameAudio = montage.gameAudio,
         muteVoices = montage.muteVoices,
         reactions = montage.reactions,
+        songPins = montage.songPins,
         // Bibliothèque : chaque musique garde son réglage « depuis le début ».
         musicFromStart = if (montage.useLibrary) null else montage.musicFromStart,
         fromStartMusics = if (montage.useLibrary) musicPrefs.fromStartMusics() else emptySet(),

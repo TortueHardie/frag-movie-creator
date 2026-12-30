@@ -13,6 +13,10 @@ Sous-titres (whisper.cpp, ignorés par git ; l'application télécharge ceux des
 `https://huggingface.co/ggerganov/whisper.cpp` ; `ggml-silero-v5.1.2.bin` (~1 Mo, détection de la voix pour
 `whisper-cli`) depuis `https://huggingface.co/ggml-org/whisper-vad`.
 
+Écoute des morceaux (ignoré par git, hors installeur, téléchargé par l'application) : `htdemucs-core.onnx` (~102 Mo), réseau
+« htdemucs » de Demucs (Meta, licence MIT) exporté par `outils/exporter-demucs.py`, sans ses transformées de Fourier, faites
+en Kotlin (`SongSplitter`).
+
 Sous-titres choisis et colorés (ignorés par git, hors installeur, téléchargés par l'application) :
 `Qwen2.5-7B-Instruct-Q4_K_M.gguf` (~4,7 Go, Qwen 2.5 7B Instruct, licence Apache 2.0) depuis
 `https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF`, lu par `llama-completion` de llama.cpp (licence MIT) pour

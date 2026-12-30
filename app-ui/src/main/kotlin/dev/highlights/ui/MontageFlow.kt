@@ -61,6 +61,7 @@ import dev.highlights.montage.DropTime
 import dev.highlights.montage.MusicDrops
 import dev.highlights.montage.ThumbnailStyle
 import dev.highlights.pipeline.HighlightPipeline
+import dev.highlights.pipeline.ModelPackId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -196,6 +197,19 @@ internal class MontageFlowController(
         loadSong()
     }
 
+    /**
+     * La case « kills sur ce qu'on entend » a changé, ou son modèle vient d'arriver : le plan est à refaire. À l'étape de la
+     * musique, la proposition de l'éditeur aussi, sauf si l'utilisateur y a déjà touché : ses repères restent.
+     */
+    fun songPinsChanged() {
+        val m = montage ?: return
+        update { it.copy(planDirty = true) }
+        val e = m.editor ?: return
+        if (m.step.ordinal > MontageStep.MUSIC.ordinal || e.intents != e.proposal || m.constraints.layout != null) return
+        closeEditor()
+        update { it.copy(constraints = it.constraints.copy(intents = null), reached = minOf(it.reached, MontageStep.MUSIC.ordinal)) }
+    }
+
     // ------------------------------------------------------------ montage des réactions
 
     /**
@@ -308,7 +322,7 @@ fun MontageFlowContent(montage: MontageUiState, state: UiState, actions: UiActio
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     when (montage.step) {
                         MontageStep.WHAT -> WhatStep(montage, state, actions)
-                        MontageStep.MUSIC -> MusicStep(montage, actions)
+                        MontageStep.MUSIC -> MusicStep(montage, state, actions)
                         MontageStep.ON_MUSIC -> {
                             val editor = montage.editor
                             if (editor == null) Busy(tr("ui.flow.opening"))
@@ -644,7 +658,7 @@ private fun WhatStep(montage: MontageUiState, state: UiState, actions: UiActions
 // ------------------------------------------------------------------ 2. Musique
 
 @Composable
-private fun MusicStep(montage: MontageUiState, actions: UiActions) {
+private fun MusicStep(montage: MontageUiState, state: UiState, actions: UiActions) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         MusicChoiceCard(montage, actions)
         if (!montage.useLibrary) FlowCard(tr("ui.flow.theSong"), Modifier.fillMaxWidth(), hint = tr("ui.flow.theSong.hint")) {
@@ -661,6 +675,7 @@ private fun MusicStep(montage: MontageUiState, actions: UiActions) {
             FlowSwitch(tr("ui.flow.fromStart"), montage.musicFromStart, tr("ui.flow.fromStart.hint")) { v -> actions.updateMontage { it.copy(musicFromStart = v) } }
         }
         montage.plan?.drop?.let { MusicDropPanel(it, actions) }
+        SongPinsCard(montage, state, actions)
         FlowCard(tr("ui.flow.howLong"), Modifier.fillMaxWidth()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FlowChip(tr("ui.flow.fitKills"), montage.fitKills) { actions.updateMontage { it.copy(fitKills = true) } }
@@ -674,6 +689,16 @@ private fun MusicStep(montage: MontageUiState, actions: UiActions) {
             }
             Text(tr("ui.flow.howLong.hint", "max" to (montage.maxDuration?.let { I18n.duration(it) } ?: "—")), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
         }
+    }
+}
+
+/** Kills posés sur ce qu'on entend : la case une fois le modèle là, sinon de quoi le télécharger. */
+@Composable
+private fun SongPinsCard(montage: MontageUiState, state: UiState, actions: UiActions) {
+    val pack = state.models.firstOrNull { it.id == ModelPackId.SONGS } ?: return
+    FlowCard(tr("ui.flow.songPins.title"), Modifier.fillMaxWidth()) {
+        if (pack.installed) FlowSwitch(tr("ui.flow.songPins"), montage.songPins, tr("ui.flow.songPins.hint")) { v -> actions.updateMontage { it.copy(songPins = v) } }
+        else ModelPackRow(pack, state, actions)
     }
 }
 

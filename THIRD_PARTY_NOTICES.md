@@ -46,7 +46,7 @@ referenced here are in the [`licenses/`](licenses/) folder of the source code an
 
 ## Downloaded on request
 
-Not part of the installer: the app downloads these only when you click « Download » for a subtitle pack, from the
+Not part of the installer: the app downloads these only when you click « Download » for a pack, from the
 addresses below, and checks each file's SHA-256 before using it. They are saved in the configuration folder
 (`%APPDATA%\Highlights\config`).
 
@@ -64,6 +64,11 @@ addresses below, and checks each file's SHA-256 before using it. They are saved 
   - llama.cpp (© The ggml authors, licence MIT), Vulkan build of release b12647, `llama-completion.exe` and its
     libraries (includes the LLVM OpenMP runtime, licence Apache 2.0 with LLVM exceptions, its licence file is kept
     next to it): <https://github.com/ggml-org/llama.cpp/releases/tag/b12647>.
+- **Song listening pack**
+  - Hybrid Transformer Demucs `htdemucs` (© Meta Platforms, Inc. and affiliates, licence MIT,
+    [`licenses/MIT-demucs.txt`](licenses/MIT-demucs.txt)), used to split a song into drums, bass, vocals and the rest.
+    Modified: the official weights were converted to ONNX for Highlights by `outils/exporter-demucs.py`
+    (`htdemucs-core.onnx`): <https://github.com/facebookresearch/demucs>.
 
 ## Libraries
 

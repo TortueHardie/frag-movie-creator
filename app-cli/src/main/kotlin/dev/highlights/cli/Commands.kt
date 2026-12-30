@@ -293,6 +293,10 @@ class MontageCommand : PipelineCommand("montage") {
         "--no-fast-parts",
         help = "Pas de rythme rapide sur les parties rapides et intenses de la musique (drop et après) : tout le montage au rythme du style",
     ).flag()
+    private val noSongPins by option(
+        "--no-song-pins",
+        help = "Ne pas séparer le morceau en pistes pour poser les kills sur sa batterie, sa voix ou sa mélodie",
+    ).flag()
     private val oneTaps by option("--onetaps", help = "Que les kills d'une balle à la tête, un plan très court chacun, enchaînés sur le rythme").flag()
     private val intro by introOption()
     private val introAnimation by introAnimationOption()
@@ -610,6 +614,7 @@ class MontageCommand : PipelineCommand("montage") {
         reactionSpacing = if (noReactionSpacing) false else null,
         fast = if (fast) true else null,
         fastParts = if (noFastParts) false else null,
+        songPins = if (noSongPins) false else null,
         style = style.takeIf { it != "none" },
         constraints = constraints,
         webcam = webcam,
