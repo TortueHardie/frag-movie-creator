@@ -630,7 +630,9 @@ object MontageRenderBuilder {
                     "mix=inputs=$COPIES[${prefix}s$j]"
             }
         }
-        lines += segments.indices.joinToString("") { "[${prefix}s$it]" } + "concat=n=${segments.size}:v=1:a=0,format=yuv420p,settb=AVTB[$output]"
+        // Images reposées sur la grille : un segment d'une seule image (k = 1, à 30 i/s) sort de `mix` sans durée, et
+        // l'image suivante prenait sa place. Une image perdue par plan : 0,2 s d'avance sur le son au bout de 12 s.
+        lines += segments.indices.joinToString("") { "[${prefix}s$it]" } + "concat=n=${segments.size}:v=1:a=0,setpts=N/($fps*TB),format=yuv420p,settb=AVTB[$output]"
         return lines
     }
 

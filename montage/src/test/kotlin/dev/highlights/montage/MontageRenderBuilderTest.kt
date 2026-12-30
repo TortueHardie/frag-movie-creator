@@ -514,7 +514,7 @@ class MontageRenderBuilderTest : FunSpec({
         // Le flou est le plus fort sur la coupe : au début du plan entrant, à la fin du plan sortant.
         lines.any { it.contains("(1+0.0800*(1-t*60/3))") } shouldBe true
         lines.any { it.contains("(1+0.0800*((t*60+1)/3))") } shouldBe true
-        lines.last() shouldBe "[ks0][ks1][ks2]concat=n=3:v=1:a=0,format=yuv420p,settb=AVTB[v]"
+        lines.last() shouldBe "[ks0][ks1][ks2]concat=n=3:v=1:a=0,setpts=N/(60*TB),format=yuv420p,settb=AVTB[v]"
         MontageRenderBuilder.cutBlurStages("q", "v", "k", 30, 3, head = false, tail = true, 1920, 1080, 60, 0.08).first() shouldBe "[q]split=2[ka0][ka1]"
         MontageRenderBuilder.cutBlurStages("q", "v", "k", 7, 3, head = true, tail = true, 1920, 1080, 60, 0.08) shouldBe emptyList()
         MontageRenderBuilder.cutBlurStages("q", "v", "k", 30, 3, head = false, tail = false, 1920, 1080, 60, 0.08) shouldBe emptyList()
