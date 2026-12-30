@@ -436,16 +436,20 @@ groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus 
    dessous), avec le morceau entier au-dessus pour s'y déplacer. L'onde est en deux couleurs : les graves en foncé, pour
    voir la grosse caisse. Trois lignes : **Kills**, **Coupes**, **Vitrine** (passages sans kill). L'algorithme propose des
    repères au départ, tirés du placement automatique (pastilles foncées ; pleines une fois touchées). Pour les changer :
-   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu. La prise remplace les kills qu'elle
-     recouvre, du premier tapé au dernier ; le reste ne bouge pas, et elle s'annule d'un coup. À 50 % ou 75 %, le son
+   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu et **C** à chaque coupe voulue. La prise
+     remplace les kills (K) ou les coupes et transitions (C) qu'elle recouvre, du premier tapé au dernier ; le reste ne
+     bouge pas, et elle s'annule d'un coup. Les deux peuvent se taper dans la même écoute. À 50 % ou 75 %, le son
      ralentit (plus grave) pour les passages rapides ;
    - **à la souris** : cliquer sur une ligne ajoute, glisser déplace, clic droit retire ; glisser sur la ligne Vitrine
      trace une plage (autant qu'on veut) ;
    - **au clavier** : ← → décalent le repère choisi (ou la tête de lecture), Suppr le retire, Ctrl+Z et Ctrl+Y annulent
      et rétablissent. Molette : un temps (Maj : quatre) ; Ctrl + molette : zoom.
 
-   Les kills se calent sur le temps, la moitié, le quart, ou rien (« Caler sur » ; Alt : à l'instant exact). Les coupes et
-   les plages de vitrine vont où on les met, même entre deux temps, avec un léger aimant tout près d'un temps.
+   Les kills se calent sur le temps, la moitié, le quart, ou rien (« Caler sur » ; Alt : à l'instant exact). Une coupe
+   tapée au clavier se cale pareil ; une coupe et une plage de vitrine posées à la souris vont où on les met, même entre
+   deux temps, avec un léger aimant tout près d'un temps.
+   Une coupe demandée passe toujours avant celles de l'application, même entre deux kills à moins d'un temps. Deux coupes
+   sans kill entre elles donnent un passage sans kill ; une coupe à l'instant même d'un kill ouvre le plan sur ce kill.
    Une plage de vitrine laisse deux temps avant et après chaque kill : ce qu'il en restera est en plein, le reste en pâle,
    et une plage qui n'apparaîtra pas du tout est en pointillés, avec un avertissement. Un kill choisi peut
    passer **au ralenti**, une coupe devenir une **transition** (whip pan) ; des kills rapprochés donnent un multi-kill

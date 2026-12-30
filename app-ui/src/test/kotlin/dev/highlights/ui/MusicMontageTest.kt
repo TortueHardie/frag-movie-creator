@@ -284,6 +284,39 @@ class MusicMontageTest : FunSpec({
         ed(state).playing shouldBe false
     }
 
+    test("« Coupe ici » à l'écoute : ne remplace que les coupes, calées sur le temps, et se mêle aux kills tapés") {
+        val sound = FakeSound()
+        val (c, state) = controller(sound = sound)
+        val marks = proposal.killMarks
+        c.load(MusicPcm(1000, ShortArray(234_000)))
+        c.seek(sec(marks[1].at) - 1.0)
+        val start = marks[1].at - (2 * period).seconds
+        c.addMark(IntentKind.CUT, sec(start + (2 * period).seconds))
+        val old = ed(state).intents!!.of(IntentKind.CUT).single()
+        val before = ed(state).intents
+        c.toggle()
+        fun tapAt(at: Duration, kind: IntentKind) { sound.at(at, from = start - (2 * period).seconds); c.tap(kind) }
+        c.seek(sec(start - (2 * period).seconds))
+        tapAt(start + 30.milliseconds, IntentKind.CUT)
+        ed(state).cutTake!!.from shouldBe ed(state).intents!!.of(IntentKind.CUT).first().at
+        ed(state).take shouldBe null
+        ed(state).intents!!.killMarks shouldBe marks
+        tapAt(start + (1 * period).seconds, IntentKind.KILL)
+        tapAt(start + (4 * period).seconds, IntentKind.CUT)
+        val now = ed(state).intents!!
+        // La coupe qui était sous la prise est partie ; un kill tapé entre les deux n'a pas arrêté la prise des coupes.
+        now.of(IntentKind.CUT).none { it.id == old.id } shouldBe true
+        now.of(IntentKind.CUT).size shouldBe 2
+        now.killMarks.size shouldBe marks.size + 1
+        // Tapée 30 ms à côté : sur le même calage qu'un kill.
+        now.of(IntentKind.CUT).all { it.at == ed(state).snapped(it.at) } shouldBe true
+        c.undo()
+        c.undo()
+        ed(state).intents shouldBe before
+        c.stopPlayback()
+        ed(state).cutTake shouldBe null
+    }
+
     test("« Placer les plans » ; 3b : échanger deux kills, un autre kill, retirer un plan ; annuler s'arrête à l'entrée en 3b") {
         val (c, state) = controller()
         fun constraints() = state.value.montage!!.constraints
@@ -349,7 +382,7 @@ class MusicMontageTest : FunSpec({
             "music_editor_ready" to base.copy(plan = base.plan!!.copy(took = 72.seconds)),
             "music_editor_kills" to base,
             "music_editor_kills_far" to base.copy(editor = base.editor!!.copy(span = 60.seconds)),
-            "music_editor_kills_take" to base.copy(editor = zoom.copy(take = EditorTake(38.86.seconds, 43.8.seconds))),
+            "music_editor_kills_take" to base.copy(editor = zoom.copy(take = EditorTake(38.86.seconds, 43.8.seconds), cutTake = EditorTake(40.1.seconds, 43.2.seconds))),
             "music_editor_kills_selected" to base.copy(editor = zoom.copy(selected = MusicEditorController.markKey(marks[2].id))),
             "music_editor_kills_cut" to base.copy(editor = zoom.copy(selected = MusicEditorController.markKey(23))),
             "music_editor_kills_over" to base.copy(editor = zoom.copy(intents = edited.copy(marks = edited.marks + IntentMark(25, IntentKind.KILL, 50.0.seconds, true)))),

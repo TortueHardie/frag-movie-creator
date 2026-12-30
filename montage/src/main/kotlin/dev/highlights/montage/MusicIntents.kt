@@ -123,10 +123,13 @@ object IntentLayout {
         for (m in open.filter { it.kind == IntentKind.MULTI }.sortedByDescending(::value)) {
             take(free.firstOrNull { it.kills.size >= 2 } ?: break, listOf(m))
         }
+        // Une coupe demandée entre deux repères : deux plans, donc pas un seul multi-kill pour les deux.
+        val cuts = intents.of(IntentKind.CUT).map { it.at }
+        fun parted(a: IntentMark, b: IntentMark) = cuts.any { it > a.at && it <= b.at }
         // Repères voisins (aucun autre entre eux : il resterait sans kill) au même écart que les kills d'un multi-kill.
         val matched = mutableSetOf<Int>()
         for (g in free.filter { it.kills.size >= 2 }) {
-            val place = marks.windowed(g.kills.size).filter { w -> w.all { it.id !in byMark && it.kind == IntentKind.KILL } && fits(g, w.map { it.at }, maxChange) }
+            val place = marks.windowed(g.kills.size).filter { w -> w.all { it.id !in byMark && it.kind == IntentKind.KILL } && !parted(w.first(), w.last()) && fits(g, w.map { it.at }, maxChange) }
                 .maxWithOrNull(compareBy<List<IntentMark>> { w -> w.maxOf(::value) }.thenBy { w -> -misfit(g, w.map { it.at }) }) ?: continue
             free.remove(g)
             val own = g.copy(earlierPins = place.dropLast(1).map { it.at })
@@ -139,7 +142,7 @@ object IntentLayout {
         var run = mutableListOf<IntentMark>()
         // Suites de repères rapprochés dont un multi-kill a déjà pris une partie : le reste est trop court pour un autre,
         // sauf en tête s'il y a la place.
-        fun close(a: IntentMark, b: IntentMark) = b.at - a.at <= period * CLUSTER_BEATS + CLUSTER_SLACK
+        fun close(a: IntentMark, b: IntentMark) = b.at - a.at <= period * CLUSTER_BEATS + CLUSTER_SLACK && !parted(a, b)
         val cutUp = mutableSetOf<Int>()
         var chain = mutableListOf<IntentMark>()
         for ((i, m) in marks.withIndex()) {
@@ -167,11 +170,11 @@ object IntentLayout {
         // multi-kill ne prend qu'un repère par kill, et le reste reçoit un kill par repère : un doublé prenait les
         // vingt repères d'une rafale, et 57 kills sur 187 sautaient du montage (30/12).
         fun small(t: List<IntentMark>, g: KillGroup) = t.size <= g.kills.size + 1 && t.none { it.id in cutUp }
-        // Il prend les premiers repères de la rafale, s'il y a avant elle la place de montrer tous ses kills (et un temps
+        // Il prend les premiers repères de la rafale, s'il y a avant elle (depuis le kill ou la coupe d'avant) la place de montrer tous ses kills (et un temps
         // d'approche) : au milieu ou à la fin, son plan dure le demi-temps d'un repère, on n'en voyait que le dernier.
         fun opens(t: List<IntentMark>, g: KillGroup): Boolean {
             if (t.size < g.kills.size) return false
-            val before = marks.lastOrNull { it.at < t.first().at }?.at ?: Duration.ZERO
+            val before = (marks.map { it.at }.filter { it < t.first().at } + cuts.filter { it <= t.first().at }).maxOrNull() ?: Duration.ZERO
             return t[g.kills.size - 1].at - before >= g.span + period
         }
         val burst = cutUp.toMutableSet()

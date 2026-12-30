@@ -302,7 +302,7 @@ private fun FollowSound(e: MusicEditorUi, actions: UiActions, onHead: (Double) -
 /** Écart au son au-delà duquel la tête de lecture saute au lieu de se recaler en douceur. */
 private const val RESYNC_S = 0.08
 
-/** Touches de la frise ; vrai si la touche est prise. [held] : touches tenues, pour ne pas taper dix kills en restant sur K. */
+/** Touches de la frise ; vrai si la touche est prise. [held] : touches tenues, pour ne pas taper dix repères en restant sur K ou C. */
 internal fun editorKey(ev: KeyEvent, e: MusicEditorUi, actions: UiActions, held: MutableSet<Key>): Boolean {
     if (ev.type == KeyEventType.KeyUp) {
         held.remove(ev.key)
@@ -321,6 +321,7 @@ internal fun editorKey(ev: KeyEvent, e: MusicEditorUi, actions: UiActions, held:
     when (ev.key) {
         Key.Spacebar -> if (!repeated) actions.toggleEditorPlayback()
         Key.K -> if (!repeated) actions.tapEditorKill()
+        Key.C -> if (!repeated) actions.tapEditorCut()
         Key.DirectionLeft -> actions.nudgeEditor(-1)
         Key.DirectionRight -> actions.nudgeEditor(1)
         Key.Delete, Key.Backspace -> e.selected?.let { if (e.step == EditorStep.KILLS) actions.removeEditorMark(it) else actions.removeEditorClip(it) } ?: return false
@@ -348,12 +349,15 @@ private fun EditorHeader(e: MusicEditorUi, view: PlanView?, actions: UiActions) 
     }
 }
 
-/** Écouter, taper un kill, vitesse, calage, zoom. */
+/** Écouter, taper un kill ou une coupe, vitesse, calage, zoom. */
 @Composable
 private fun ListenBar(e: MusicEditorUi, plan: MontagePlanState, actions: UiActions) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FlatButton(tr(if (e.playing) "ui.musicEditor.pause" else "ui.musicEditor.play"), key = tr("ui.key.space"), filled = true, onClick = actions::toggleEditorPlayback)
-        if (e.step == EditorStep.KILLS) FlatButton(tr("ui.musicEditor.tapKill"), key = "K", color = Palette.accent, onClick = actions::tapEditorKill)
+        if (e.step == EditorStep.KILLS) {
+            FlatButton(tr("ui.musicEditor.tapKill"), key = "K", color = Palette.accent, onClick = actions::tapEditorKill)
+            FlatButton(tr("ui.musicEditor.tapCut"), key = "C", onClick = actions::tapEditorCut)
+        }
         if (plan.loading) Busy(tr("ui.plan.replanning", "percent" to I18n.percent(plan.fraction)))
         else plan.took?.takeIf { it >= PLAN_NOTICE }?.let {
             Text(tr("ui.plan.ready", "elapsed" to it), style = MaterialTheme.typography.bodySmall, color = Palette.cyan)
@@ -833,6 +837,11 @@ private fun DrawScope.drawSong(g: TimelineGeometry, e: MusicEditorUi, live: Live
     e.take?.let { take ->
         val a = g.x(take.from)
         drawRect(Palette.accent.copy(alpha = 0.14f), Offset(a, g.top), Size((maxOf(g.x(take.to), size.width * TimelineGeometry.HEAD) - a).coerceAtLeast(0f), size.height - g.top))
+    }
+    e.cutTake?.let { take ->
+        val a = g.x(take.from)
+        val lane = g.bounds(Lane.CUTS)
+        drawRect(Palette.text.copy(alpha = 0.14f), Offset(a, lane.start), Size((maxOf(g.x(take.to), size.width * TimelineGeometry.HEAD) - a).coerceAtLeast(0f), lane.endInclusive - lane.start))
     }
     e.dropAt?.let { stored ->
         val at = live?.takeIf { it.kind == EditorMove.DROP }?.let { if (it.free) it.at else e.gridAt((it.at * 1e6).toLong().microseconds, 1).s() } ?: stored.s()

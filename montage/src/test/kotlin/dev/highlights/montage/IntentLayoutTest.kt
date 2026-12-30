@@ -202,6 +202,53 @@ class IntentLayoutTest : FunSpec({
         check(p, IntentLayout.assign(groups, music, intents))
     }
 
+    fun starts(p: MontagePlan) = p.clips.map { s(p.music.beatTime(it.slot.startBeat)) }
+
+    fun cut(id: Int, at: Double) = IntentMark(id, IntentKind.CUT, at.seconds, byHand = true)
+
+    test("coupes tapées dans une suite de kills à un temps d'écart : chacune à son instant, à la place de celle du planificateur") {
+        val intents = MusicIntents(listOf(kill(1, 40.0), cut(2, 40.2), kill(3, 40.5), cut(4, 40.8), kill(5, 41.0), kill(6, 41.5)))
+        val a = IntentLayout.assign(groups, music, intents)
+        val p = IntentLayout.plan(groups, music, settings, intents)
+        check(p, a)
+        starts(p).let { (40.2 in it && 40.8 in it) shouldBe true }
+        // Rien d'autre entre ces kills : le planificateur n'ajoute pas sa coupe à côté.
+        starts(p).filter { it > 40.0 && it < 41.0 } shouldBe listOf(40.2, 40.8)
+    }
+
+    test("coupe juste après un kill posé entre deux temps : le kill ne prend pas son temps, la coupe reste") {
+        val intents = MusicIntents(listOf(kill(1, 30.0), kill(2, 36.2), cut(3, 36.3), kill(4, 40.0)))
+        val p = IntentLayout.plan(groups, music, settings, intents)
+        check(p, IntentLayout.assign(groups, music, intents))
+        (36.3 in starts(p)) shouldBe true
+    }
+
+    test("une coupe sur chaque temps, kills compris : aucun kill perdu, chaque coupe présente") {
+        val marks = (0 until 7).map { kill(it + 1, 34.0 + it) } + (0 until 14).map { cut(it + 20, 33.5 + it * 0.5) }
+        val p = IntentLayout.plan(groups, music, settings, MusicIntents(marks))
+        check(p, IntentLayout.assign(groups, music, MusicIntents(marks)))
+        (0 until 14).all { (33.5 + it * 0.5) in starts(p) } shouldBe true
+    }
+
+    test("coupe entre deux repères rapprochés : deux plans, pas un double kill d'un seul tenant") {
+        val a = IntentLayout.assign(groups, music, MusicIntents(listOf(kill(1, 30.0), cut(2, 30.3), kill(3, 30.5))))
+        (a.byMark.getValue(1) == a.byMark.getValue(3)) shouldBe false
+    }
+
+    test("coupe entre deux repères au même écart que les kills d'un doublé : il va ailleurs, la coupe reste") {
+        val marks = listOf(kill(1, 30.0), kill(2, 31.0), kill(3, 40.0))
+        IntentLayout.assign(groups, music, MusicIntents(marks)).byMark.getValue(1).earlierPins shouldBe listOf(30.seconds)
+        // Au milieu, et à l'instant même du second kill.
+        for (at in listOf(30.6, 31.0)) {
+            val intents = MusicIntents(marks + cut(4, at))
+            val a = IntentLayout.assign(groups, music, intents)
+            (a.byMark.getValue(1) == a.byMark.getValue(2)) shouldBe false
+            val p = IntentLayout.plan(groups, music, settings, intents)
+            check(p, a)
+            (at in starts(p)) shouldBe true
+        }
+    }
+
     test("coupe et vitrine entre deux temps : gardées à l'instant exact, les kills restent sur leurs repères") {
         val intents = MusicIntents(
             listOf(kill(1, 30.0), IntentMark(2, IntentKind.CUT, 33.17.seconds, true), kill(3, 36.0)),

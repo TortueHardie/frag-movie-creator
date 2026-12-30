@@ -71,7 +71,7 @@ enum class EditorMove { MARK, SHOWCASE, SHOWCASE_START, SHOWCASE_END, DROP, KILL
 /** Sur quoi tombent une frappe, un clic ou un glisser : le temps, sa moitié, son quart, ou rien ([division] 0). */
 enum class EditorSnap(val division: Int) { BEAT(1), HALF(2), QUARTER(4), FREE(0) }
 
-/** Prise en cours (« Kill ici » pendant l'écoute) : du premier kill tapé au dernier ; ce qu'elle recouvre est remplacé. */
+/** Prise en cours (« Kill ici » ou « Coupe ici » pendant l'écoute) : du premier repère tapé au dernier ; ceux de sa ligne qu'elle recouvre sont remplacés. */
 data class EditorTake(val from: Duration, val to: Duration)
 
 /** Une coupe de la frise : le repère « coupe », le repère « transition », ou les deux au même instant. */
@@ -101,6 +101,8 @@ data class MusicEditorUi(
     val speed: Double = 1.0,
     val snap: EditorSnap = EditorSnap.BEAT,
     val take: EditorTake? = null,
+    /** Prise des coupes, à part : taper K et C dans la même écoute ne coupe ni l'une ni l'autre. */
+    val cutTake: EditorTake? = null,
     /** Choisi : un repère ([MusicEditorController.markKey]), une plage ([MusicEditorController.showcaseKey]) ou un kill (3b). */
     val selected: String? = null,
     val step: EditorStep = EditorStep.KILLS,
@@ -373,7 +375,7 @@ internal class MusicEditorController(
         val now = snapshot() ?: return
         val target = from.removeLastOrNull() ?: return
         to.addLast(now)
-        update { it.copy(intents = target.intents, selected = null, take = null) }
+        update { it.copy(intents = target.intents, selected = null, take = null, cutTake = null) }
         updateMontage { it.copy(constraints = target.constraints) }
         if (editor?.step == EditorStep.CLIPS) replanned() else refreshUndo()
     }
@@ -433,10 +435,10 @@ internal class MusicEditorController(
         val speed = editor?.speed ?: return
         follow?.cancel()
         if (!playback.play(sound, from, end, speed)) return update { it.copy(playing = false, playhead = from) }
-        update { it.copy(playing = true, playhead = from, take = null) }
+        update { it.copy(playing = true, playhead = from, take = null, cutTake = null) }
         follow = scope.launch {
             while (isActive && playback.playing) delay(FOLLOW_MS)
-            update { e -> e.copy(playing = false, take = null, playhead = rest ?: clamp(playback.position ?: from, e)) }
+            update { e -> e.copy(playing = false, take = null, cutTake = null, playhead = rest ?: clamp(playback.position ?: from, e)) }
         }
     }
 
@@ -444,7 +446,7 @@ internal class MusicEditorController(
         val at = position
         follow?.cancel()
         playback.stop()
-        update { it.copy(playing = false, take = null, playhead = at ?: it.playhead) }
+        update { it.copy(playing = false, take = null, cutTake = null, playhead = at ?: it.playhead) }
     }
 
     fun setSnap(snap: EditorSnap) = update { it.copy(snap = snap) }
@@ -467,25 +469,33 @@ internal class MusicEditorController(
      * repères « kill » qui étaient là sont remplacés, le reste ne bouge pas (choix du 28/12). Une pause de
      * [TAKE_GAP_BEATS] temps sans frappe finit la prise : reprendre plus loin n'efface pas ce qu'on a laissé passer.
      * Une prise s'annule d'un coup.
+     *
+     * « Coupe ici » (touche C, [IntentKind.CUT]) : pareil sur la ligne des coupes, transitions comprises. Une coupe tapée
+     * se cale comme un kill (« Caler sur »), au contraire d'une coupe posée à la souris : un doigt tombe à quelques
+     * dizaines de millisecondes du temps, hors de portée de l'aimant de [MusicEditorUi.loose].
      */
-    fun tap() {
+    fun tap(kind: IntentKind = IntentKind.KILL) {
         val e = editor ?: return
         val intents = e.intents ?: return
         if (e.step != EditorStep.KILLS) return
         val now = position
         val at = e.snapped(now ?: e.playhead ?: return)
         val period = if (e.beats.size < 2) 500.milliseconds else (e.beats.last() - e.beats.first()) / (e.beats.size - 1)
-        val take = e.take?.takeIf { now != null && at >= it.to && at - it.to <= period * TAKE_GAP_BEATS }
+        val current = if (kind.takesKill) e.take else e.cutTake
+        val take = current?.takeIf { now != null && at >= it.to && at - it.to <= period * TAKE_GAP_BEATS }
         if (take != null && at - take.to <= SAME) return
         val over = (take?.let { it.to + SAME } ?: (at - SAME))..(at + SAME)
-        val gone = intents.killMarks.filter { it.at in over }
+        val lane = if (kind.takesKill) intents.killMarks else intents.of(IntentKind.CUT) + intents.of(IntentKind.TRANSITION)
+        val gone = lane.filter { it.at in over }
         val ids = gone.flatMap { attached(intents, it) }.toSet()
         if (take == null) record()
-        val mark = IntentMark(intents.nextId, IntentKind.KILL, at, byHand = true)
+        val next = if (now != null) EditorTake(take?.from ?: at, at) else null
+        val mark = IntentMark(intents.nextId, kind, at, byHand = true)
         update {
             it.copy(
                 intents = intents.copy(marks = (intents.marks.filter { m -> m.id !in ids } + mark).sortedBy { m -> m.at }, fixed = intents.fixed - ids),
-                take = if (now != null) EditorTake(take?.from ?: at, at) else null,
+                take = if (kind.takesKill) next else it.take,
+                cutTake = if (kind.takesKill) it.cutTake else next,
                 selected = if (now == null) markKey(mark.id) else null,
             )
         }
