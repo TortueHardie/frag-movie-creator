@@ -27,8 +27,11 @@ enum class IntentKind {
     val takesKill: Boolean get() = this == KILL || this == MULTI
 }
 
-/** Un repère posé sur le morceau : [at] instant du morceau ; [byHand] : posé ou touché par l'utilisateur. */
-data class IntentMark(val id: Int, val kind: IntentKind, val at: Duration, val byHand: Boolean = false)
+/**
+ * Un repère posé sur le morceau : [at] instant du morceau ; [byHand] : posé ou touché par l'utilisateur ; [strength]
+ * (0..1) : ce qu'il vaut d'après les pistes du morceau ([SongPin]), null : d'après la force de son temps.
+ */
+data class IntentMark(val id: Int, val kind: IntentKind, val at: Duration, val byHand: Boolean = false, val strength: Double? = null)
 
 /** Plage de la vitrine (instants du morceau) : plans de partie sans kill. */
 data class IntentRange(val start: Duration, val end: Duration, val byHand: Boolean = false)
@@ -80,6 +83,9 @@ object IntentLayout {
     /** Valeur d'un repère sur la drop (ou à un temps d'elle) en plus de la force de son temps. */
     const val DROP_BONUS = 1.0
 
+    /** Un repère de force 1 vaut un temps le plus fort posé sur la drop (1 + [DROP_BONUS]). */
+    const val PIN_SCALE = 1 + DROP_BONUS
+
     /**
      * Les kills de [groups] répartis sur les repères de [intents] :
      * - d'abord les repères où l'utilisateur a mis un kill à l'étape 2 ([MusicIntents.fixed]) ;
@@ -98,6 +104,7 @@ object IntentLayout {
         val laid = mutableListOf<Pair<KillGroup, Duration>>()
         val marks = intents.killMarks
         fun value(m: IntentMark): Double {
+            m.strength?.let { return PIN_SCALE * it }
             val b = music.beats.indices.minByOrNull { (music.beats[it] - m.at).absoluteValue } ?: return 0.0
             return music.strength(b) + (if (kotlin.math.abs(b - music.dropBeat) <= 1) DROP_BONUS else 0.0)
         }

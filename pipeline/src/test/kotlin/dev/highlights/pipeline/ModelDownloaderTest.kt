@@ -162,7 +162,7 @@ class ModelDownloaderTest : FunSpec({
             java.io.RandomAccessFile(base.resolve(d.target).also { it.parent.createDirectories() }.toFile(), "rw").use { it.setLength(d.size) }
         }
         pipeline.missingModelPacks(listOf(session), dev.highlights.core.model.EditStyle.STORY) shouldBe listOf(ModelPackId.LINES)
-        pipeline.modelPacks().map { it.id to it.installed } shouldBe listOf(ModelPackId.SUBTITLES to true, ModelPackId.LINES to false)
+        pipeline.modelPacks().map { it.id to it.installed } shouldBe listOf(ModelPackId.SUBTITLES to true, ModelPackId.LINES to false, ModelPackId.SONGS to false)
     }
 
     test("le catalogue épingle chaque fichier par son empreinte et sa taille") {

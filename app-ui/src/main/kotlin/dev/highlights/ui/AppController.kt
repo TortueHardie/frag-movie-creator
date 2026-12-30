@@ -182,7 +182,7 @@ class AppController(
     internal val watching = WatchController(this)
     internal val reports = ReportController(this)
 
-    private val models = ModelsController(_state, modelsPrefs, { backend?.pipeline }) { title, block -> enqueue(title, block = block) }
+    private val models = ModelsController(_state, modelsPrefs, { backend?.pipeline }, { if (it == dev.highlights.pipeline.ModelPackId.SONGS) montages.flow.songPinsChanged() }) { title, block -> enqueue(title, block = block) }
 
     internal val relocation = RelocationController(
         _state, platform, { backend?.pipeline }, { title, block -> runTask(title, cancellable = false) { block() } },

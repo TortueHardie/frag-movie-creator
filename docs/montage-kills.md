@@ -586,6 +586,38 @@ quel morceau, sans réglage par musique :
   dans l'intro (sur le piano), un par temps dans la drop, contre un toutes les 3,8 s dans la drop avant ; au rythme
   normal, la drop passe d'un kill toutes les 2,9 s à un toutes les 1,6 s.
 
+## Kills posés sur ce qu'on entend : morceaux séparés en pistes
+
+Un morceau séparé en voix, batterie, basse et reste dit bien mieux où un kill a du sens que le morceau entier. C'est
+facultatif : l'étape « Musique » du montage (et les réglages) propose un téléchargement d'environ 0,1 Go ; une fois fait,
+la case « Poser les kills sur ce qu'on entend » apparaît, cochée, et l'application retient si on la décoche.
+
+L'application sépare le morceau elle-même au premier montage qui s'en sert, sur le processeur, et rien n'est envoyé nulle part.
+Mesuré sur un morceau de 93 s : environ 30 s de séparation. Les paroles s'y ajoutent si les « Sous-titres justes » sont
+téléchargés, et prennent plus de temps que la séparation. Le résultat reste dans
+`<sortie>/sessions/song-parts/<titre>-<taille>/` : les montages suivants ne refont rien. Un morceau de plus de 12 minutes n'est
+pas séparé. Sans le téléchargement, ou si la séparation échoue, le montage se fait exactement comme avant.
+
+Pour un morceau séparé, le montage automatique (et le premier des aperçus) garde le passage, la durée et la vitrine
+d'ouverture du plan habituel, mais ses kills tombent sur ces repères ; « Sur la musique » les propose aussi à l'étape 1 :
+
+- chaque partie du morceau a le son qui la mène : batterie, claps, voix ou mélodie ;
+- une drop est l'endroit où la basse revient avec la batterie, près de leur plus fort ; il peut y en avoir plusieurs, et une
+  drop posée à la main en est toujours une ;
+- les 15 secondes après une drop, un kill toutes les 0,42 s au moins ; ailleurs 0,7 s, et 1,6 s dans une partie calme, arrondis
+  à 1, 2, 4 ou 8 temps ;
+- un morceau sans paroles n'a presque rien avant sa première drop ;
+- aucun kill proposé là où rien ne s'entend.
+
+Les meilleurs kills vont aux repères les plus forts (drops, retours de la batterie, entrées, puis refrains, batterie…). Avec
+plus de repères que de kills, les plus faibles s'en vont d'abord, sans laisser de grand vide ; avant des claps, le calme cède
+presque tous ses kills aux claps. Plus de 5 secondes sans kill
+deviennent des plans de partie. Un passage qui a deux fois moins de repères que le plan habituel n'a de kills garde ce plan.
+
+La case décochée, `--no-song-pins` ou `montage.songPins: false` dans un profil reviennent au placement habituel. Les repères ne servent pas aux
+montages qui ont leur propre rythme (rapide, onetaps, réactions, morts, chronologique), ni dès qu'un kill est épinglé, décalé
+ou coupé à la main.
+
 ## Rythme rapide : un kill par temps
 
 **Par défaut, seulement sur les parties rapides de la musique** (`montage.fastParts`, case « Rythme rapide sur les

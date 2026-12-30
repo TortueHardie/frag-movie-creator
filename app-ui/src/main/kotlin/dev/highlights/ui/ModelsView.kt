@@ -39,7 +39,7 @@ import kotlin.io.path.writeText
 
 private val log = KotlinLogging.logger {}
 
-/** Un paquet de sous-titres tel que la section « Sous-titres » le montre. */
+/** Un paquet à télécharger tel que les réglages (et l'étape « Musique » du montage, pour les morceaux) le montrent. */
 data class ModelPackUi(
     val id: ModelPackId,
     val installed: Boolean,
@@ -90,6 +90,8 @@ internal class ModelsController(
     private val state: MutableStateFlow<UiState>,
     private val prefs: ModelsPrefsStore,
     private val pipeline: () -> HighlightPipeline?,
+    /** Un paquet vient d'être installé. */
+    private val installed: (ModelPackId) -> Unit = {},
     private val enqueue: (title: String, block: suspend (ProgressReporter) -> Path?) -> Long,
 ) {
     private val downloads = ConcurrentHashMap<ModelPackId, Long>()
@@ -113,6 +115,7 @@ internal class ModelsController(
             } finally {
                 refresh()
             }
+            installed(id)
             null
         }
         downloads[id] = queued
@@ -171,7 +174,7 @@ internal class ModelsController(
 /** Taille lisible d'un paquet, en Go (un chiffre après la virgule). */
 private fun gigabytes(bytes: Long): String = I18n.decimal(bytes / 1e9, 1)
 
-/** Section « Sous-titres » des réglages : les deux paquets, leur état, un bouton pour les télécharger. */
+/** Téléchargements des réglages : les deux paquets des sous-titres, puis celui des morceaux, leur état et un bouton. */
 @Composable
 fun ModelsSection(state: UiState, actions: UiActions) {
     if (state.models.isEmpty()) return
@@ -179,12 +182,18 @@ fun ModelsSection(state: UiState, actions: UiActions) {
         Spacer(Modifier.height(2.dp))
         Text(tr("ui.models.title"), style = MaterialTheme.typography.labelLarge)
         Text(tr("ui.models.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-        state.models.forEach { pack -> ModelPackRow(pack, state.jobs.firstOrNull { it.id == pack.queueId && it.active }, actions) }
+        state.models.filter { it.id != ModelPackId.SONGS }.forEach { ModelPackRow(it, state, actions) }
+        state.models.firstOrNull { it.id == ModelPackId.SONGS }?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(tr("ui.flow.songPins.title"), style = MaterialTheme.typography.labelLarge)
+            ModelPackRow(it, state, actions)
+        }
     }
 }
 
 @Composable
-private fun ModelPackRow(pack: ModelPackUi, job: QueuedJob?, actions: UiActions) {
+internal fun ModelPackRow(pack: ModelPackUi, state: UiState, actions: UiActions) {
+    val job = state.jobs.firstOrNull { it.id == pack.queueId && it.active }
     val key = ModelsController.nameKey(pack.id)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(tr(key), style = MaterialTheme.typography.bodyMedium)

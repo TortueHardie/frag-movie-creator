@@ -54,6 +54,9 @@ import dev.highlights.montage.MusicAnalyzer
 import dev.highlights.montage.MusicChoice
 import dev.highlights.montage.OneTaps
 import dev.highlights.montage.ScopeCuts
+import dev.highlights.core.model.MontageOrder
+import dev.highlights.montage.MusicIntents
+import dev.highlights.montage.SongIntents
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -78,6 +81,9 @@ private const val PROXY_WEIGHT = 0.3
 
 /** Part de la progression d'un montage ou d'aperçus prise par la préparation du plan ; calculé seul, le plan la prend toute. */
 private const val PLAN_SHARE = 0.2
+
+/** Part de la préparation du plan prise par l'écoute d'un morceau encore jamais séparé en pistes. */
+private const val LISTEN_SHARE = 0.6
 
 /**
  * Montage de kills calé sur une musique : préparation du plan, aperçus de variantes, rendu.
@@ -377,6 +383,7 @@ internal class MontageJobs(
             text = base.text.copy(enabled = options.text ?: base.text.enabled, killCounter = options.killCounter ?: base.text.killCounter, roundScore = options.roundScore ?: base.text.roundScore),
             showcase = base.showcase.copy(enabled = options.showcase ?: base.showcase.enabled),
             fastParts = base.fastParts.copy(enabled = options.fastParts ?: base.fastParts.enabled),
+            songPins = options.songPins ?: base.songPins,
             // Sans les voix, rien ne doit s'arranger autour d'elles : ni plans prolongés, ni musique baissée.
             reactions = (options.reactions ?: base.reactions) && !(options.muteVoices ?: base.audio.muteVoices),
             reactionMontage = if (options.reactionSpacing == false) base.reactionMontage.copy(spacing = Duration.ZERO) else base.reactionMontage,
@@ -406,7 +413,11 @@ internal class MontageJobs(
                 )
             }
         }
-        val musicStep = progress.child(tr(if (music.isDirectory()) "progress.musics" else "progress.music"), 0.05)
+        // Premier montage sur ce morceau : l'écouter prend plus de temps que tout le reste du plan.
+        val listens = followsSong(settings, options) && memory.songNeedsListening(music, profile)
+        val steps = if (listens) progress.child("", 1 - LISTEN_SHARE) else progress
+        val listening = if (listens) progress.child(tr("progress.songParts"), LISTEN_SHARE) else null
+        val musicStep = steps.child(tr(if (music.isDirectory()) "progress.musics" else "progress.music"), 0.05)
         // Calages appris (retard d'une détection, temps décalés d'un morceau) : sans effet sous les seuils du learner.
         val timing = if (settings.learnTaste) KillTimingLearner.learn(timingHistory.load().corrections) else LearnedTiming.NONE
         // Écart au temps appris des kills posés sur la musique : pour les morceaux qui n'ont pas le leur.
@@ -425,7 +436,7 @@ internal class MontageJobs(
         feels.forEach { (file, r) -> if (r.source != FeelSource.DEFAULT) log.info { "Ressenti de ${file.fileName} : ${r.feel} (${r.source}${r.probability?.let { p -> ", %.2f".format(p) } ?: ""})" } }
         fun feelOf(file: Path) = feels[file]?.feel ?: MusicFeel.AUTO
         // Montage des réactions : les réactions au micro deviennent les ancres des plans, classées par leur force.
-        val reactions = if (settings.reactionMontage.enabled) reactions.findReactions(sessions, base.copy(reactionMontage = settings.reactionMontage), profile, progress.child(tr("progress.reactions"), 0.04)) else emptyList()
+        val reactions = if (settings.reactionMontage.enabled) reactions.findReactions(sessions, base.copy(reactionMontage = settings.reactionMontage), profile, steps.child(tr("progress.reactions"), 0.04)) else emptyList()
         val anchored = if (settings.reactionMontage.enabled) reactions.map { it.session } else sessions
         val picked = KillGrouping.groups(anchored, settings).let { all -> withoutAbilityKills(options.onlyKills?.let { pick -> all.filter(pick::keeps) } ?: withoutPaidKills(all, settings, options), sessions, settings, options) }
             .let { if (settings.reactionMontage.enabled) Reactions.rescore(it, reactions) else it }
@@ -441,9 +452,9 @@ internal class MontageJobs(
         val oneTaps = if (options.oneTaps == true) OneTaps.select(available, sessions, settings, countsShots = profile.detectors.any { it.enabled && it.type in SHOT_SOURCES }) else null
         val found = oneTaps?.groups ?: available
         // Les multi-kills étalés deviennent plusieurs plans (classement, aces et clutchs déjà tirés du groupe entier).
-        val inspected = KillGrouping.split(KillInspector(ffmpeg, inspections).inspect(found, settings, profile.audio, progress.child(tr("progress.kills"), 0.25)), settings)
+        val inspected = KillGrouping.split(KillInspector(ffmpeg, inspections).inspect(found, settings, profile.audio, steps.child(tr("progress.kills"), 0.25)), settings)
         // L'ennemi se voit-il au kill ? Le classement en tient compte.
-        val seen = PictureInspector(ffmpeg, inspections).inspect(inspected, settings, progress.child(tr("progress.picture"), 0.22))
+        val seen = PictureInspector(ffmpeg, inspections).inspect(inspected, settings, steps.child(tr("progress.picture"), 0.22))
         // Corrections de l'utilisateur : kills exclus retirés, groupes forcés ou épinglés marqués pour le planificateur.
         // Préférences de groupes apprises des corrections passées (sans effet sous GroupTasteLearner.MIN_EDITS).
         val corrected = memory.groupTaste(settings).applyTo(MontageEdits.apply(seen, options.constraints, settings.killStyle))
@@ -458,13 +469,13 @@ internal class MontageJobs(
         val leaning = if (musicFeels.lean == 0.0) settings else settings.copy(fastParts = settings.fastParts.copy(lean = musicFeels.lean))
         val planning = if (!settings.showcase.enabled) leaning
         else leaning.copy(maxDuration = (settings.maxDuration - settings.showcase.length).coerceAtLeast(settings.maxDuration / 2))
-        val groups = MatchCutter(ffmpeg, inspections).inspect(edited, settings, progress.child(tr("progress.aim"), 0.43), MontagePlanner.placeable(edited, musics, planning))
+        val groups = MatchCutter(ffmpeg, inspections).inspect(edited, settings, steps.child(tr("progress.aim"), 0.43), MontagePlanner.placeable(edited, musics, planning))
         val fromStart = options.fromStartMusics.map { it.toAbsolutePath().normalize() }.toSet()
         // Le réglage « depuis le début » de chaque musique, sauf si l'appel l'impose à toutes.
         val fromStartOf = { f: Path -> options.musicFromStart ?: (f.toAbsolutePath().normalize() in fromStart || base.cuts.fromStart) }
         val variants = options.pick?.variantsFile?.let(MontageVariantsFile::load)
         // Recherche du plan : du calcul pur, sans point d'arrêt à elle. Annulée, elle continuait des minutes en fond.
-        val planStep = progress.child(tr("progress.plan"), 0.05)
+        val planStep = steps.child(tr("progress.plan"), 0.05)
         val job = currentCoroutineContext()
         val onPlan = { fraction: Double ->
             job.ensureActive()
@@ -495,8 +506,13 @@ internal class MontageJobs(
             plans(MusicChoice.prepare(musics.single(), own), own) to emptyList()
         }
         // Raccords d'abord : un plan raccordé garde son début dans la pose, il n'est pas coupé dans l'attente.
+        // Morceau séparé en pistes : le plan automatique (le premier des aperçus) pose ses kills sur ce qu'on y entend.
+        val heard = if (followsSong(settings, options)) {
+            listening?.let { memory.listenToSong(chosen.first().music.file, profile, it) }
+            onSong(chosen.first(), groups)
+        } else null
         progress.complete()
-        val finished = chosen.map { c ->
+        val finished = (if (heard == null) chosen else listOf(heard.first) + chosen.drop(1)).map { c ->
             JumpCuts.jumpCuts(ScopeCuts.apply(c)).let { it.copy(settings = it.settings.copy(maxDuration = settings.maxDuration)) }
                 // Avec des repères, la vitrine est celle posée (plage, repères en trop) : pas d'ouverture ajoutée.
                 .let { if (it.byIntents) it else JumpCuts.showcase(it) }
@@ -510,7 +526,23 @@ internal class MontageJobs(
         }
         log.info { "Montage : ${plan.clips.size} clips, ${plan.totalBeats} temps à ${"%.1f".format(plan.music.bpm)} BPM (${plan.duration}), départ musique ${plan.musicStart}" }
         // Proposition de l'étape 1 de « Montage sur la musique » : les repères tirés du plan automatique.
-        val proposal = if (options.constraints.intents == null && options.constraints.layout == null) runCatching { IntentLayout.propose(plan) }.getOrNull() else null
+        val proposal = heard?.second ?: if (options.constraints.intents == null && options.constraints.layout == null) runCatching { IntentLayout.propose(plan) }.getOrNull() else null
         return PlannedMontage(plan, inspected, choice, profile, platform, finished, variants, killsFound = available.sumOf { it.kills.size }, reactions = reactions, oneTapsNotice = oneTaps?.notice, proposal = proposal)
+    }
+
+    /**
+     * Les kills suivent-ils les pistes du morceau ? Pas quand l'utilisateur a déjà placé quelque chose (ses choix portent sur
+     * le plan automatique), ni pour les montages qui ont leur propre rythme (rapide, onetaps, réactions, morts, chronologique).
+     */
+    private fun followsSong(settings: MontageSettings, options: MontageOptions): Boolean =
+        settings.songPins && options.constraints.copy(excluded = emptySet(), forced = emptySet()).isEmpty &&
+            settings.order != MontageOrder.CHRONOLOGICAL && !settings.fast.enabled &&
+            options.oneTaps != true && options.fails != true && !settings.reactionMontage.enabled
+
+    /** [auto] refait sur les repères du morceau, et ces repères ; null si le morceau n'est pas séparé ou n'en donne pas. */
+    private suspend fun onSong(auto: MontagePlan, groups: List<KillGroup>): Pair<MontagePlan, MusicIntents>? {
+        val pins = memory.songPinsOf(auto.music) ?: return null
+        val good = groups.filter { it.score >= auto.settings.minScore || it.kept }.ifEmpty { groups }
+        return SongIntents.plan(auto, pins, good)
     }
 }

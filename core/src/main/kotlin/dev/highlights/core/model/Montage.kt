@@ -92,6 +92,11 @@ data class MontageSettings(
     val fast: FastMontage = FastMontage(),
     /** Rythme rapide sur les seules parties rapides et intenses de la musique (voir [FastParts]). */
     val fastParts: FastParts = FastParts(),
+    /**
+     * Poser les kills sur ce qu'on entend dans le morceau (batterie, claps, voix, mélodie, drops) séparé en pistes. Il
+     * faut le modèle, téléchargé à la demande ; sans lui, seuls les morceaux déjà séparés en profitent.
+     */
+    val songPins: Boolean = true,
     /** Réglages du montage « onetaps », appliqués par [forOneTaps] quand on le demande. */
     val oneTaps: OneTapMontage = OneTapMontage(),
     /** Réglages du montage des morts (« fails »), appliqués par [forFails] quand on le demande. */

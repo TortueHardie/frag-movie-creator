@@ -23,6 +23,7 @@ data class MusicPrefs(
     val library: SerialPath? = null,
     val useLibrary: Boolean = false,
     val muteVoices: Boolean = false,
+    val songPins: Boolean = true,
 )
 
 class MusicPrefsStore(private val file: Path) {
@@ -62,6 +63,14 @@ class MusicPrefsStore(private val file: Path) {
     fun rememberMuteVoices(mute: Boolean) {
         val current = load()
         if (current.muteVoices != mute) save(current.copy(muteVoices = mute))
+    }
+
+    /** Kills posés sur ce qu'on entend dans le morceau : oui dès que le modèle est téléchargé, tant que la case n'est pas décochée. */
+    fun songPins(): Boolean = load().songPins
+
+    fun rememberSongPins(on: Boolean) {
+        val current = load()
+        if (current.songPins != on) save(current.copy(songPins = on))
     }
 
     private fun save(next: MusicPrefs) {

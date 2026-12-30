@@ -1,0 +1,172 @@
+package dev.highlights.montage
+
+import dev.highlights.core.model.MediaInfo
+import dev.highlights.core.model.MontageSettings
+import dev.highlights.core.model.ScoredTimeline
+import dev.highlights.core.model.TimelineEvent
+import dev.highlights.core.model.VideoStream
+import dev.highlights.core.model.WindowGrid
+import dev.highlights.core.session.Session
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.shouldBe
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
+import kotlin.io.path.writeText
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** Morceau fabriqué à 120 BPM : une mélodie seule 16 s, puis la drop (grosse caisse à chaque temps et basse) 32 s. */
+class SongPinsTest : FunSpec({
+    val rate = SongParts.RATE
+    val length = 48
+    val drop = 16.0
+    fun track(add: (FloatArray) -> Unit) = FloatArray(rate * length).also(add)
+    fun FloatArray.note(at: Double, seconds: Double, hz: Double, level: Double, decay: Double) {
+        val from = (at * rate).toInt()
+        for (i in 0 until (seconds * rate).toInt()) if (from + i < size) this[from + i] += (level * sin(2 * PI * hz * i / rate) * exp(-decay * i / rate)).toFloat()
+    }
+    val noise = Random(1)
+    val drums = track { x ->
+        var t = drop
+        while (t < length) {
+            x.note(t, 0.2, 60.0, 0.9, 20.0)
+            val from = (t * rate).toInt()
+            for (i in 0 until 600) if (from + i < x.size) x[from + i] += (0.3 * (noise.nextDouble() * 2 - 1) * exp(-i / 150.0)).toFloat()
+            t += 0.5
+        }
+    }
+    val bass = track { x -> x.note(drop, length - drop, 80.0, 0.5, 0.0) }
+    val other = track { x -> for (k in 0 until length) x.note(k.toDouble(), 0.9, 440.0, 0.25, 3.0) }
+    val parts = SongParts(mapOf(SongPart.DRUMS to drums, SongPart.BASS to bass, SongPart.OTHER to other, SongPart.VOCALS to FloatArray(rate * length)))
+    val beats = List(length * 2) { (it * 500).milliseconds }
+    val music = MusicAnalysis(
+        Path.of("morceau.mp3"), length.seconds, 120.0, beats, 0, DoubleArray(beats.size) { 0.5 }, DoubleArray(beats.size) { 0.5 },
+        listOf(MusicSection(0, 32, -20.0, 0.3), MusicSection(32, beats.size, -8.0, 1.0, kind = SectionKind.DROP)), 32,
+    )
+    val map = SongPins.of(parts, music)
+    val media = MediaInfo(Path.of("partie.mp4"), 1, 30.minutes, video = VideoStream(0, "h264", 1920, 1080, 60.0))
+    /** Des kills seuls, toutes les 40 s, de score croissant avec leur place dans [scores]. */
+    fun groups(scores: List<Double>): List<KillGroup> {
+        val grid = WindowGrid(1.seconds, 1.seconds, media.duration)
+        val session = Session(
+            createdAt = Instant.EPOCH, media = media, profileId = "wardogs",
+            timeline = ScoredTimeline(grid, List(grid.count) { 0.5 }, emptyMap(), events = scores.indices.map { TimelineEvent((40 * (it + 1)).seconds, "kill", 1.0, "game-events") }),
+            highlights = emptyList(),
+        )
+        return KillGrouping.groups(listOf(session), MontageSettings()).sortedBy { it.kills.last() }.mapIndexed { i, g -> g.copy(score = scores[i]) }
+    }
+    fun at(p: SongPin) = p.at.inWholeMicroseconds / 1e6
+
+    test("la drop est là où la basse revient avec la batterie, et porte le repère le plus fort") {
+        map.drops shouldHaveSize 1
+        (abs(map.drops.single().inWholeMilliseconds / 1000.0 - drop) < 0.05) shouldBe true
+        val pin = map.pins.minBy { abs(at(it) - drop) }
+        pin.reason shouldBe PinReason.DROP
+        pin.strength shouldBe 1.0
+    }
+
+    test("sans paroles, presque rien avant la drop ; après, un kill par temps sur la batterie puis plus espacé") {
+        map.pins.count { at(it) < drop - 0.1 } shouldBe map.pins.count { at(it) < drop - 0.1 && it.reason == PinReason.MOMENT }
+        val fast = map.pins.map(::at).filter { it in drop - 0.1..drop + 14 }.zipWithNext { a, b -> b - a }
+        val slow = map.pins.map(::at).filter { it > drop + 17 }.zipWithNext { a, b -> b - a }
+        withClue("$fast puis $slow") {
+            (fast.average() < 0.7) shouldBe true
+            (slow.average() > 0.9) shouldBe true
+        }
+    }
+
+    test("aucun repère de batterie là où aucune frappe ne s'entend") {
+        val silent = map.pins.filter { it.reason == PinReason.DRUMS && abs(at(it) * 2 - Math.rint(at(it) * 2)) > 0.1 }
+        silent.shouldBeEmpty()
+    }
+
+    test("une drop posée à la main en est une, à son instant") {
+        SongPins.of(parts, music.copy(dropByHand = 24.seconds)).drops shouldContain 24.seconds
+    }
+
+    test("trop de repères pour les kills : les plus forts restent, les autres restent répartis") {
+        val pins = List(20) { SongPin((it * 500).milliseconds, PinReason.DRUMS, 0.5) } + SongPin(4250.milliseconds, PinReason.DROP, 1.0)
+        val kept = SongIntents.thin(pins, 6)
+        kept shouldHaveSize 6
+        kept.map { it.reason } shouldContain PinReason.DROP
+        kept.map { it.at.inWholeMilliseconds }.zipWithNext { a, b -> b - a }.max().let { (it <= 3500) shouldBe true }
+        SongIntents.thin(pins, 50) shouldHaveSize 21
+    }
+
+    test("trop de repères pour les kills : le calme d'avant les claps cède les siens, sans rester vide") {
+        val calm = List(8) { SongPin((it * 2).seconds, PinReason.VOICE, SongPins.OPTIONAL) }
+        val claps = List(30) { SongPin(16.seconds + (it * 430).milliseconds, PinReason.CLAP, 0.6) }
+        val kept = SongIntents.thin(calm + claps, 24, 0.seconds)
+        val before = kept.count { it.reason == PinReason.VOICE }
+        withClue("$before kill(s) dans le calme") { (before in 1..2) shouldBe true }
+        // Assez de kills : rien ne bouge.
+        SongIntents.thin(calm + claps, 38) shouldHaveSize 38
+    }
+
+    test("les meilleurs kills vont aux repères les plus forts, avant la force des temps") {
+        val marks = MusicIntents(
+            listOf(IntentMark(1, IntentKind.KILL, 18.seconds, strength = 0.5), IntentMark(2, IntentKind.KILL, 22.seconds, strength = 1.0), IntentMark(3, IntentKind.KILL, 26.seconds, strength = 0.15)),
+        )
+        val a = IntentLayout.assign(groups(listOf(0.2, 0.9, 0.5)), music, marks)
+        a.byMark.mapValues { it.value.score } shouldBe mapOf(1 to 0.5, 2 to 0.9, 3 to 0.2)
+    }
+
+    test("proposition : chaque kill est sur un repère du passage, un long vide devient des plans de partie") {
+        val groups = groups(List(30) { 0.5 + it / 100.0 })
+        val auto = MontagePlanner.plan(groups, music, MontageSettings(maxDuration = 40.seconds))
+        val intents = SongIntents.propose(auto, map, groups.size)!!
+        intents.killMarks.shouldNotBeEmpty()
+        intents.killMarks.forEach { m -> map.pins.map { it.at } shouldContain m.at }
+        val plan = IntentLayout.plan(groups, music, auto.settings, intents)
+        plan.byIntents shouldBe true
+        (plan.duration <= 40.seconds) shouldBe true
+        plan.clips.filter { !it.showcase }.map { plan.music.beatTime(it.slot.startBeat) + it.anchorOutput(plan.music) }.forEach { t ->
+            withClue("$t") { map.pins.any { (it.at - t).absoluteValue < 5.milliseconds } shouldBe true }
+        }
+        SongIntents.propose(auto, map.copy(pins = emptyList()), groups.size) shouldBe null
+        // Moitié moins de repères que de kills montrés : le plan automatique reste, sans perdre de kills.
+        val shown = auto.clips.count { !it.showcase }
+        SongIntents.propose(auto, map.copy(pins = intents.killMarks.take(shown / 2).map { SongPin(it.at, PinReason.DRUMS, 0.5) }), groups.size) shouldBe null
+    }
+
+    test("un double kill qui prend deux repères laisse sa place à l'autre kill, et le montage ne rétrécit pas") {
+        val pins = map.pins.filter { it.at > drop.seconds }.map { it.copy(strength = 0.5) }
+        val gap = pins[1].at - pins[0].at
+        val singles = groups(List(6) { 0.5 + it / 100.0 })
+        val double = singles.first().let { g -> g.copy(kills = listOf(g.kills.last() - gap, g.kills.last()), score = 0.9) }
+        val all = listOf(double) + singles.drop(1)
+        val auto = MontagePlanner.plan(all, music, MontageSettings(maxDuration = 40.seconds))
+        val plan = SongIntents.plan(auto, map.copy(pins = pins), all)!!.first
+        plan.clips.count { !it.showcase } shouldBe all.size
+        (plan.duration >= minOf(auto.settings.length.min, auto.duration)) shouldBe true
+    }
+
+    test("un morceau n'est séparé que si ses quatre pistes sont là ; les mots se recollent") {
+        val dir = Files.createTempDirectory("pistes")
+        val song = dir.resolve("titre.mp3").also { it.writeText("abc") }
+        val store = SongPartsStore(dir)
+        store.folderOf(song) shouldBe dir.resolve("titre-3")
+        Files.createDirectories(store.folderOf(song))
+        SongPart.entries.dropLast(1).forEach { store.folderOf(song).resolve("${it.file}.flac").writeText("x") }
+        store.has(song) shouldBe false
+        store.folderOf(song).resolve("other.wav").writeText("x")
+        store.has(song) shouldBe true
+        val words = dir.resolve("words.json").also {
+            it.writeText("""{"transcription":[{"tokens":[{"text":"[_BEG_]","offsets":{"from":0,"to":0}},{"text":" ble","offsets":{"from":100,"to":200},"p":0.9},{"text":"ed","offsets":{"from":200,"to":300},"p":0.5},{"text":" it","offsets":{"from":300,"to":400},"p":0.8}]}]}""")
+        }
+        SongPartsStore.words(words) shouldBe listOf(listOf(SungWord("bleed", 0.1, 0.3, 0.5), SungWord("it", 0.3, 0.4, 0.8)))
+        SongPartsStore.words(dir.resolve("absent.json")).shouldBeEmpty()
+    }
+})
