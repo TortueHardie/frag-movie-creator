@@ -22,6 +22,12 @@ class JobQueueTest : FunSpec({
         withTimeout(5_000) { while (!condition()) delay(10) }
     }
 
+    /**
+     * Attend que le traitement [name] ait vraiment commencé. « En cours » ne suffit pas : ce statut est posé juste avant le
+     * départ, et une machine lente laisse le temps de lire ou d'annuler entre les deux (CI de la 1.12.0).
+     */
+    fun waitForStart(name: String, ran: List<String>) = waitFor { name in ran }
+
     fun JobQueue.status(id: Long) = snapshot.single { it.id == id }.status
 
     test("un seul traitement à la fois, dans l'ordre d'arrivée ; le résultat de chacun est gardé") {
@@ -32,7 +38,8 @@ class JobQueueTest : FunSpec({
         val a = queue.submit("A") { order += "A"; gate.await(); Path("a.mp4") }
         val b = queue.submit("B") { order += "B"; Path("b.mp4") }
         val c = queue.submit("C") { order += "C"; null }
-        waitFor { queue.status(a) == JobStatus.RUNNING }
+        waitForStart("A", order)
+        queue.status(a) shouldBe JobStatus.RUNNING
         queue.status(b) shouldBe JobStatus.WAITING
         queue.status(c) shouldBe JobStatus.WAITING
         order shouldBe listOf("A")
@@ -51,7 +58,8 @@ class JobQueueTest : FunSpec({
         val a = queue.submit("A") { ran += "A"; awaitCancellation() }
         val b = queue.submit("B") { ran += "B"; null }
         val c = queue.submit("C") { ran += "C"; null }
-        waitFor { queue.status(a) == JobStatus.RUNNING }
+        waitForStart("A", ran)
+        queue.status(a) shouldBe JobStatus.RUNNING
         queue.cancel(b)
         queue.status(b) shouldBe JobStatus.CANCELLED
         queue.cancel(a)
