@@ -153,6 +153,21 @@ class SongPinsTest : FunSpec({
         (plan.duration >= minOf(auto.settings.length.min, auto.duration)) shouldBe true
     }
 
+    test("un repère par temps : les kills peu lisibles qui n'ont pas de plan plus long sortent, un par un") {
+        val pins = map.pins.filter { it.at > drop.seconds }.map { it.copy(strength = 0.5) }
+        val all = groups(List(20) { 0.5 + it / 100.0 }).mapIndexed { i, g -> g.copy(traits = g.kills.map { KillTraits(view = if (i % 4 == 1) 0.6 else 0.9) }) }
+        val auto = MontagePlanner.plan(all, music, MontageSettings(maxDuration = 40.seconds))
+        val dense = map.copy(pins = pins)
+        val (plan, intents) = SongIntents.plan(auto, dense, all)!!
+        val shown = plan.clips.filter { !it.showcase }.map { it.group }
+        // Aucun kill bien visible n'est perdu, et plus aucun autre n'est sur un plan d'un temps.
+        shown.count { KeyShots.clear(it) } shouldBe all.count { KeyShots.clear(it) }
+        IntentLayout.assign(shown.map { g -> all.single { it.kills == g.kills } }, music, intents, auto.settings).hurried.shouldBeEmpty()
+        // Un kill que l'utilisateur garde n'est jamais retiré.
+        val forced = all.map { it.copy(forced = true) }
+        SongIntents.plan(auto, dense, forced)!!.first.clips.count { !it.showcase } shouldBe all.size
+    }
+
     test("un morceau n'est séparé que si ses quatre pistes sont là ; les mots se recollent") {
         val dir = Files.createTempDirectory("pistes")
         val song = dir.resolve("titre.mp3").also { it.writeText("abc") }

@@ -47,9 +47,9 @@ object KillPlacement {
 
     /**
      * Temps nécessaires pour montrer tous les kills du groupe (et finir une réaction) sans couper ; [onDrop] : le plan de la
-     * drop, dont le ralenti a sa place réservée.
+     * drop, dont le ralenti a sa place réservée ; [clearOnly] : un temps ne suffit qu'à un kill lisible ([ClearShots]).
      */
-    private fun need(g: KillGroup, settings: MontageSettings, period: Duration, minLeadBeats: Int, minTailBeats: Int, onDrop: Boolean = false): Int {
+    private fun need(g: KillGroup, settings: MontageSettings, period: Duration, minLeadBeats: Int, minTailBeats: Int, onDrop: Boolean = false, clearOnly: Boolean = false): Int {
         val cuts = settings.cuts
         // Pas de place réservée au ralenti (sauf sur la drop et en effets appuyés) : c'est la musique qui donne la longueur des plans, un
         // plan ne s'allonge que pour montrer ses kills, et le ralenti n'est gardé que s'il tient (voir [clipFor]), sur le
@@ -58,7 +58,7 @@ object KillPlacement {
         val slowTail = if (settings.slowMotion.enabled && (onDrop || settings.effectDensity == EffectDensity.HEAVY)) settings.slowMotion.after / settings.slowMotion.factor else Duration.ZERO
         val reaction = g.protectedSegments.filter { it.end > g.kills.last() }.maxOfOrNull { it.end - g.kills.last() } ?: Duration.ZERO
         // Un kill seul tient dans un temps : le contexte d'avant est pris sur le plan précédent.
-        if (singleBeat(settings, period) && g.span == Duration.ZERO && slowTail == Duration.ZERO && reaction + cuts.minTail <= period && g.cut == null) return 1
+        if (singleBeat(settings, period) && g.span == Duration.ZERO && slowTail == Duration.ZERO && reaction + cuts.minTail <= period && g.cut == null && (!clearOnly || KeyShots.clear(g))) return 1
         val post = maxOf(minTailBeats, beatsCeil(maxOf(reaction + cuts.minTail, slowTail + cuts.minTail), period))
         // Coupe posée à la main : de quoi montrer la source choisie, accélérée ×2 au plus ([ClipMarkers.MAX_FACTOR]).
         val anchor = g.kills.last()
@@ -108,13 +108,16 @@ object KillPlacement {
 
         fun inFast(section: Int) = fast != null && section in fast.sections
 
+        // Dans l'ordre des parties, un kill ne choisit pas son plan : lui demander plus de place ferait sauter les derniers.
+        val clearOnly = settings.order == MontageOrder.BUILD_UP
+
         /** Temps que [g] demande dans une cellule de la section [section] : au rythme rapide dans une partie rapide. */
         fun need(g: KillGroup, onDrop: Boolean = false, section: Int = -1): Int =
             if (inFast(section)) {
                 val s = fast!!.settings
-                need(g, s, period, beatsCeil(s.cuts.minLead, period).coerceAtLeast(1), beatsCeil(s.cuts.minTail, period).coerceAtLeast(1), onDrop)
+                need(g, s, period, beatsCeil(s.cuts.minLead, period).coerceAtLeast(1), beatsCeil(s.cuts.minTail, period).coerceAtLeast(1), onDrop, clearOnly)
             } else {
-                need(g, settings, period, minLeadBeats, minTailBeats, onDrop)
+                need(g, settings, period, minLeadBeats, minTailBeats, onDrop, clearOnly)
             }
 
         // Un plan tenu se regarde : les meilleurs kills d'abord.
@@ -134,8 +137,8 @@ object KillPlacement {
         }
 
         /** Meilleur slot libre pour un groupe : le plus important, à variété égale. */
-        fun bestFree(g: KillGroup): Int? =
-            cells.indices.filter { cells[it].group == null }.maxByOrNull { importance(cells[it]) - monotony(it, g) }
+        fun bestFree(g: KillGroup, fits: (Int) -> Boolean = { true }): Int? =
+            cells.indices.filter { cells[it].group == null && fits(it) }.maxByOrNull { importance(cells[it]) - monotony(it, g) }
 
         // Plus petit plan qui porte encore un kill : celui de la grille (celui du rythme rapide dans une partie rapide).
         val normalRest = if (singleBeat(settings, period)) 1 else maxOf(2, minLeadBeats + minTailBeats)
@@ -287,8 +290,17 @@ object KillPlacement {
                     remaining -= g
                 }
                 remaining.removeAll { it.kills.size > 1 || it.marked }
+                // Un kill peu lisible n'a pas de plan d'un temps ([ClearShots]) : le meilleur plan plus long. Ceux qui n'en
+                // trouvent pas passent après tous les autres, sur deux plans d'un temps réunis s'il en reste ; sinon ils
+                // sortent du montage, sauf si l'utilisateur les garde.
+                val late = mutableListOf<KillGroup>()
                 for (g in remaining) {
-                    place(bestFree(g) ?: break, g)
+                    val index = if (KeyShots.clear(g)) bestFree(g) else bestFree(g) { cells[it].beats > 1 }
+                    if (index != null) place(index, g) else if (!KeyShots.clear(g)) late += g
+                }
+                for (g in late) {
+                    val index = bestFree(g) { canGrow(it, need(g, cells[it].dropBeat != null, cells[it].section)) } ?: if (g.kept) bestFree(g) else null
+                    if (index != null) place(index, g)
                 }
                 // Forcés restés dehors faute de place : ils prennent le plan du groupe le moins bon que rien n'impose,
                 // un plan assez long pour eux de préférence. Le moins bon ouvre la montée : elle tient.
