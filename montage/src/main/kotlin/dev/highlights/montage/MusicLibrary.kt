@@ -23,6 +23,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
@@ -305,16 +306,22 @@ object MusicChoice {
         settings: MontageSettings,
         recent: List<Path> = emptyList(),
         feels: Map<Path, MusicFeel> = emptyMap(),
+        /** Part des plans essayés, toutes musiques confondues (voir [MontagePlanner.best]) ; appelé de plusieurs fils. */
+        onProgress: (Double) -> Unit = {},
         fromStart: (Path) -> Boolean,
     ): List<MusicCandidate> {
         if (musics.isEmpty()) throw HighlightsException(Message("error.music.noneToTry"))
         fun feelOf(music: MusicAnalysis) = feels[music.file] ?: MusicFeel.AUTO
         // Une planification par musique, indépendantes : sur tous les cœurs (l'ordre des musiques est gardé).
+        val shares = ConcurrentHashMap<Path, Double>()
         val tried = musics.parallelStream().map { music ->
             val own = withFeel(settingsFor(settings, fromStart(music.file)), feelOf(music))
             val prepared = prepare(music, own)
             try {
-                val plan = MontagePlanner.best(groups, prepared, own)
+                val plan = MontagePlanner.best(groups, prepared, own) {
+                    shares[music.file] = it
+                    onProgress(shares.values.sum() / musics.size)
+                }
                 MusicCandidate(prepared, plan, MontageScorer.score(plan).total, plan.clips.map { it.group }.distinct().size, value = 0.0)
             } catch (e: HighlightsException) {
                 MusicCandidate(prepared, null, 0.0, 0, value = 0.0, error = e.localizedMessage)

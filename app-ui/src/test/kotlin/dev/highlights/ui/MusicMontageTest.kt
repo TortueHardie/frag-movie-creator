@@ -345,6 +345,8 @@ class MusicMontageTest : FunSpec({
         )
         val zoom = base.editor!!.copy(intents = edited, playhead = 44.335.seconds, span = 18.seconds, canUndo = true)
         val states = listOf(
+            "music_editor_planning" to base.copy(plan = MontagePlanState(fraction = 0.42, stage = "Visée · groupe 61/143", eta = 38.seconds, since = System.currentTimeMillis() - 27_000)),
+            "music_editor_ready" to base.copy(plan = base.plan!!.copy(took = 72.seconds)),
             "music_editor_kills" to base,
             "music_editor_kills_far" to base.copy(editor = base.editor!!.copy(span = 60.seconds)),
             "music_editor_kills_take" to base.copy(editor = zoom.copy(take = EditorTake(38.86.seconds, 43.8.seconds))),

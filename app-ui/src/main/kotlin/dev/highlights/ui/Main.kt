@@ -4,7 +4,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
@@ -57,13 +59,21 @@ fun main() {
         Window(
             // Des traitements en file : confirmation d'abord (« Quitter » passe par exitRequested).
             onCloseRequest = { if (controller.requestQuit()) quit() },
-            title = "Highlights",
+            // Avancement lisible dans la barre des tâches pendant qu'on fait autre chose.
+            title = state.workFraction()?.let { "${dev.highlights.core.i18n.I18n.percent(it)} – Highlights" } ?: "Highlights",
             state = rememberWindowState(width = 1440.dp, height = 920.dp, position = WindowPosition.PlatformDefault),
         ) {
             windowRef = window
             DisposableEffect(Unit) {
                 window.minimumSize = Dimension(1100, 700)
                 onDispose { }
+            }
+            // Travail fini pendant que l'utilisateur est ailleurs : le bouton de la barre des tâches clignote.
+            val working = state.workFraction() != null
+            var worked by remember { mutableStateOf(false) }
+            LaunchedEffect(working) {
+                if (worked && !working && !window.isFocused) runCatching { java.awt.Taskbar.getTaskbar().requestWindowUserAttention(window) }
+                worked = working
             }
             App(state, controller)
             state.imagePreview?.let { VerticalPreviewWindow(it, state.busyVerticalPreview != null, controller) }

@@ -794,6 +794,7 @@ class AppController(
     }
     override fun nextMontageStep() = montages.flow.next()
     override fun previousMontageStep() = montages.flow.back()
+    override fun cancelMontagePlan() = montages.cancelPlan()
     override fun montageAllAuto() = montages.flow.allAuto()
     override fun montageMusicChanged() = montages.flow.musicChanged()
 

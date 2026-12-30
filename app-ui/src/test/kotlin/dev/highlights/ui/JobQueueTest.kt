@@ -79,6 +79,9 @@ class JobQueueTest : FunSpec({
         val a = queue.submit("A") { error("FFmpeg a échoué") }
         val b = queue.submit("B") { Path("b.mp4") }
         waitFor { queue.status(b) == JobStatus.DONE }
+        // Une erreur de la JVM (pas une Exception) compte aussi : le traitement restait « en cours » pour toujours.
+        val c = queue.submit("C") { throw NoClassDefFoundError("cassé") }
+        waitFor { queue.status(c) == JobStatus.FAILED }
         val failed = queue.snapshot.single { it.id == a }
         failed.status shouldBe JobStatus.FAILED
         failed.error shouldBe "lisible : FFmpeg a échoué"

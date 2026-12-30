@@ -251,11 +251,13 @@ fun MusicMontageContent(montage: MontageUiState, editor: MusicEditorUi, actions:
             plan?.error?.let { Text(it, color = Palette.danger, style = MaterialTheme.typography.bodySmall) }
             editor.error?.let { Text(tr("ui.musicEditor.failed", "reason" to it), color = Palette.danger, style = MaterialTheme.typography.bodySmall) }
             if (editor.loading || view == null) {
-                if (editor.error == null && plan?.error == null) Busy(tr(if (editor.loading) "ui.musicEditor.reading" else "ui.musicEditor.planning"))
+                if (editor.error == null && plan?.error == null) {
+                    if (editor.loading || plan == null) Busy(tr("ui.musicEditor.reading")) else PlanProgress(plan, actions)
+                }
                 return@Column
             }
             WholeSong(editor, view, head::doubleValue, actions) { head.doubleValue = it }
-            ListenBar(editor, plan.loading && editor.step == EditorStep.CLIPS, actions)
+            ListenBar(editor, plan, actions)
             Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = 120.dp).onGloballyPositioned { track = it.boundsInRoot() }) {
                 Timeline(editor, view, montage.constraints, plan.thumbnails, plan.loading, head::doubleValue, { head.doubleValue = it }, trayDrag.value, actions) {
                     if (!panel) runCatching { focus.requestFocus() }
@@ -348,11 +350,14 @@ private fun EditorHeader(e: MusicEditorUi, view: PlanView?, actions: UiActions) 
 
 /** Écouter, taper un kill, vitesse, calage, zoom. */
 @Composable
-private fun ListenBar(e: MusicEditorUi, planning: Boolean, actions: UiActions) {
+private fun ListenBar(e: MusicEditorUi, plan: MontagePlanState, actions: UiActions) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         FlatButton(tr(if (e.playing) "ui.musicEditor.pause" else "ui.musicEditor.play"), key = tr("ui.key.space"), filled = true, onClick = actions::toggleEditorPlayback)
         if (e.step == EditorStep.KILLS) FlatButton(tr("ui.musicEditor.tapKill"), key = "K", color = Palette.accent, onClick = actions::tapEditorKill)
-        if (planning) Busy(tr("ui.musicEditor.planning"))
+        if (plan.loading) Busy(tr("ui.plan.replanning", "percent" to I18n.percent(plan.fraction)))
+        else plan.took?.takeIf { it >= PLAN_NOTICE }?.let {
+            Text(tr("ui.plan.ready", "elapsed" to it), style = MaterialTheme.typography.bodySmall, color = Palette.cyan)
+        }
         Spacer(Modifier.weight(1f))
         Text(tr("ui.musicEditor.speed"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
         Segments(listOf(0.5, 0.75, 1.0).map { it to I18n.percent(it) }, e.speed) { actions.setEditorSpeed(it) }

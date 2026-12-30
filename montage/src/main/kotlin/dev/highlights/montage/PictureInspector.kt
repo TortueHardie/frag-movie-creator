@@ -3,10 +3,12 @@ package dev.highlights.montage
 import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegService
 import dev.highlights.core.ffmpeg.StdoutHandler
+import dev.highlights.core.i18n.tr
 import dev.highlights.core.model.CropRegion
 import dev.highlights.core.model.KillPicture
 import dev.highlights.core.model.MediaInfo
 import dev.highlights.core.model.MontageSettings
+import dev.highlights.core.progress.ProgressReporter
 import dev.highlights.core.serialization.Durations
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -16,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.isRegularFile
 import kotlin.math.abs
 import kotlin.math.exp
@@ -40,9 +43,11 @@ private val log = KotlinLogging.logger {}
  */
 class PictureInspector(private val ffmpeg: FfmpegService, private val cache: InspectionCache? = null) {
 
-    suspend fun inspect(groups: List<KillGroup>, settings: MontageSettings): List<KillGroup> {
+    suspend fun inspect(groups: List<KillGroup>, settings: MontageSettings, progress: ProgressReporter = ProgressReporter.NONE): List<KillGroup> {
         val picture = settings.picture
-        if (!picture.enabled || groups.isEmpty()) return groups
+        if (!picture.enabled || groups.isEmpty()) return groups.also { progress.complete() }
+        val total = groups.sumOf { it.kills.size }
+        val done = AtomicInteger()
         val present = groups.map { it.media.path }.distinct().filter { it.isRegularFile() }.toSet()
         val semaphore = Semaphore(SourceFrames.PARALLELISM)
         val result = coroutineScope {
@@ -52,6 +57,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
                     val traits = g.kills.map { kill ->
                         val share = cache?.picture(g.media, kill, picture) ?: semaphore.withPermit { measure(g.media, kill, picture) }
                             ?.also { cache?.putPicture(g.media, kill, picture, it) }
+                        progress.update(done.incrementAndGet().toDouble() / total, tr("progress.kill", "done" to done.get(), "total" to total))
                         g.traitsOf(kill).copy(view = share?.let { view(it, picture) })
                     }
                     KillGrouping.withTraits(g, g.kills, traits, settings.killStyle)
@@ -59,6 +65,7 @@ class PictureInspector(private val ffmpeg: FfmpegService, private val cache: Ins
             }.awaitAll()
         }
         cache?.flush()
+        progress.complete()
         val views = result.flatMap { g -> g.traits.mapNotNull { it.view } }
         log.info { "Image des kills : ${views.size} regardés, ${views.count { it >= 0.5 }} lisibles, ${views.count { it == 0.0 }} où l'ennemi ne se voit pas" }
         return result

@@ -184,6 +184,8 @@ interface UiActions {
     fun goMontageStep(step: String) {}
     fun nextMontageStep() {}
     fun previousMontageStep() {}
+    /** Arrête le premier calcul du plan et revient au choix de la musique. */
+    fun cancelMontagePlan() {}
     fun montageAllAuto() {}
     fun montageMusicChanged() {}
     val killTimingPlayer: dev.highlights.ui.player.VideoPlayer? get() = null

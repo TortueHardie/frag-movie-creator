@@ -423,7 +423,12 @@ bornée à ±200 ms) appliqué aux kills de cette source ; et le décalage des t
 Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages appris » ; `app gouts` les liste,
 `app gouts --reset-timing` les oublie (fichier mis de côté, pas effacé).
 
-**Montage sur la musique.** L'étape 3 du parcours du montage (la même fenêtre). Deux temps :
+**Montage sur la musique.** L'étape 3 du parcours du montage (la même fenêtre). Le premier calcul regarde chaque kill :
+l'écran montre l'étape en cours (« kill 95/216 »), le pourcentage, le temps écoulé et restant, et **Annuler** arrête tout.
+Quand c'est fini, « ✓ Prêt en … » s'affiche à côté des boutons d'écoute ; fenêtre en arrière-plan, son titre donne le
+pourcentage et son bouton clignote dans la barre des tâches. Mesuré le 30/12 sur 216 kills de 14 parties VALORANT : 2 min 13 la
+première fois, 3 à 5 s ensuite (les kills déjà regardés sont gardés). Au-delà de 40 plans, la vidéo est rendue par
+groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus du nombre de kills. Deux temps :
 1. **3a, où mettre les kills** : une frise qui suit la musique (la tête de lecture reste en place, le morceau défile
    dessous), avec le morceau entier au-dessus pour s'y déplacer. L'onde est en deux couleurs : les graves en foncé, pour
    voir la grosse caisse. Trois lignes : **Kills**, **Coupes**, **Vitrine** (passages sans kill). L'algorithme propose des
@@ -446,7 +451,8 @@ Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages
    revient à la proposition. En ligne de commande : `--mark kill@0:31.200` (et `multi@`, `cut@`, `slow@`,
    `transition@`), `--showcase-at 0:22.900..0:24.810` (répétable), `--extra-marks showcase|empty`.
 2. **Placer les plans →** : l'algorithme choisit **quel kill va sur quel repère** (`IntentLayout`) : les multi-kills
-   sur les repères « multi-kill » et les repères rapprochés (à un temps ou moins), les meilleurs kills sur la drop et
+   sur les repères « multi-kill » et les repères rapprochés (à un temps ou moins ; d'une longue rafale, un multi-kill ne
+   prend qu'un repère par kill, les autres ont chacun le leur), les meilleurs kills sur la drop et
    les repères qui frappent le plus. Puis il construit les plans autour (`KillLayout`) : chaque kill exactement sur son
    repère, un début de plan à chaque coupe, la vitrine sur sa plage et sur les repères en trop, des ralentis et des
    transitions **seulement** là où sont leurs repères. Deux kills à moins d'un temps : un plan court pour le second

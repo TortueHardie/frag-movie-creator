@@ -58,6 +58,8 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.nio.file.Path
@@ -73,6 +75,9 @@ private val log = KotlinLogging.logger {}
 
 /** Part de la progression des aperçus prise par leurs proxies : un décodage pleine taille de chaque passage, la première fois. */
 private const val PROXY_WEIGHT = 0.3
+
+/** Part de la progression d'un montage ou d'aperçus prise par la préparation du plan ; calculé seul, le plan la prend toute. */
+private const val PLAN_SHARE = 0.2
 
 /**
  * Montage de kills calé sur une musique : préparation du plan, aperçus de variantes, rendu.
@@ -116,7 +121,7 @@ internal class MontageJobs(
      */
     suspend fun killMontage(sessions: List<Session>, music: Path, requested: MontageOptions, progress: ProgressReporter): ExportResult {
         val options = core.styled(requested)
-        val planned = planMontage(sessions, music, options, progress, count = options.pick?.index)
+        val planned = planMontage(sessions, music, options, progress.child("", PLAN_SHARE), count = options.pick?.index)
         val plan = planned.plan
         val pick = options.pick
         val signature = MontageVariants.signature(plan)
@@ -130,7 +135,7 @@ internal class MontageJobs(
             montageExporter.export(
                 plan,
                 montageRequest(planned, sessions, options, workDir, options.outputDir ?: config.outputDir, notices = listOfNotNull(planned.fewKills(options), planned.oneTapsNotice)),
-                progress.child(tr("progress.render"), 0.86),
+                progress.child(tr("progress.render"), 1 - PLAN_SHARE),
             )
         }
         musicHistory.record(plan.music.file) // Choisie ou imposée : elle a servi, elle se repose un peu.
@@ -196,7 +201,7 @@ internal class MontageJobs(
         onReady: (VariantPreview, Int) -> Unit = { _, _ -> },
     ): MontagePreviews {
         val options = core.styled(requested)
-        val planned = planMontage(sessions, music, options.copy(pick = null), progress, count = count)
+        val planned = planMontage(sessions, music, options.copy(pick = null), progress.child("", PLAN_SHARE), count = count)
         val plans = planned.variants
         val dir = (options.outputDir ?: config.outputDir).resolve(PREVIEW_DIR)
         val kind = montageKind(options)
@@ -207,7 +212,7 @@ internal class MontageJobs(
             val sources = previewProxies.prepare(ffmpeg, plans, base, proxyStep)
             // Plusieurs aperçus à la fois quand les images lues sont petites (voir MontagePreview.PARALLELISM).
             val gate = Semaphore(MontagePreview.parallelism(plans, sources, MontagePreview.edit(base.edit).fps))
-            val steps = plans.indices.map { i -> progress.child(tr("progress.preview", "index" to i + 1, "total" to plans.size), (0.86 - PROXY_WEIGHT) / plans.size) }
+            val steps = plans.indices.map { i -> progress.child(tr("progress.preview", "index" to i + 1, "total" to plans.size), (1 - PLAN_SHARE - PROXY_WEIGHT) / plans.size) }
             coroutineScope {
                 plans.mapIndexed { i, plan ->
                     async {
@@ -316,6 +321,7 @@ internal class MontageJobs(
      * [planKillMontage] ; [count] : nombre de variantes à proposer ([MontageVariants.distinct]) au lieu du seul plan de
      * [MontagePlanner.best]. Avec [MontageOptions.pick], [PlannedMontage.plan] est la variante choisie.
      */
+    // Parts mesurées à froid sur 170 kills de 14 parties (30/12) : kills 24 s, image 21 s, pose de l'arme 45 s, plan 1 s.
     private suspend fun planMontage(given: List<Session>, music: Path, requested: MontageOptions, progress: ProgressReporter, count: Int?): PlannedMontage {
         // Deux clips qui partagent un passage (touche pressée deux fois) : un kill vu par les deux n'est monté qu'une fois.
         val sessions = ClipRepeats.remove(given)
@@ -399,7 +405,7 @@ internal class MontageJobs(
                 )
             }
         }
-        val musicStep = progress.child(tr(if (music.isDirectory()) "progress.musics" else "progress.music"), 0.06)
+        val musicStep = progress.child(tr(if (music.isDirectory()) "progress.musics" else "progress.music"), 0.05)
         // Calages appris (retard d'une détection, temps décalés d'un morceau) : sans effet sous les seuils du learner.
         val timing = if (settings.learnTaste) KillTimingLearner.learn(timingHistory.load().corrections) else LearnedTiming.NONE
         // Écart au temps appris des kills posés sur la musique : pour les morceaux qui n'ont pas le leur.
@@ -434,9 +440,9 @@ internal class MontageJobs(
         val oneTaps = if (options.oneTaps == true) OneTaps.select(available, sessions, settings, countsShots = profile.detectors.any { it.enabled && it.type in SHOT_SOURCES }) else null
         val found = oneTaps?.groups ?: available
         // Les multi-kills étalés deviennent plusieurs plans (classement, aces et clutchs déjà tirés du groupe entier).
-        val inspected = KillGrouping.split(KillInspector(ffmpeg, inspections).inspect(found, settings, profile.audio, progress.child(tr("progress.kills"), 0.06)), settings)
+        val inspected = KillGrouping.split(KillInspector(ffmpeg, inspections).inspect(found, settings, profile.audio, progress.child(tr("progress.kills"), 0.25)), settings)
         // L'ennemi se voit-il au kill ? Le classement en tient compte.
-        val seen = PictureInspector(ffmpeg, inspections).inspect(inspected, settings)
+        val seen = PictureInspector(ffmpeg, inspections).inspect(inspected, settings, progress.child(tr("progress.picture"), 0.22))
         // Corrections de l'utilisateur : kills exclus retirés, groupes forcés ou épinglés marqués pour le planificateur.
         // Préférences de groupes apprises des corrections passées (sans effet sous GroupTasteLearner.MIN_EDITS).
         val corrected = memory.groupTaste(settings).applyTo(MontageEdits.apply(seen, options.constraints, settings.killStyle))
@@ -451,11 +457,19 @@ internal class MontageJobs(
         val leaning = if (musicFeels.lean == 0.0) settings else settings.copy(fastParts = settings.fastParts.copy(lean = musicFeels.lean))
         val planning = if (!settings.showcase.enabled) leaning
         else leaning.copy(maxDuration = (settings.maxDuration - settings.showcase.length).coerceAtLeast(settings.maxDuration / 2))
-        val groups = MatchCutter(ffmpeg, inspections).inspect(edited, settings, progress.child(tr("progress.aim"), 0.02), MontagePlanner.placeable(edited, musics, planning))
+        val groups = MatchCutter(ffmpeg, inspections).inspect(edited, settings, progress.child(tr("progress.aim"), 0.43), MontagePlanner.placeable(edited, musics, planning))
         val fromStart = options.fromStartMusics.map { it.toAbsolutePath().normalize() }.toSet()
         // Le réglage « depuis le début » de chaque musique, sauf si l'appel l'impose à toutes.
         val fromStartOf = { f: Path -> options.musicFromStart ?: (f.toAbsolutePath().normalize() in fromStart || base.cuts.fromStart) }
         val variants = options.pick?.variantsFile?.let(MontageVariantsFile::load)
+        // Recherche du plan : du calcul pur, sans point d'arrêt à elle. Annulée, elle continuait des minutes en fond.
+        val planStep = progress.child(tr("progress.plan"), 0.05)
+        val job = currentCoroutineContext()
+        val onPlan = { fraction: Double ->
+            job.ensureActive()
+            planStep.update(fraction)
+        }
+        onPlan(0.0)
         // Variantes : le choix est glouton dans l'ordre des notes, la liste pour n commence par celle pour n − 1 : la
         // variante choisie se retrouve parmi les [index] premières sans savoir combien d'aperçus ont été faits.
         fun plans(prepared: MusicAnalysis, own: MontageSettings) = when {
@@ -463,14 +477,14 @@ internal class MontageJobs(
             options.constraints.layout != null -> listOf(KillLayout.plan(groups, prepared, own))
             // Repères d'intention (étape 1) : l'étape 2 choisit quel kill va sur quel repère, puis construit les plans.
             options.constraints.intents != null -> listOf(IntentLayout.plan(groups, prepared, own, options.constraints.intents!!))
-            count == null -> listOf(MontagePlanner.best(groups, prepared, own))
-            else -> MontageVariants.distinct(groups, prepared, own, count).map { it.plan }
+            count == null -> listOf(MontagePlanner.best(groups, prepared, own, onPlan))
+            else -> MontageVariants.distinct(groups, prepared, own, count, onPlan).map { it.plan }
         }
         val (chosen, choice) = if (music.isDirectory()) {
             // Variante choisie après les aperçus : la musique des aperçus, même si le classement des musiques a bougé
             // depuis (une autre a servi entre-temps et se repose).
             val tried = variants?.let { v -> musics.filter { normalized(it.file) == normalized(Path.of(v.music)) }.ifEmpty { null } } ?: musics
-            val ranked = MusicChoice.rank(groups, tried, planning, musicHistory.recent(), feels.mapValues { it.value.feel }, fromStartOf)
+            val ranked = MusicChoice.rank(groups, tried, planning, musicHistory.recent(), feels.mapValues { it.value.feel }, onPlan, fromStartOf)
             val best = ranked.first()
             val plan = best.plan ?: throw HighlightsException(Message("error.montage.noMusicFits", "dir" to music, "reason" to best.error))
             log.info { "Musique choisie : ${best.music.file.fileName} (note ${"%.3f".format(best.score)}, ${best.groups} groupe(s), parmi ${ranked.size})" }
@@ -480,6 +494,7 @@ internal class MontageJobs(
             plans(MusicChoice.prepare(musics.single(), own), own) to emptyList()
         }
         // Raccords d'abord : un plan raccordé garde son début dans la pose, il n'est pas coupé dans l'attente.
+        progress.complete()
         val finished = chosen.map { c ->
             JumpCuts.jumpCuts(ScopeCuts.apply(c)).let { it.copy(settings = it.settings.copy(maxDuration = settings.maxDuration)) }
                 // Avec des repères, la vitrine est celle posée (plage, repères en trop) : pas d'ouverture ajoutée.

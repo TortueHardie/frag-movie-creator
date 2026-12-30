@@ -6,6 +6,7 @@ import dev.highlights.core.i18n.Message
 import dev.highlights.core.HighlightsException
 import dev.highlights.core.ffmpeg.EncoderProfile
 import dev.highlights.core.ffmpeg.EncoderSelector
+import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegException
 import dev.highlights.core.ffmpeg.FfmpegProgressParser
 import dev.highlights.core.ffmpeg.FfmpegService
@@ -28,6 +29,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Path
+import kotlin.time.Duration
 import dev.highlights.core.session.Session
 import java.time.Instant
 import java.time.LocalDate
@@ -253,25 +255,39 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
                     master = !request.preview,
                     tones = tones,
                     gameTracks = request.gameTracks,
+                    batch = if (request.preview) 0 else MontageRenderBuilder.batchFor(plan.clips.size, request.webcams.isNotEmpty()),
                 ),
             )
             script.writeText(render.filterGraph)
+            render.files.forEach { (file, text) -> file.writeText(text) }
             log.info { "Montage ${format.label} → $target (${plan.clips.size} clips, ${plan.duration}, ${MontageRenderBuilder.whips(plan).count { it != null }} whip pan(s))" }
-            val onLine = { line: String ->
-                FfmpegProgressParser.parseOutTime(line)?.let { step.update(it / render.expectedDuration, tr("format.${format.name.lowercase()}.short")) }
-                Unit
-            }
-            try {
+            // Rendu par lots : l'image prend presque tout le temps, la commande finale n'ajoute que le son.
+            val pictureShare = if (render.parts.isEmpty()) 0.0 else PICTURE_SHARE
+            suspend fun run(command: FfmpegCommand, length: Duration, from: Double, share: Double) {
+                val onLine = { line: String ->
+                    FfmpegProgressParser.parseOutTime(line)?.let { step.update(from + share * (it / length).coerceAtMost(1.0), tr("format.${format.name.lowercase()}.short")) }
+                    Unit
+                }
                 try {
-                    ffmpeg.run(render.command, StdoutHandler.Lines(onLine))
+                    ffmpeg.run(command, StdoutHandler.Lines(onLine))
                 } catch (e: FfmpegException) {
                     // Machine où le décodage matériel n'aboutit pas : on rejoue en logiciel plutôt que d'échouer.
-                    if (request.hwaccel == null) throw e
+                    if ("-hwaccel" !in command.args) throw e
                     log.warn { "Montage en échec avec -hwaccel ${request.hwaccel} (${e.message}), nouvel essai en décodage logiciel" }
-                    val args = render.command.args
+                    val args = command.args
                     val software = args.filterIndexed { i, arg -> arg != "-hwaccel" && (i == 0 || args[i - 1] != "-hwaccel") }
-                    ffmpeg.run(render.command.copy(args = software), StdoutHandler.Lines(onLine))
+                    ffmpeg.run(command.copy(args = software), StdoutHandler.Lines(onLine))
                 }
+            }
+            try {
+                val pictures = render.parts.fold(Duration.ZERO) { sum, it -> sum + it.expectedDuration }
+                var done = Duration.ZERO
+                for (part in render.parts) {
+                    part.filterScript.writeText(part.filterGraph)
+                    run(part.command, part.expectedDuration, pictureShare * (done / pictures), pictureShare * (part.expectedDuration / pictures))
+                    done += part.expectedDuration
+                }
+                run(render.command, render.expectedDuration, pictureShare, 1.0 - pictureShare)
                 if (request.preview) {
                     temp.moveTo(target)
                 } else {
@@ -353,6 +369,9 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
     companion object {
         /** Part de la progression rendue par la pré-découpe : rapide (copie de flux) face au rendu lui-même. */
         private const val CUT_WEIGHT = 0.08
+
+        /** Part de l'image dans un rendu par lots : le son de 177 plans se mixe en 25 s, leur image en plusieurs minutes. */
+        private const val PICTURE_SHARE = 0.94
         /** Mesure du mouvement de caméra : un décodage en tout petit de chaque plan, rapide face au rendu. */
         private const val MOTION_WEIGHT = 0.06
         /** Transcription des plans du montage des réactions (whisper, quelques secondes par plan). */

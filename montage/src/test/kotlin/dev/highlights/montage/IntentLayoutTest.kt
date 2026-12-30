@@ -79,6 +79,13 @@ class IntentLayoutTest : FunSpec({
         marked.byMark.getValue(2).kills.size shouldBe 2
     }
 
+    test("longue rafale de repères : le doublé n'en prend que deux, chaque autre repère a son kill") {
+        val a = IntentLayout.assign(groups, music, MusicIntents((0 until 7).map { kill(it + 1, 34.0 + it * 0.5) }))
+        a.byMark.values.count { it.kills.size == 2 } shouldBe 2
+        a.laid.size shouldBe 6
+        a.extras shouldBe emptyList()
+    }
+
     test("plus de repères que de kills : les repères en trop deviennent de la vitrine, ou restent vides") {
         val marks = (0 until 10).map { kill(it + 1, 20.0 + it * 3.0) }
         val a = IntentLayout.assign(groups, music, MusicIntents(marks))

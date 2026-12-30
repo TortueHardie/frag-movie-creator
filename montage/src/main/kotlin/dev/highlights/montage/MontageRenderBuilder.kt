@@ -21,6 +21,7 @@ import dev.highlights.editing.CardStill
 import dev.highlights.editing.IntroOutroCards
 import dev.highlights.editing.MusicLeadIn
 import dev.highlights.editing.RenderCommand
+import dev.highlights.editing.RenderPart
 import dev.highlights.editing.HudPin
 import dev.highlights.editing.WebcamLayout
 import dev.highlights.editing.RenderCommandBuilder
@@ -71,6 +72,8 @@ data class MontageRenderRequest(
     val tones: List<Tone?> = emptyList(),
     /** Montage sans les voix : pistes du jeu de chaque plan ([GameSound]) ; null : le son habituel. */
     val gameTracks: GameTracks? = null,
+    /** Plans rendus ensemble (voir [MontageRenderBuilder.batchFor]) ; 0 : tout le montage en une commande. */
+    val batch: Int = 0,
 )
 
 /**
@@ -95,6 +98,24 @@ object MontageRenderBuilder {
      */
     private const val GAIN_FRAMES = "asetnsamples=n=64:p=0"
 
+    /** Au-delà, l'image est rendue par lots de plans. */
+    private const val MAX_TOGETHER = 40
+    private const val BATCH = 24
+
+    /**
+     * Plans par lot pour un montage de [clips] plans ; 0 : une seule commande. FFmpeg ouvre toutes ses entrées d'un
+     * coup et garde les images de celles qui attendent leur tour : 177 plans en 3440x1440 prenaient 11 Go au départ,
+     * 15 Go à mi-parcours, et le rendu a dû être arrêté avant de remplir les 32 Go du PC (30/12). Pas avec une webcam,
+     * dont l'image se pose sur le montage entier.
+     */
+    fun batchFor(clips: Int, webcams: Boolean): Int = if (clips > MAX_TOGETHER && !webcams) BATCH else 0
+
+    /** Lots de tailles voisines : le dernier n'est jamais un plan seul, plus court que le fondu final. */
+    internal fun batches(clips: Int, size: Int): List<IntRange> {
+        val count = (clips + size - 1) / size
+        return List(count) { k -> (clips * k / count) until (clips * (k + 1) / count) }
+    }
+
     fun build(request: MontageRenderRequest): RenderCommand {
         val plan = request.plan
         val settings = plan.settings
@@ -114,13 +135,16 @@ object MontageRenderBuilder {
         val failTexts = if (settings.fails.enabled && settings.text.enabled) FailLabels.assign(clips, FailLabels.available(settings.fails)) else clips.map { null }
 
         val args = mutableListOf<String>()
-        clips.forEachIndexed { i, clip ->
-            request.hwaccel?.let { args += listOf("-hwaccel", it) }
+        val batched = request.batch > 0
+        // Par lots : la commande finale ne lit que le son des extraits, chaque lot leur image.
+        val clipInputs = clips.mapIndexed { i, clip ->
             val range = sourceRange(clip, bleeds[i], leads[i])
             val input = request.cuts.input(clip.group.media, range)
-            args += request.decodeOptions
-            args += listOf("-ss", Durations.ffmpegSecondsPrecise(input.start), "-t", sec(range.length), "-i", input.path.toString())
+            listOf("-ss", Durations.ffmpegSecondsPrecise(input.start), "-t", sec(range.length), "-i", input.path.toString())
         }
+        val decode = request.hwaccel?.let { listOf("-hwaccel", it) }.orEmpty() + request.decodeOptions
+        clipInputs.forEach { args += (if (batched) listOf("-vn") else decode) + it }
+        val pictures = mutableListOf<List<String>>()
         val musicInput = clips.size
         // Carte de fin : la musique continue sous elle et s'y éteint, au lieu de finir en fondu avec la dernière image.
         val outroMusic = IntroOutroCards.outroLength(CardRequest.of(request.edit, 0, 0))
@@ -144,6 +168,7 @@ object MontageRenderBuilder {
         val cutFrames = settings.motionBlur.cutFrames(fps)
 
         clips.forEachIndexed { i, clip ->
+            val pictureFrom = graph.size
             val media = clip.group.media
             val colors = RenderCommandBuilder.grade(ClipTones.adapt(settings.colors, request.tones.getOrNull(i)).grade()).removeSuffix(",")
             val lead = leads[i]
@@ -311,6 +336,10 @@ object MontageRenderBuilder {
                 }
             }
             graph += cutBlur
+            if (batched) graph.subList(pictureFrom, graph.size).let { lines ->
+                pictures += lines.toList()
+                lines.clear()
+            }
 
             // --- audio du jeu : même découpe, volume adaptatif, posé à son décalage (peut déborder sur le clip suivant)
             // Les pistes sont choisies par leur rôle : une capture à pistes séparées (OBS) est mixée ici même.
@@ -363,11 +392,19 @@ object MontageRenderBuilder {
         }
 
         val (fadeStart, fadeOut) = finalFade(plan, fps)
-        graph += clips.indices.joinToString("") { "[v$it]" } + "concat=n=${clips.size}:v=1:a=0[vcat]"
+        // Par lots : les morceaux déjà rendus, lus à la suite. Sans carte autour, leur image est recopiée telle quelle.
+        val copyPicture = batched && request.edit.intro == null
+        val pictureInput = args.count { it == "-i" }
+        val list = request.filterScript.resolveSibling("${request.filterScript.fileName}.morceaux")
+        if (batched) args += listOf("-f", "concat", "-safe", "0", "-i", list.toString())
+        val finalFade = "fade=t=out:st=%s:d=${sec(fadeOut)}"
+        if (batched) graph += "[$pictureInput:v]null[vcat]"
+        else graph += clips.indices.joinToString("") { "[v$it]" } + "concat=n=${clips.size}:v=1:a=0[vcat]"
         // Format imposé juste avant l'encodeur : concat et xfade peuvent sinon négocier du 4:4:4 (selon la version
         // de FFmpeg), que le profil « high » de x264 refuse.
         val video = WebcamLayout.overlay(graph, "vcat", if (camBox != null) clips.indices.map { "wc$it" } else emptyList(), camBox)
-        graph += "[$video]fade=t=out:st=${sec(fadeStart)}:d=${sec(fadeOut)},format=yuv420p[vmontage]"
+        graph += "[$video]${finalFade.format(sec(fadeStart))},format=yuv420p[vmontage]"
+        if (copyPicture) repeat(2) { graph.removeLast() }
         graph += clips.indices.joinToString("") { "[a$it]" } +
             "amix=inputs=${clips.size}:normalize=0:duration=longest,apad=whole_dur=${sec(total)},atrim=duration=${sec(total)}[game]"
 
@@ -400,20 +437,45 @@ object MontageRenderBuilder {
         val mix = listOf("[game]", "[music]") + sfx
         graph += mix.joinToString("") + "amix=inputs=${mix.size}:normalize=0:duration=first[amontage]"
         val cards = cards(args, graph, plan, request.edit, w, h, music, "musicoutro".takeIf { outroMusic.isPositive() })
-        graph += "[${cards.video}]format=yuv420p[vout]"
+        if (!copyPicture) graph += "[${cards.video}]format=yuv420p[vout]"
         graph += if (request.master) "[${cards.audio}]aresample=48000[aout]"
         else "[${cards.audio}]loudnorm=I=${num(audio.loudnessLufs)}:TP=-1.5:LRA=11,aresample=48000[aout]"
 
-        args += listOf(request.filterScriptOption, request.filterScript.toString(), "-map", "[vout]", "-map", "[aout]")
-        args += request.encoder.videoArgs
+        args += listOf(request.filterScriptOption, request.filterScript.toString(), "-map", if (copyPicture) "$pictureInput:v" else "[vout]", "-map", "[aout]")
+        args += if (copyPicture) listOf("-c:v", "copy") else request.encoder.videoArgs
         args += if (request.master) LoudnessMaster.INTERMEDIATE_AUDIO else listOf("-c:a", "aac", "-b:a", request.audioBitrate)
         args += listOf("-ar", "48000", "-movflags", "+faststart", "-progress", "pipe:1", "-y", request.output.toString())
+        val parts = if (!batched) emptyList() else batches(clips.size, request.batch).mapIndexed { k, range ->
+            val script = request.filterScript.resolveSibling("${request.filterScript.fileName}.$k.txt")
+            val from = boundaries[range.first]
+            val length = ((boundaries[range.last + 1] - from) * 1_000_000 / fps).microseconds
+            val lines = range.flatMap { pictures[it] }.map { line -> PICTURE_INPUT.replace(line) { "[${it.groupValues[1].toInt() - range.first}:v" } }
+            // Le fondu final est posé ici quand l'image est ensuite recopiée.
+            val fade = if (copyPicture && range.last == clips.lastIndex) finalFade.format(sec(fadeStart - offsets[range.first])) + "," else ""
+            RenderPart(
+                FfmpegCommand(
+                    range.flatMap { decode + clipInputs[it] } + listOf(request.filterScriptOption, script.toString(), "-map", "[vpart]") +
+                        // Une carte autour : l'image sera réencodée, le morceau reste presque sans perte.
+                        (if (copyPicture) request.encoder.videoArgs else listOf("-c:v", "libx264", "-preset", "veryfast", "-crf", "8")) +
+                        listOf("-an", "-progress", "pipe:1", "-y", script.resolveSibling("${request.filterScript.fileName}.$k.mp4").toString()),
+                    "montage kills ${request.format.label}, plans ${range.first + 1} à ${range.last + 1} sur ${clips.size}",
+                ),
+                script,
+                (lines + (range.joinToString("") { "[v$it]" } + "concat=n=${range.count()}:v=1:a=0,${fade}format=yuv420p[vpart]")).joinToString(";\n") + "\n",
+                length,
+            )
+        }
         return RenderCommand(
             FfmpegCommand(args, "montage kills ${request.format.label} (${clips.size} clips, ${"%.0f".format(plan.music.bpm)} BPM)"),
             graph.joinToString(";\n") + "\n",
             total + cards.added,
+            parts = parts,
+            files = if (batched) mapOf(list to "ffconcat version 1.0\n" + parts.joinToString("") { "file '${it.command.args.last().let(Path::of).fileName}'\nduration ${sec(it.expectedDuration)}\n" }) else emptyMap(),
         )
     }
+
+    /** Entrée d'un extrait dans le graphe d'un lot : ses numéros repartent de zéro. */
+    private val PICTURE_INPUT = Regex("""\[(\d+):v""")
 
     /**
      * Cartes d'ouverture et de fin autour du montage (voir [IntroOutroCards]) : l'ouverture dure un nombre entier de

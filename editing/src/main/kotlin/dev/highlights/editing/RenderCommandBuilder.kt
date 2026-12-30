@@ -27,7 +27,14 @@ data class RenderCommand(
     /** Contenu à écrire dans le fichier de script de filtres avant de lancer la commande. */
     val filterGraph: String,
     val expectedDuration: Duration,
+    /** Morceaux de vidéo à rendre avant, dans l'ordre : la commande les lit (long montage, voir `MontageRenderBuilder`). */
+    val parts: List<RenderPart> = emptyList(),
+    /** Autres fichiers texte à écrire avant de lancer (liste des morceaux). */
+    val files: Map<Path, String> = emptyMap(),
 )
+
+/** Un morceau de vidéo rendu à part : sa commande, son graphe et le fichier de script où l'écrire. */
+data class RenderPart(val command: FfmpegCommand, val filterScript: Path, val filterGraph: String, val expectedDuration: Duration)
 
 data class RenderRequest(
     val plan: EditPlan,
