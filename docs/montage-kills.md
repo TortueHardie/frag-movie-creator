@@ -167,6 +167,9 @@ En ligne de commande :
   relevés, une image déjà vive moins de saturation et de vibrance (un quart du renfort au minimum). Le même renfort
   partout bouchait les ombres de VALORANT (13 à 17 % de pixels sombres en moyenne, jusqu'à 27 % sur un plan) et rendait
   ses murs orange fluo. `adapt: false` rend le même renfort partout.
+  Puis accordées aux plans voisins (`match`, 0,8 par défaut ; 0 : chaque plan seul) : la lumière (tons moyens, `gamma`)
+  et la force des couleurs de chaque plan vont vers la moyenne des trois plans d'avant et d'après, les plus proches
+  comptant le plus. La teinte ne bouge pas : un skin garde sa couleur, une carte orange reste orange à côté d'une verte.
 - **Ennemi visible au kill** (`picture`, activé pour VALORANT) : le contour rouge de l'ennemi autour du réticule, juste
   avant et juste après le kill (`PictureInspector`). Un kill bien visible gagne jusqu'à 0,4 kill de rang
   (`killStyle.pictureBonus`), un kill dans une fumée ou derrière un mur en perd autant : il n'ouvre plus le montage et ne

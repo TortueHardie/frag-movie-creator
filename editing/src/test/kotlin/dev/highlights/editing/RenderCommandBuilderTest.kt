@@ -235,6 +235,7 @@ class RenderCommandBuilderTest : FunSpec({
         // Vibrance avant eq : elle juge ce qui est terne sur les couleurs d'origine ; noirs francs par la luminosité.
         RenderCommandBuilder.grade(GradeSettings(vibrance = 0.5, saturation = 1.2, contrast = 1.12, brightness = -0.02)) shouldBe
             "vibrance=intensity=0.500,eq=saturation=1.200:contrast=1.120:brightness=-0.020,"
+        RenderCommandBuilder.grade(GradeSettings(gamma = 1.25)) shouldBe "eq=saturation=1.000:contrast=1.000:gamma=1.250,"
     }
 
     test("étalonnage appliqué à l'image finale, après recadrage et HUD") {

@@ -4,6 +4,7 @@ import dev.highlights.editing.story.TextMeasure
 import dev.highlights.core.ffmpeg.EncoderProfile
 import dev.highlights.core.ffmpeg.FfmpegCommand
 import dev.highlights.core.ffmpeg.FfmpegService
+import dev.highlights.core.model.ColorBoost
 import dev.highlights.core.model.AudioLayout
 import dev.highlights.core.model.AudioTracks
 import dev.highlights.core.model.EditSettings
@@ -68,8 +69,8 @@ data class MontageRenderRequest(
     val webcams: Map<java.nio.file.Path, dev.highlights.core.model.WebcamFeed> = emptyMap(),
     /** Volume final mis au niveau après le rendu ([dev.highlights.export.LoudnessMaster]) : son sans perte, sans `loudnorm`. */
     val master: Boolean = false,
-    /** Mesure de chaque plan ([ClipTones]) pour régler ses couleurs ; vide : les couleurs du réglage partout. */
-    val tones: List<Tone?> = emptyList(),
+    /** Couleurs de chaque plan, réglées sur son image et ses voisins ([ClipTones]) ; vide : celles du réglage partout. */
+    val colors: List<ColorBoost> = emptyList(),
     /** Montage sans les voix : pistes du jeu de chaque plan ([GameSound]) ; null : le son habituel. */
     val gameTracks: GameTracks? = null,
     /** Plans rendus ensemble (voir [MontageRenderBuilder.batchFor]) ; 0 : tout le montage en une commande. */
@@ -170,7 +171,7 @@ object MontageRenderBuilder {
         clips.forEachIndexed { i, clip ->
             val pictureFrom = graph.size
             val media = clip.group.media
-            val colors = RenderCommandBuilder.grade(ClipTones.adapt(settings.colors, request.tones.getOrNull(i)).grade()).removeSuffix(",")
+            val colors = RenderCommandBuilder.grade((request.colors.getOrNull(i) ?: settings.colors).grade()).removeSuffix(",")
             val lead = leads[i]
             val frames = (boundaries[i + 1] - boundaries[i]).toInt()
             val length = (frames.toLong() * 1_000_000 / fps).microseconds

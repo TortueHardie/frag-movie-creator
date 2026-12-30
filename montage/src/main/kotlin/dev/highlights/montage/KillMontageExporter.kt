@@ -11,6 +11,7 @@ import dev.highlights.core.ffmpeg.FfmpegException
 import dev.highlights.core.ffmpeg.FfmpegProgressParser
 import dev.highlights.core.ffmpeg.FfmpegService
 import dev.highlights.core.ffmpeg.StdoutHandler
+import dev.highlights.core.model.ColorBoost
 import dev.highlights.core.model.AudioLayout
 import dev.highlights.core.model.EditSettings
 import dev.highlights.core.model.OutputFormat
@@ -195,7 +196,7 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
         // Aperçu : même plan (même empreinte, mêmes images), réglages de rendu ramenés à l'aperçu.
         val signature = MontageVariants.signature(plan)
         // Sur les captures d'origine, avant les passages réduits : l'aperçu a les couleurs du rendu final.
-        val tones = clipTones.measure(plan)
+        val colors = clipTones.grades(plan)
         if (request.preview) {
             val edit = MontagePreview.edit(request.edit)
             // Proxies : les mêmes plans, lus dans les passages réduits (géométrie à leur taille) ; le rapport garde le plan d'origine.
@@ -203,14 +204,14 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
             return render(
                 proxied,
                 request.copy(formats = listOf(MontagePreview.format(request.formats)), edit = edit, audioBitrate = MontagePreview.AUDIO_BITRATE, hwaccel = null),
-                MontagePreview.ENCODER, signature, progress, tones, cuts.takeUnless { it.isEmpty },
+                MontagePreview.ENCODER, signature, progress, colors, cuts.takeUnless { it.isEmpty },
             )
         }
-        return render(plan, request, encoders.select().withMaxBitrate(request.edit.maxBitrate), signature, progress, tones)
+        return render(plan, request, encoders.select().withMaxBitrate(request.edit.maxBitrate), signature, progress, colors)
     }
 
     private suspend fun render(
-        plan: MontagePlan, request: MontageExportRequest, encoder: EncoderProfile, signature: String, progress: ProgressReporter, tones: List<Tone?>,
+        plan: MontagePlan, request: MontageExportRequest, encoder: EncoderProfile, signature: String, progress: ProgressReporter, colors: List<ColorBoost>,
         /** Entrées déjà prêtes (proxies d'aperçu) : pas de pré-découpe, les passages sont déjà petits. */
         ready: SourceCuts? = null,
     ): ExportResult {
@@ -253,7 +254,7 @@ class KillMontageExporter(private val ffmpeg: FfmpegService, private val encoder
                     roundScores = request.roundScores,
                     webcams = request.webcams,
                     master = !request.preview,
-                    tones = tones,
+                    colors = colors,
                     gameTracks = request.gameTracks,
                     batch = if (request.preview) 0 else MontageRenderBuilder.batchFor(plan.clips.size, request.webcams.isNotEmpty()),
                 ),

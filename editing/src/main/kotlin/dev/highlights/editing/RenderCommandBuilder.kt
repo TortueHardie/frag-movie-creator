@@ -415,9 +415,10 @@ object RenderCommandBuilder {
         settings.lut?.let { filters += "lut3d=file='${it.replace("\\", "/").replace(":", "\\:")}'" }
         // Vibrance d'abord : elle juge ce qui est terne sur les couleurs d'origine, avant que eq ne les pousse toutes.
         if (settings.vibrance != 0.0) filters += "vibrance=intensity=${fmt2(settings.vibrance)}"
-        if (settings.saturation != 1.0 || settings.contrast != 1.0 || settings.brightness != 0.0) {
+        if (settings.saturation != 1.0 || settings.contrast != 1.0 || settings.brightness != 0.0 || settings.gamma != 1.0) {
             val brightness = if (settings.brightness != 0.0) ":brightness=${fmt2(settings.brightness)}" else ""
-            filters += "eq=saturation=${fmt2(settings.saturation)}:contrast=${fmt2(settings.contrast)}$brightness"
+            val gamma = if (settings.gamma != 1.0) ":gamma=${fmt2(settings.gamma)}" else ""
+            filters += "eq=saturation=${fmt2(settings.saturation)}:contrast=${fmt2(settings.contrast)}$brightness$gamma"
         }
         // L'angle de l'objectif pilote la force du vignettage : plus il est ouvert, plus les bords tombent.
         if (settings.vignette > 0) filters += "vignette=a=${fmt2(settings.vignette * Math.PI / 4)}"
