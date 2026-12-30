@@ -172,6 +172,7 @@ internal class WatchController(private val app: AppController) {
                     platform = s.settings.platform,
                     outputDir = s.settings.outputDir,
                     fromStartMusics = musicPrefs.fromStartMusics(),
+                    muteVoices = musicPrefs.muteVoices(),
                     thumbnail = ThumbnailStyle.DEFAULT,
                     style = EveningPlanner.style(watchSettings?.evenings?.style, runCatching { p.montageStyles.default }.getOrNull()),
                 ),

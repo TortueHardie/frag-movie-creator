@@ -23,6 +23,7 @@ import java.nio.file.Path
 import kotlin.io.path.name
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val log = KotlinLogging.logger {}
@@ -64,6 +65,7 @@ internal class MontageController(private val app: AppController) {
                     gameName = runCatching { p.profiles.byId(profileId).name }.getOrDefault(profileId),
                     skipAbilityKills = montage?.skipAbilityKills ?: false,
                     abilityKillsKnown = runCatching { p.profiles.byId(profileId).detectors.any { d -> d.enabled && d.type == "ammo-counter" } }.getOrDefault(false),
+                    muteVoices = musicPrefs.muteVoices(),
                     balance = montage?.audio?.balance ?: 0.0,
                     killCounter = montage?.text?.killCounter ?: dev.highlights.core.model.KillCounterMode.OFF,
                     roundScore = montage?.text?.roundScore ?: false,
@@ -100,8 +102,14 @@ internal class MontageController(private val app: AppController) {
         }
     }
 
-    fun updateMontage(change: (MontageUiState) -> MontageUiState) =
-        _state.update { s -> s.copy(montage = s.montage?.let { before -> change(before).trackedFrom(before).presetTrackedFrom(before, s.presets) }) }
+    fun updateMontage(change: (MontageUiState) -> MontageUiState) {
+        val before = state.value.montage
+        _state.update { s -> s.copy(montage = s.montage?.let { m -> change(m).trackedFrom(m).presetTrackedFrom(m, s.presets) }) }
+        val after = state.value.montage ?: return
+        // Garder ses réactions coupe la case pour ce montage : ce n'est pas un renoncement au « sans voix ».
+        val forReactions = after.reactions && before?.reactions == false
+        if (before != null && before.muteVoices != after.muteVoices && !forReactions) musicPrefs.rememberMuteVoices(after.muteVoices)
+    }
 
     fun createMontage() {
         val s = state.value
@@ -291,6 +299,10 @@ internal class MontageController(private val app: AppController) {
         val p = backend?.pipeline ?: return
         scope.launch(Dispatchers.IO) { runCatching { p.recordIntents(planned, auto, final) } }
     }
+    fun cancelPlan() {
+        closeMusicEditor()
+        flow.go(MontageStep.MUSIC)
+    }
     fun closeMusicEditor() {
         planJob?.cancel()
         musicEditor.close()
@@ -338,16 +350,20 @@ internal class MontageController(private val app: AppController) {
         val p = backend?.pipeline ?: return
         val constraints = montage.constraints
         planJob?.cancel()
-        updatePlan { it.copy(loading = true, fraction = 0.0, error = null) }
+        val since = System.currentTimeMillis()
+        updatePlan { it.copy(loading = true, fraction = 0.0, stage = "", eta = null, since = since, took = null, error = null) }
         planJob = scope.launch {
             try {
-                val tracker = ProgressTracker { snap -> updatePlan { it.copy(fraction = snap.fraction) } }
+                val tracker = ProgressTracker { snap ->
+                    // Un plan remplacé par le suivant ne doit plus écrire son avancement dans celui-ci.
+                    updatePlan { if (it.since != since) it else it.copy(fraction = snap.fraction, stage = listOfNotNull(snap.stage, snap.detail).filter(String::isNotEmpty).joinToString(" · "), eta = snap.eta) }
+                }
                 // Pas de rendu : la musique, l'inspection des kills (en cache après le premier plan) et la planification.
                 val planned = withContext(Dispatchers.Default) { p.planKillMontage(session.sessions, music, montageOptions(montage, s), tracker.root) }
                 // Gardé tant que l'étape 1 n'est pas validée : c'est la proposition qu'on enregistre avec le placement.
                 if (state.value.montage?.constraints?.let { it.layout == null && it.intents == null } == true) lastPlanned = planned
                 val view = PlanView.of(planned)
-                updatePlan { it.copy(loading = false, view = view, planned = constraints, error = null) }
+                updatePlan { it.copy(loading = false, view = view, planned = constraints, error = null, took = (System.currentTimeMillis() - since).milliseconds) }
                 // La drop du plan (posée à l'instant dans l'outil) suit dans le morceau du parcours.
                 _state.update { s ->
                     s.copy(montage = s.montage?.let { m -> m.song?.takeIf { it.file == view.musicPath }?.let { song -> m.copy(song = song.copy(drop = view.dropAt?.let { view.musicStart + it } ?: song.drop)) } ?: m })
@@ -374,8 +390,12 @@ internal class MontageController(private val app: AppController) {
                 updatePlan { it.copy(loading = false, planned = constraints, error = e.localizedMessage) }
                 relocation.checkOpen()
             } catch (e: Exception) {
-                updatePlan { it.copy(loading = false) }
+                updatePlan { it.copy(loading = false, error = e.localizedMessage ?: e.toString()) }
                 app.reportFailure(tr("ui.montagePlan.failed"), e)
+            } catch (e: OutOfMemoryError) {
+                // Sans ceci, l'écran restait à « calcul du plan » pour toujours.
+                log.error(e) { "Plan du montage : mémoire épuisée" }
+                updatePlan { it.copy(loading = false, error = tr("ui.memory.outOfMemory")) }
             }
         }
     }

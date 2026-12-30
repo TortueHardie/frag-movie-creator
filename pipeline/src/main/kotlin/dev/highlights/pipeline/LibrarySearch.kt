@@ -59,11 +59,13 @@ data class FoundMoment(
     val rank: Double,
     /** Kills d'une balle à la tête (0 si les balles n'ont pas été comptées). */
     val oneTaps: Int = 0,
+    /** Partie analysée avec d'anciens réglages de détection : ses kills peuvent en compter de faux. */
+    val outdated: Boolean = false,
 ) {
     companion object {
-        fun of(sessionFile: Path, game: String, profileId: String, playedAt: Instant?, g: KillGroup) = FoundMoment(
+        fun of(sessionFile: Path, game: String, profileId: String, playedAt: Instant?, g: KillGroup, outdated: Boolean = false) = FoundMoment(
             sessionFile, g.media.path, profileId, game, playedAt, g.kills, g.kills.count { g.traitsOf(it).headshot },
-            g.outcome.ace, g.outcome.clutch, g.rank, g.kills.count { g.traitsOf(it).oneTap },
+            g.outcome.ace, g.outcome.clutch, g.rank, g.kills.count { g.traitsOf(it).oneTap }, outdated,
         )
     }
 }

@@ -250,8 +250,10 @@ En ligne de commande :
   munitions (détecteur `ammo-counter`) ne voit **aucune balle** de 1 s avant le kill à 0,3 s après ; un couteau aussi.
   Sans compteur lu, rien n'est écarté (le son seul se trompait sur 1 kill au fusil sur 61). Mesuré sur 61 kills au fusil
   de deux parties 854x480 : aucun écarté ; aucune de ces parties n'a de kill à la capacité du joueur, ce qui est
-  vraiment reconnu reste donc à mesurer. Les kills restent dans la session, les statistiques et la recherche ; un moment
-  choisi dans la recherche, ou un kill forcé ou épinglé dans la frise, est monté quand même. Un multi-kill garde son
+  vraiment reconnu reste donc à mesurer. Remesuré le 30/12 sur 14 parties 3440x1440, killfeed relu à l'image : les 13 kills à
+  la capacité reconnus, mais 14 kills à l'arme écartés à tort, presque tous avec une mitrailleuse au skin turquoise et clair
+  derrière le compteur ; après correction, 12 des 14 sont gardés (restent un kill échangé contre la mort et un tir de sniper). Les kills restent dans la session, les statistiques et la recherche, mais un
+  montage parti de la recherche les écarte aussi ; un kill forcé ou épinglé dans la frise est monté quand même. Un multi-kill garde son
   importance et ses autres kills. Case « Écarter les kills à la capacité » de la fenêtre de montage (profils qui lisent
   le compteur), `--ability-kills` pour les garder, `--skip-ability-kills` pour les écarter.
 - **Variantes** (`variants`) : une douzaine de plans sont calculés (échelle de la grille, place de la drop) et seul le
@@ -321,7 +323,8 @@ En ligne de commande :
   (`audio.balance`, `--balance`, de -1 à 1 : ±6 dB par cran, jeu et musique en sens opposés). En mode « kills
   seulement » (`audio.game: kills`, `--game-audio kills`), on n'entend du jeu que le son du kill — tir, notification —
   et la musique baisse dessous pour le laisser passer (`audio.musicUnderKill`).
-  « Couper les voix » (`audio.muteVoices`, `--no-voices`) ne garde que la piste du jeu : ni micro, ni chat vocal. Elle est
+  « Couper les voix » (`audio.muteVoices`, `--no-voices`) ne garde que la piste du jeu : ni micro, ni chat vocal. Le choix est
+  retenu pour les montages suivants, celui de la soirée compris. Elle est
   retrouvée à l'écoute autour de chaque plan (`GameSound`), pas à son nom : dans les parties VALORANT enregistrées par
   FTHRClips avec SteelSeries Sonar, le jeu est sur « Gaming », « Chat » ou « Microphone » selon la partie, et change même de
   piste en cours de route. Le jeu est en vraie stéréo, les voix en mono : la piste stéréo est gardée, et
@@ -423,7 +426,12 @@ bornée à ±200 ms) appliqué aux kills de cette source ; et le décalage des t
 Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages appris » ; `app gouts` les liste,
 `app gouts --reset-timing` les oublie (fichier mis de côté, pas effacé).
 
-**Montage sur la musique.** L'étape 3 du parcours du montage (la même fenêtre). Deux temps :
+**Montage sur la musique.** L'étape 3 du parcours du montage (la même fenêtre). Le premier calcul regarde chaque kill :
+l'écran montre l'étape en cours (« kill 95/216 »), le pourcentage, le temps écoulé et restant, et **Annuler** arrête tout.
+Quand c'est fini, « ✓ Prêt en … » s'affiche à côté des boutons d'écoute ; fenêtre en arrière-plan, son titre donne le
+pourcentage et son bouton clignote dans la barre des tâches. Mesuré le 30/12 sur 216 kills de 14 parties VALORANT : 2 min 13 la
+première fois, 3 à 5 s ensuite (les kills déjà regardés sont gardés). Au-delà de 40 plans, la vidéo est rendue par
+groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus du nombre de kills. Deux temps :
 1. **3a, où mettre les kills** : une frise qui suit la musique (la tête de lecture reste en place, le morceau défile
    dessous), avec le morceau entier au-dessus pour s'y déplacer. L'onde est en deux couleurs : les graves en foncé, pour
    voir la grosse caisse. Trois lignes : **Kills**, **Coupes**, **Vitrine** (passages sans kill). L'algorithme propose des
@@ -446,7 +454,8 @@ Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages
    revient à la proposition. En ligne de commande : `--mark kill@0:31.200` (et `multi@`, `cut@`, `slow@`,
    `transition@`), `--showcase-at 0:22.900..0:24.810` (répétable), `--extra-marks showcase|empty`.
 2. **Placer les plans →** : l'algorithme choisit **quel kill va sur quel repère** (`IntentLayout`) : les multi-kills
-   sur les repères « multi-kill » et les repères rapprochés (à un temps ou moins), les meilleurs kills sur la drop et
+   sur les repères « multi-kill » et les repères rapprochés (à un temps ou moins ; d'une longue rafale, un multi-kill ne
+   prend qu'un repère par kill, les autres ont chacun le leur), les meilleurs kills sur la drop et
    les repères qui frappent le plus. Puis il construit les plans autour (`KillLayout`) : chaque kill exactement sur son
    repère, un début de plan à chaque coupe, la vitrine sur sa plage et sur les repères en trop, des ralentis et des
    transitions **seulement** là où sont leurs repères. Deux kills à moins d'un temps : un plan court pour le second

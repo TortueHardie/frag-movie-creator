@@ -44,6 +44,9 @@ object MontagePlanner {
     internal val SCALES = listOf(1.0, 2.0, 4.0, 8.0)
     internal const val MIN_CLIP_SHARE = 0.85
 
+    /** Variantes essayées en plus du plan de base, dans l'ordre. */
+    internal val VARIANTS = SCALES.flatMap { scale -> DROP_SHIFTS.map { PlanVariant(scale, it) } }
+
     /** Allongement de la durée visée quand elle fait perdre des clips. */
     private const val TARGET_STEP = 1.5
 
@@ -85,14 +88,17 @@ object MontagePlanner {
      * Meilleur plan parmi des variantes (échelle de la grille, place de la drop), d'après [MontageScorer]. Sans
      * [MontageSettings.variants], le plan de base. Une variante doit garder presque tous les clips du plan de base et le
      * battre nettement : sinon le plan de base, dont les choix sont les plus prévisibles, reste.
+     * [onProgress] : part des plans essayés, appelé après chacun ; une exception levée là (annulation) arrête la recherche.
      */
-    fun best(all: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings): MontagePlan {
+    fun best(all: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings, onProgress: (Double) -> Unit = {}): MontagePlan {
         val base = plan(all, music, settings)
+        onProgress(1.0 / (1 + VARIANTS.size))
         if (!settings.variants) return base
         val baseScore = MontageScorer.score(base).total
         val minClips = ceil(base.clips.size * MIN_CLIP_SHARE).toInt()
-        val candidates = SCALES.flatMap { scale -> DROP_SHIFTS.map { PlanVariant(scale, it) } }.mapNotNull { variant ->
+        val candidates = VARIANTS.mapIndexedNotNull { i, variant ->
             runCatching { plan(all, music, settings, variant) }.getOrNull()
+                .also { onProgress((i + 2.0) / (1 + VARIANTS.size)) }
                 ?.takeIf { it.clips.size >= minClips }
                 ?.let { it to MontageScorer.score(it).total }
         }

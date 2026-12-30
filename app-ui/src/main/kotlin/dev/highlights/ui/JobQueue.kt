@@ -185,7 +185,8 @@ class JobQueue(
                 log.info { "${job.title} annulé" }
                 job.copy(status = JobStatus.CANCELLED)
             } catch (e: Throwable) {
-                if (e !is Exception && e !is OutOfMemoryError) throw e
+                // Tout échec se dit, même une erreur de la JVM : relancée, elle laissait le traitement « en cours » pour
+                // toujours et la file bloquée derrière lui (30/12).
                 log.error(e) { "${job.title} : échec" }
                 val (message, details) = describe(e)
                 job.copy(status = JobStatus.FAILED, error = message, details = details)

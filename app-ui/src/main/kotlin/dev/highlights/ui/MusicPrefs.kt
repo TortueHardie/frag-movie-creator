@@ -22,6 +22,7 @@ data class MusicPrefs(
     val fromStart: Set<SerialPath> = emptySet(),
     val library: SerialPath? = null,
     val useLibrary: Boolean = false,
+    val muteVoices: Boolean = false,
 )
 
 class MusicPrefsStore(private val file: Path) {
@@ -53,6 +54,14 @@ class MusicPrefsStore(private val file: Path) {
         val current = load()
         val next = current.copy(library = library?.normalize() ?: current.library, useLibrary = useLibrary)
         if (next != current) save(next)
+    }
+
+    /** Sans les voix, comme au dernier montage où la case a été touchée. */
+    fun muteVoices(): Boolean = load().muteVoices
+
+    fun rememberMuteVoices(mute: Boolean) {
+        val current = load()
+        if (current.muteVoices != mute) save(current.copy(muteVoices = mute))
     }
 
     private fun save(next: MusicPrefs) {

@@ -100,6 +100,32 @@ class KillMontageIT : FunSpec({
         report.sections.isNotEmpty() shouldBe true
     }
 
+    test("montage parti de la recherche : les kills à la capacité sont écartés, même cochés").config(enabledIf = { TestMedia.available }, timeout = 5.seconds * 60) {
+        val root = tempdir().toPath()
+        val ffmpeg = TestMedia.requireFfmpeg()
+        val video = TestMedia.generate(Files.createDirectories(root.resolve("VALORANT")).resolve("partie.mp4"), durationSeconds = 90)
+        val music = root.resolve("musique.wav")
+        ffmpeg.run(FfmpegCommand(listOf("-y", "-f", "lavfi", "-i", "aevalsrc='0.7*sin(2*PI*(50+90*exp(-mod(t\\,0.5)*28))*mod(t\\,0.5))*exp(-mod(t\\,0.5)*12)*(0.4+0.6*gte(t\\,30))':s=44100:d=70", music.toString()), "musique de test"))
+        val media = ffmpeg.probe(video)
+        val grid = WindowGrid(1.seconds, 1.seconds, media.duration)
+        val kills = listOf(20.0, 40.0, 60.0)
+        // Une balle au compteur avant le premier et le dernier ; celui de 40 s est une molly.
+        val events = kills.map { TimelineEvent(it.seconds, "kill", 1.0, "killfeed") } + listOf(19.9, 59.9).map { TimelineEvent(it.seconds, "hud-shot", 1.0, "ammo") }
+        val session = Session(createdAt = Instant.EPOCH, media = media, profileId = "valorant", timeline = ScoredTimeline(grid, List(grid.count) { 0.5 }, emptyMap(), events = events.sortedBy { it.at }), highlights = emptyList())
+        val config = LoadedConfig(
+            app = AppConfig(ffmpeg = FfmpegSettings(hwaccelDecode = null), outputDir = root.resolve("out").toString(), profilesDir = Path("../config/profiles").toAbsolutePath().toString(), workDir = root.resolve("work").toString()),
+            baseDir = Path("../config").toAbsolutePath().normalize(),
+            source = null,
+        )
+        val pick = MomentPick(mapOf(media.path.toAbsolutePath().normalize() to kills.map { it.seconds }))
+        val options = MontageOptions(formats = listOf(OutputFormat.VERTICAL), maxDuration = 30.seconds, showcase = false, onlyKills = pick)
+        suspend fun kept(o: MontageOptions) =
+            Pipelines.create(config, ffmpeg).planKillMontage(listOf(session), music, o, ProgressReporter.NONE).candidates.sumOf { it.kills.size }
+        kept(options) shouldBe 2
+        // La case décochée les garde.
+        kept(options.copy(skipAbilityKills = false)) shouldBe 3
+    }
+
     test("musique choisie dans un dossier, analyses gardées d'un montage à l'autre").config(enabledIf = { TestMedia.available }, timeout = 5.seconds * 60) {
         val root = tempdir().toPath()
         val ffmpeg = TestMedia.requireFfmpeg()

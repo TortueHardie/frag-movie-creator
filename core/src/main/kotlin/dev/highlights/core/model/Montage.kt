@@ -110,7 +110,7 @@ data class MontageSettings(
      * Écarter du montage les kills faits avec une capacité (molly, flèche, drone…) : à l'image, on ne voit ni le tir ni
      * la cible tomber sous le réticule. Reconnus à ce que le compteur de munitions ne voit aucune balle autour du kill
      * (voir `AbilityKills`) ; sans compteur lu, rien n'est écarté. Les kills restent dans la session, les statistiques
-     * et la recherche ; un moment choisi par l'utilisateur (recherche, kill forcé ou épinglé) est toujours monté.
+     * et la recherche ; un kill forcé ou épinglé est toujours monté, un kill coché dans la recherche non.
      */
     val skipAbilityKills: Boolean = false,
     /**

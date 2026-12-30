@@ -37,6 +37,22 @@ class AmmoCounterTest : FunSpec({
         AmmoCounterDetector.changes(frames, 200, 0.15, gap = 3) shouldBe listOf(10, 16, 31)
     }
 
+    test("arme au skin turquoise : le turquoise derrière des chiffres restés blancs n'est pas une recharge") {
+        // Zone réelle (96x48) : des chiffres de 1 200 pixels, un éclat du skin qui double le blanc, puis la rafale.
+        fun digits(n: Int, lit: Int = 1200) = ByteArray(96 * 48) { i -> (if ((i + n * 7) % (96 * 48) < lit) 250 else 90).toByte() }
+        val green = ByteArray(96 * 48) { i -> (if (i > 1300) 255 else 0).toByte() }
+        val frames = List(8) { digits(0, 2600) } + (1..6).flatMap { n -> List(4) { digits(n * 40) } }
+        AmmoCounterDetector.refills(frames, List(frames.size) { green }, 200, margin = 4) shouldBe emptySet()
+    }
+
+    test("skin clair derrière le compteur : seul le blanc franc des chiffres compte") {
+        val bright = List(10) { frame(25, background = 225) } + List(6) { frame(24, background = 225) }
+        AmmoCounterDetector.white(bright, 200) shouldBe 240
+        AmmoCounterDetector.changes(bright, 200, 0.15, gap = 3) shouldBe emptyList()
+        AmmoCounterDetector.changes(bright, AmmoCounterDetector.white(bright, 200), 0.15, gap = 3) shouldBe listOf(10)
+        AmmoCounterDetector.white(List(16) { frame(25) }, 200) shouldBe 200
+    }
+
     test("paliers : un décor qui scintille derrière les chiffres ne compte pas, les balles si") {
         // 25 stable, puis un flash qui allume des pixels blancs une image sur deux (le décor), puis 24 et 23 stables.
         fun flicker(i: Int) = frame(25).also { f -> if (i % 2 == 0) for (p in 0 until w) f[p] = 250.toByte() }

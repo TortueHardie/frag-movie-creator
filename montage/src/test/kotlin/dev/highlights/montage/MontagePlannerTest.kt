@@ -976,6 +976,33 @@ class MontagePlannerTest : FunSpec({
         off.clips shouldBe base.clips
     }
 
+    test("220 kills qui se raccordent : le plan se trouve en secondes, pas en minutes, et dit où il en est") {
+        val s = settings.copy(maxDuration = 420.seconds, matchCut = dev.highlights.core.model.MatchCut(enabled = true))
+        val m = music(seconds = 500)
+        val pose = Pose(DoubleArray(ScopeCuts.SIZE * ScopeCuts.SIZE) { ((it * 37) % 101).toDouble() }, BooleanArray(ScopeCuts.SIZE * ScopeCuts.SIZE) { true })
+        val groups = KillGrouping.groups(listOf(session(List(220) { 20 + it * 8 })), s)
+            // Un sur cinq avec une pose : des raccords à gagner, et des dizaines de milliers d'échanges possibles.
+            .mapIndexed { i, g -> if (i % 5 != 0) g else g.copy(aim = Aim(dev.highlights.core.model.TimeRange(g.kills.first() - 1.seconds, g.kills.first()), dev.highlights.core.model.TimeRange(g.kills.last(), g.kills.last() + 1.seconds), pose, pose)) }
+        val seen = mutableListOf<Double>()
+        val began = System.nanoTime()
+        val best = MontagePlanner.best(groups, m, s) { seen += it }
+        check(best)
+        // Avant : 7 minutes (30/12). Marge large, un serveur de compilation chargé reste loin de la limite.
+        ((System.nanoTime() - began) / 1e9 < 30) shouldBe true
+        seen shouldBe seen.sorted()
+        seen.last() shouldBe (1.0 plusOrMinus 1e-9)
+        seen.size shouldBe 13
+    }
+
+    test("recherche annulée : elle s'arrête au plan en cours, au lieu de finir en fond") {
+        val groups = KillGrouping.groups(listOf(session(manyKills)), settings)
+        var calls = 0
+        io.kotest.assertions.throwables.shouldThrow<java.util.concurrent.CancellationException> {
+            MontageVariants.distinct(groups, music(), settings, 3) { if (++calls == 3) throw java.util.concurrent.CancellationException("annulé") }
+        }
+        calls shouldBe 3
+    }
+
     test("variante imposée : échelle de grille et place de la drop") {
         val m = music()
         val groups = KillGrouping.groups(listOf(session(manyKills)), settings)

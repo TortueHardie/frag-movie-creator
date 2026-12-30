@@ -74,7 +74,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Frise du plan de montage : la musique (volume par temps, sections, drop), les groupes de kills placés dessus et ceux
  * que le plan écarte. L'utilisateur y pose ses corrections ([MontageConstraints]) puis replanifie, sans réanalyser.
- * [loading] : un plan est en cours de calcul ([fraction] de 0 à 1) ; [view] : le dernier plan calculé, gardé pendant
+ * [loading] : un plan est en cours de calcul ([fraction] de 0 à 1, [stage] : ce qu'il fait, [eta] : ce qui reste,
+ * [since] : quand il a commencé) ; [took] : durée du dernier calcul fini, dite tant qu'on ne replanifie pas ; [view] : le dernier plan calculé, gardé pendant
  * le calcul du suivant ; [planned] : les corrections avec lesquelles il l'a été (différentes de celles du montage : à
  * replanifier) ; [error] : la dernière correction impossible, dite par le planificateur ; [thumbnails] : image de chaque
  * groupe (clé : [PlanGroup.key]), arrivées une à une.
@@ -82,6 +83,10 @@ import kotlin.time.Duration.Companion.seconds
 data class MontagePlanState(
     val loading: Boolean = true,
     val fraction: Double = 0.0,
+    val stage: String = "",
+    val eta: Duration? = null,
+    val since: Long = System.currentTimeMillis(),
+    val took: Duration? = null,
     val view: PlanView? = null,
     val planned: MontageConstraints = MontageConstraints.NONE,
     val error: String? = null,

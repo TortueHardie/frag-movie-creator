@@ -94,7 +94,8 @@ class ProcessFfmpegService(
 
         val process = withContext(Dispatchers.IO) {
             try {
-                ProcessBuilder(listOf(exe.toString()) + args).start().also { it.outputStream.close() }
+                val launch = CommandLength.fit(exe.toString(), args)
+                ProcessBuilder(listOf(exe.toString()) + launch.args).directory(launch.directory?.toFile()).start().also { it.outputStream.close() }
             } catch (e: IOException) {
                 throw HighlightsException(Message("error.process.launch", "exe" to exe, "detail" to e.message), e)
             }

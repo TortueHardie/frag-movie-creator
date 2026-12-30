@@ -33,6 +33,12 @@ object KillPlacement {
     internal const val ORDER_TOLERANCE = 0.5
 
     /**
+     * Échanges possibles au-delà desquels [pairUp] ne cherche plus de paires d'échanges : leur nombre croît avec la
+     * puissance quatre des plans. 195 kills (tous ceux de quatorze parties) faisaient 7 min de calcul pour 5 raccords.
+     */
+    private const val MAX_PAIRED_SWAPS = 2000
+
+    /**
      * Plans d'un seul temps possibles : demandés, et un temps couvre le contexte voulu avant et après le kill (au-delà
      * de 142 BPM avec les réglages onetaps, deux temps).
      */
@@ -474,7 +480,7 @@ object KillPlacement {
                 }
                 swap(i, j)
             }
-            if (best == null) {
+            if (best == null && swaps.size <= MAX_PAIRED_SWAPS) {
                 for ((k, first) in swaps.withIndex()) {
                     val (dl1, dm1) = swapDelta(first.first, first.second)
                     for (s in k + 1 until swaps.size) {

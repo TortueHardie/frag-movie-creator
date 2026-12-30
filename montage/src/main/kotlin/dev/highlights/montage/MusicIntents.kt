@@ -52,7 +52,7 @@ data class MusicIntents(
 }
 
 /**
- * Qui va sur quel repère : [byMark] (un multi-kill sur des repères rapprochés les prend tous), [laid] les groupes et
+ * Qui va sur quel repère : [byMark] (un multi-kill sur un petit groupe de repères rapprochés les prend tous), [laid] les groupes et
  * l'instant de leur dernier kill, [extras] les repères « kill » restés sans kill.
  */
 data class IntentAssignment(
@@ -121,7 +121,12 @@ object IntentLayout {
         val singles = targets.filter { it.size == 1 && it.single().kind == IntentKind.KILL }.toMutableList()
         for (t in wantsMulti) {
             val g = free.firstOrNull { it.kills.size >= 2 }
-            if (g != null) take(g, t) else singles += t.map { listOf(it) }
+            // Un petit groupe de repères (un de plus que ses kills au maximum) est pris en entier. D'une longue rafale, le
+            // multi-kill ne prend qu'un repère par kill, et le reste reçoit un kill par repère : un doublé prenait les
+            // vingt repères d'une rafale, et 57 kills sur 187 sautaient du montage (30/12).
+            val taken = if (g == null) emptyList() else if (t.size <= g.kills.size + 1) t else t.takeLast(g.kills.size)
+            if (g != null) take(g, taken)
+            singles += (t - taken.toSet()).map { listOf(it) }
         }
         for (t in singles.sortedByDescending { t -> t.maxOf(::value) }) {
             val g = free.firstOrNull() ?: break
