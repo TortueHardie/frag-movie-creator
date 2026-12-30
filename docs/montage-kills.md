@@ -454,8 +454,11 @@ groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus 
    revient à la proposition. En ligne de commande : `--mark kill@0:31.200` (et `multi@`, `cut@`, `slow@`,
    `transition@`), `--showcase-at 0:22.900..0:24.810` (répétable), `--extra-marks showcase|empty`.
 2. **Placer les plans →** : l'algorithme choisit **quel kill va sur quel repère** (`IntentLayout`) : les multi-kills
-   sur les repères « multi-kill » et les repères rapprochés (à un temps ou moins ; d'une longue rafale, un multi-kill ne
-   prend qu'un repère par kill, les autres ont chacun le leur), les meilleurs kills sur la drop et
+   sur les repères « multi-kill », puis là où des repères voisins ont le même écart que leurs kills dans la partie
+   (à ±15 % de vitesse près : chaque kill tombe alors exactement sur son repère), puis sur les repères rapprochés
+   (à un temps ou moins ; une longue rafale s'ouvre sur
+   un multi-kill, qui prend un repère par kill et montre tous ses kills, puis continue en kills seuls ; sans assez de
+   place avant elle, elle n'a que des kills seuls), les meilleurs kills sur la drop et
    les repères qui frappent le plus. Puis il construit les plans autour (`KillLayout`) : chaque kill exactement sur son
    repère, un début de plan à chaque coupe, la vitrine sur sa plage et sur les repères en trop, des ralentis et des
    transitions **seulement** là où sont leurs repères. Deux kills à moins d'un temps : un plan court pour le second
