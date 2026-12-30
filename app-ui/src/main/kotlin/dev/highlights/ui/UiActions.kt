@@ -159,6 +159,8 @@ interface UiActions {
     fun selectEditor(key: String?) {}
     /** « Kill ici » (touche K) : à l'écoute, la prise remplace ce qu'elle recouvre ; un repère [kind] à [seconds] ([free] : Alt, sans calage). */
     fun tapEditorKill() {}
+    /** « Coupe ici » (touche C) : pareil pour les coupes. */
+    fun tapEditorCut() {}
     fun addEditorMark(kind: String, seconds: Double, free: Boolean) {}
     /** Une plage sans kill de [from] à [to] secondes ; en 3b aussi, entre deux plans. */
     fun addEditorShowcase(from: Double, to: Double, free: Boolean) {}

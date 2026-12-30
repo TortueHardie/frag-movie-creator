@@ -93,6 +93,7 @@ class EditorDragTest : FunSpec({
                 "zoomEditor" -> c.zoom(args[0] as Double)
                 "nudgeEditor" -> c.nudge(args[0] as Int)
                 "tapEditorKill" -> c.tap()
+                "tapEditorCut" -> c.tap(IntentKind.CUT)
                 "undoEditor" -> c.undo()
                 "redoEditor" -> c.redo()
                 else -> null
@@ -182,6 +183,8 @@ class EditorDragTest : FunSpec({
             keys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Z) } }
             keys { withKeyDown(Key.CtrlLeft) { pressKey(Key.Y) } }
             keys { pressKey(Key.Spacebar) }
+            keys { pressKey(Key.C) }
+            calls.count { it == "tapEditorCut" } shouldBe 1
             calls.count { it == "tapEditorKill" } shouldBe 1
             calls.count { it == "toggleEditorPlayback" } shouldBe 1
         }

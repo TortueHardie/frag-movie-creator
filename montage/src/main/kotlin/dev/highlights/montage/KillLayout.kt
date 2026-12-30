@@ -35,7 +35,7 @@ object KillLayout {
         val laid = groups.mapNotNull { g -> (g.pin as? MontagePin.At)?.let { g to it.music } }.sortedBy { it.second }
         if (laid.isEmpty() || music.beats.isEmpty()) throw HighlightsException(Message("error.montage.noKills"))
         val period = music.beatPeriod
-        val placed = merged(laid, period)
+        val placed = merged(laid, period, intents?.cuts.orEmpty())
         // Repères de l'étape 1 : coupes et bords des plages de vitrine (sans kill dedans) deviennent des temps de coupe.
         // Une plage de vitrine qui recouvre des kills n'est pas abandonnée (22/11 : vitrine tirée sur tout le début du
         // morceau, un kill posé dedans, montage de 4,8 s au lieu de 31) : elle garde ses morceaux sans kill, chaque kill
@@ -43,6 +43,9 @@ object KillLayout {
         val fillerRanges = intents?.fillers.orEmpty().flatMap { (a, b) -> fillerPieces(a, b, placed.map { it.second }, period) }
         val forced = (intents?.cuts.orEmpty() + fillerRanges.flatMap { listOf(it.first, it.second) }).filter { it >= Duration.ZERO }
             .map { c -> music.beats.firstOrNull { (it - c).absoluteValue <= SNAP_TO_BEAT } ?: c }
+        // Une coupe demandée entre deux kills passe avant celle du planificateur, même entre deux kills à moins d'un temps :
+        // avant (30/12), elle était ignorée là où une coupe était ajoutée pour montrer l'approche du second.
+        fun asked(from: Duration, to: Duration) = forced.filter { it > from && it <= to }
         val cuts = settings.cuts
         val leadBeats = beats(cuts.minLead, period)
         val tailBeats = beats(cuts.minTail, period).coerceAtLeast(1)
@@ -62,6 +65,7 @@ object KillLayout {
         for (i in 1 until placed.size) {
             val before = placed[i - 1].second
             val at = placed[i].second
+            if (asked(before, at).isNotEmpty()) continue
             val gap = at - before
             val wholeBeats = MontageEdits.nearestBeat(music, at) - MontageEdits.nearestBeat(music, before)
             val previous = placed[i - 1].first
@@ -79,11 +83,14 @@ object KillLayout {
         placed.forEachIndexed { i, (_, at) ->
             val low = (anchors.lastOrNull() ?: -1) + 1
             // Avant la coupe du plan court du kill suivant : ce temps-là appartient au suivant.
-            val high = extra[i + 1]?.let(::index)?.minus(1) ?: grid.beats.lastIndex
+            // Pareil pour une coupe demandée : un kill entre deux temps, juste avant elle, prenait son temps et l'effaçait.
+            val nextCut = extra[i + 1] ?: asked(at, placed.getOrNull(i + 1)?.second ?: Duration.INFINITE).minOrNull()
+            val high = nextCut?.let(::index)?.minus(1) ?: grid.beats.lastIndex
             // Après la coupe ajoutée pour lui : le kill porte le temps le plus proche de son instant (son temps à lui
             // s'il tombe dessus, la coupe elle-même s'il est entre deux), comme le planificateur arrondit son épingle.
-            val from = maxOf(low, extra[i]?.let(::index) ?: low)
-            val b = (from..high).minByOrNull { (grid.beats[it] - at).absoluteValue } ?: from
+            val ownCut = extra[i] ?: asked(placed.getOrNull(i - 1)?.second ?: -Duration.INFINITE, at).maxOrNull()
+            val from = maxOf(low, ownCut?.let(::index) ?: low)
+            val b = (from..maxOf(from, high)).minByOrNull { (grid.beats[it] - at).absoluteValue } ?: from
             anchors += b.coerceAtLeast(low)
         }
         val forcedBeats = forced.map(::index).filter { it >= 0 }.distinct().sorted()
@@ -253,9 +260,10 @@ object KillLayout {
 
     /**
      * Fusionne deux kills consécutifs de la même capture, plus proches qu'un temps, dont l'écart réel correspond à peu
-     * près à l'écart voulu : un seul plan (le dernier kill porte l'épingle, le premier tombe à son écart réel).
+     * près à l'écart voulu : un seul plan (le dernier kill porte l'épingle, le premier tombe à son écart réel). Pas si une
+     * coupe ([cuts]) est demandée entre les deux : le plan commencerait après le premier kill.
      */
-    internal fun merged(laid: List<Pair<KillGroup, Duration>>, period: Duration): List<Pair<KillGroup, Duration>> {
+    internal fun merged(laid: List<Pair<KillGroup, Duration>>, period: Duration, cuts: List<Duration> = emptyList()): List<Pair<KillGroup, Duration>> {
         val out = mutableListOf<Pair<KillGroup, Duration>>()
         for ((g, at) in laid) {
             val last = out.lastOrNull()
@@ -263,7 +271,7 @@ object KillLayout {
                 val (pg, pat) = last
                 val musicGap = at - pat
                 val captureGap = g.kills.first() - pg.kills.last()
-                if (pg.media.path == g.media.path && musicGap < period && captureGap.isPositive() && (captureGap - musicGap).absoluteValue <= MERGE_TOLERANCE) {
+                if (pg.media.path == g.media.path && musicGap < period && cuts.none { it > pat && it <= at } && captureGap.isPositive() && (captureGap - musicGap).absoluteValue <= MERGE_TOLERANCE) {
                     out[out.lastIndex] = pg.copy(
                         kills = pg.kills + g.kills, traits = if (pg.traits.isEmpty() || g.traits.isEmpty()) emptyList() else pg.traits + g.traits,
                         pin = g.pin, retimed = pg.retimed + g.retimed, forced = true,

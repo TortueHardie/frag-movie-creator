@@ -107,9 +107,11 @@ object IntentLayout {
         // Groupes de repères : un repère « multi-kill », ou des repères « kill » rapprochés.
         val targets = mutableListOf<List<IntentMark>>()
         var run = mutableListOf<IntentMark>()
+        // Une coupe demandée entre deux repères : deux plans, donc pas un seul multi-kill pour les deux.
+        val cuts = intents.of(IntentKind.CUT).map { it.at }
         for (m in open) {
             val last = run.lastOrNull()
-            if (m.kind == IntentKind.KILL && last != null && last.kind == IntentKind.KILL && (m.at - last.at) <= period * CLUSTER_BEATS + CLUSTER_SLACK) {
+            if (m.kind == IntentKind.KILL && last != null && last.kind == IntentKind.KILL && (m.at - last.at) <= period * CLUSTER_BEATS + CLUSTER_SLACK && cuts.none { it > last.at && it <= m.at }) {
                 run += m
             } else {
                 if (run.isNotEmpty()) targets += run

@@ -733,6 +733,7 @@ class AppController(
     }
     override fun selectEditor(key: String?) = montages.musicEditor.select(key)
     override fun tapEditorKill() = montages.musicEditor.tap()
+    override fun tapEditorCut() = montages.musicEditor.tap(dev.highlights.montage.IntentKind.CUT)
 
     override fun addEditorMark(kind: String, seconds: Double, free: Boolean) {
         runCatching { dev.highlights.montage.IntentKind.valueOf(kind) }.getOrNull()?.let { montages.musicEditor.addMark(it, seconds, free) }
