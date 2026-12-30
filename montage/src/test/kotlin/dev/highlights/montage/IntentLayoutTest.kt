@@ -11,6 +11,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import java.time.Instant
 import kotlin.io.path.Path
 import kotlin.time.Duration
@@ -331,5 +332,32 @@ class IntentLayoutTest : FunSpec({
             m.kind shouldBe (if (c.kills.size >= 2) IntentKind.MULTI else IntentKind.KILL)
         }
         p.marks.none { it.byHand } shouldBe true
+    }
+
+    test("repères à un temps d'écart : un kill peu lisible laisse sa place à un kill lisible d'un plan plus long") {
+        // Trois repères serrés (un temps) : celui du milieu fait un plan d'un temps. Le reste a la place.
+        val intents = MusicIntents(listOf(kill(1, 20.0), kill(2, 26.0), kill(3, 31.5), kill(4, 32.0), kill(5, 32.5), kill(6, 38.0)))
+        fun seen(view: (KillGroup) -> Double) = groups.filter { it.kills.size == 1 }.map { g -> g.copy(traits = g.kills.map { KillTraits(view = view(g)) }) }
+        val before = IntentLayout.assign(seen { 1.0 }, music, intents)
+        val hidden = before.byMark.getValue(4).kills
+        val a = IntentLayout.assign(seen { if (it.kills == hidden) 0.5 else 1.0 }, music, intents)
+        KeyShots.clear(a.byMark.getValue(4)) shouldBe true
+        // Il reste dans le montage, sur un repère qui a la place, et les autres ne bougent pas.
+        a.byMark.entries.single { it.value.kills == hidden }.key shouldNotBe 4
+        // L'ouverture garde son kill.
+        a.byMark.getValue(1).kills shouldBe before.byMark.getValue(1).kills
+        a.byMark.count { (id, g) -> g.kills != before.byMark.getValue(id).kills } shouldBe 2
+        a.laid.map { it.second } shouldBe before.laid.map { it.second }
+        // Mis là à la main : il y reste.
+        val hand = intents.copy(fixed = mapOf(4 to KillRef("partie.mp4", hidden.last())))
+        IntentLayout.assign(seen { if (it.kills == hidden) 0.5 else 1.0 }, music, hand).byMark.getValue(4).kills shouldBe hidden
+    }
+
+    test("durée du plan d'un kill entre ses voisins, coupes demandées comprises") {
+        val marks = listOf(10.0, 10.5, 11.0, 14.0).map { it.seconds }
+        s(ClearShots.length(10.5.seconds, marks, emptyList())!!) shouldBe (0.5 plusOrMinus 1e-6)
+        s(ClearShots.length(11.seconds, marks, emptyList())!!) shouldBe (1.5 plusOrMinus 1e-6)
+        s(ClearShots.length(11.seconds, marks, listOf(11.2.seconds))!!) shouldBe (0.5 plusOrMinus 1e-6)
+        ClearShots.length(10.seconds, marks, emptyList()) shouldBe null
     }
 })

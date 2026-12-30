@@ -716,6 +716,11 @@ En 21:9, l'ennemi n'est souvent que quelques pixels au fond d'un couloir : il gr
   - plus tard, le kill tombe plus loin dans son plan et ce qui reste avant la mort est ralenti au besoin (×0,3 au plus) pour
     finir sur la coupe. Un kill payé trop vite pour remplir le plan de la drop laisse la drop au suivant, sauf si vous l'y
     épinglez. Une fin de plan posée à la main l'emporte.
+- Un plan d'un temps ne montre qu'un kill où l'ennemi se voit bien (jeux où la lisibilité se mesure, `montage.picture` : VALORANT).
+  Une cible minuscule, dans la fumée ou dans le noir va sur un plan plus long, ou sur deux temps réunis ; faute de place, le
+  kill sort du montage, sauf si vous l'avez gardé. Sur des repères (les vôtres ou ceux du morceau écouté), elle échange sa place
+  avec un kill bien visible, jamais avec l'ouverture ni un kill mis à la main ; sur les repères du morceau écouté, s'il n'y a pas
+  d'échange possible, elle sort du montage avec le repère le plus faible. Pas dans un montage chronologique, où l'ordre décide.
 - Dans un dossier de musiques, celles qui gardent des plans d'un temps passent devant (`fast.musicPace`).
 - `montage.fast.enabled: true` dans le profil pour l'avoir par défaut.
 

@@ -58,12 +58,14 @@ data class MusicIntents(
 
 /**
  * Qui va sur quel repère : [byMark] (un multi-kill sur un petit groupe de repères rapprochés les prend tous), [laid] les groupes et
- * l'instant de leur dernier kill, [extras] les repères « kill » restés sans kill.
+ * l'instant de leur dernier kill, [extras] les repères « kill » restés sans kill, [hurried] les kills peu lisibles restés sur un
+ * plan d'un temps faute d'échange possible ([ClearShots]), le moins lisible d'abord.
  */
 data class IntentAssignment(
     val byMark: Map<Int, KillGroup>,
     val laid: List<Pair<KillGroup, Duration>>,
     val extras: List<IntentMark>,
+    val hurried: List<KillGroup> = emptyList(),
 )
 
 /**
@@ -198,9 +200,19 @@ object IntentLayout {
         val hand = intents.fixed.keys.mapNotNull { byMark[it] }
         val before = laid.sortedBy { it.second }
         val spread = Lookalikes.spread(before, varietyGap) { it !in hand && it.earlierPins.isEmpty() }
-        val moved = before.zip(spread).associate { (old, new) -> old.first to new.first }
-        return IntentAssignment(byMark.mapValues { (_, g) -> moved[g] ?: g }, spread, extras)
+        // Un plan d'un temps ne montre qu'un kill lisible ([ClearShots]) ; un kill peu lisible prend un plan plus long.
+        val instants = marks.map { it.at }
+        fun tight(at: Duration) = ClearShots.length(at, instants, cuts).let { it != null && it < period * ClearShots.SHORT_BEATS }
+        fun movable(g: KillGroup) = g !in hand && !g.kept
+        val settled = ClearShots.settle(spread, free, varietyGap, ::tight, ::movable)
+        val hurried = settled.filter { (g, at) -> g.kills.size == 1 && movable(g) && !KeyShots.clear(g) && tight(at) }.map { it.first }.sortedBy { it.leastView ?: 0.0 }
+        val moved = before.zip(settled).associate { (old, new) -> old.first to new.first }
+        return IntentAssignment(byMark.mapValues { (_, g) -> moved[g] ?: g }, settled, extras, hurried)
     }
+
+    /** La même répartition, avec les réglages du montage : celle de [plan]. */
+    internal fun assign(groups: List<KillGroup>, music: MusicAnalysis, intents: MusicIntents, settings: MontageSettings): IntentAssignment =
+        assign(groups, music, intents, settings.varietyGap, if (settings.speedRamp.enabled) settings.speedRamp.maxChange else 0.0)
 
     /**
      * Les kills de [g] tombent chacun sur son instant de [at] : l'écart de la partie est celui de la musique à [maxChange]
@@ -220,7 +232,7 @@ object IntentLayout {
      * plage et sur les repères en trop ([ExtraMarks.SHOWCASE]), ralentis et transitions à leurs repères seulement.
      */
     fun plan(groups: List<KillGroup>, music: MusicAnalysis, settings: MontageSettings, intents: MusicIntents): MontagePlan {
-        val a = assign(groups, music, intents, settings.varietyGap, if (settings.speedRamp.enabled) settings.speedRamp.maxChange else 0.0)
+        val a = assign(groups, music, intents, settings)
         if (a.laid.isEmpty()) throw HighlightsException(Message("error.montage.noKills"))
         val pinned = a.laid.map { (g, at) -> g.copy(pin = MontagePin.At(at), forced = true) }
         val period = music.beatPeriod
