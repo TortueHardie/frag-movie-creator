@@ -70,7 +70,8 @@ object KeyShots {
     /** Balles par kill ; inconnues : derrière les autres. */
     private fun shots(g: KillGroup): Double = g.traits.mapNotNull { it.shots }.takeIf { it.isNotEmpty() }?.average() ?: Double.MAX_VALUE
 
-    private fun clear(g: KillGroup) = (g.leastView ?: 1.0) >= CLEAR_VIEW
+    /** L'ennemi se voit bien à chaque kill de [g] ; vrai si on ne l'a pas regardé. */
+    internal fun clear(g: KillGroup) = (g.leastView ?: 1.0) >= CLEAR_VIEW
 
     /**
      * [groups] du plus digne au moins digne. L'ennemi mal visible, ou le joueur mort aussitôt après, passe derrière tous

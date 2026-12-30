@@ -34,8 +34,22 @@ object SongIntents {
      * Le plan de [auto] refait sur les repères de [map], et ces repères ; null s'ils ne portent pas assez de kills ([ENOUGH]).
      * Un double kill rapide peut prendre deux repères à lui seul : un autre kill resterait alors sans place, on remet donc
      * autant de repères qu'il manque de plans tant que cela en fait gagner.
+     *
+     * Un refrain entier au rythme d'un repère par temps n'a pas de plan long où mettre les kills peu lisibles
+     * ([IntentAssignment.hurried] ; « BACK2BACK » : deux restaient) : ils sortent un par un, le moins lisible d'abord, et le
+     * repère le plus faible avec eux, ce qui donne plus de temps à un voisin. Les repères sont proposés, pas posés à la main.
      */
     fun plan(auto: MontagePlan, map: SongPinMap, groups: List<KillGroup>): Pair<MontagePlan, MusicIntents>? {
+        var kept = groups
+        var result = fit(auto, map, kept) ?: return null
+        while (true) {
+            val hardest = IntentLayout.assign(kept, auto.music, result.second, auto.settings).hurried.firstOrNull() ?: return result
+            kept = kept.filter { it != hardest }
+            result = fit(auto, map, kept) ?: return result
+        }
+    }
+
+    private fun fit(auto: MontagePlan, map: SongPinMap, groups: List<KillGroup>): Pair<MontagePlan, MusicIntents>? {
         val opened = JumpCuts.showcase(auto)
         var best: Pair<MontagePlan, MusicIntents>? = null
         var count = groups.size

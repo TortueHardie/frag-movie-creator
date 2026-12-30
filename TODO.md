@@ -12,7 +12,6 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 - [ ] Plans coupés dans l'attente (`cuts.jumpCuts`) ; plusieurs coupes dans un plan de 16 temps, plans d'inspection
   d'arme : pas faits.
 - [ ] Ouverture vitrine : inspection d'arme non repérée, un ennemi lointain peut se voir.
-- [ ] Plans d'un temps : quelques kills illisibles (jugé le 29/12 sur BACK2BACK, 0:10 à 0:16) ; n'y mettre que des kills où l'ennemi se voit bien.
 - [ ] Montage des réactions : seuil `rise`, gain du micro, longueur des plans.
 - [ ] Webcam : hauteur du bandeau (30 %), liseré, coins arrondis, coin du 16:9.
 - [ ] Couleurs par plan : elles sautent d'un plan à l'autre (jugé le 29/12). La version « contraste » est la préférée des trois.

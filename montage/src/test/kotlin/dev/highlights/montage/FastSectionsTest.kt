@@ -177,4 +177,28 @@ class FastSectionsTest : FunSpec({
         parts.minBpm shouldBe 120.0
         FastSections.of(music(90.0), settings.copy(fastParts = parts))!!.sections shouldBe setOf(2)
     }
+
+    test("plans d'un temps : seulement des kills où l'ennemi se voit bien, les autres plus longtemps") {
+        // Un kill sur trois à peine visible, dont le meilleur au rang.
+        val all = KillGrouping.groups(listOf(session), settings)
+        val top = all.maxBy { it.rank }
+        val groups = all.mapIndexed { i, g -> g.copy(traits = g.kills.map { KillTraits(view = if (i % 3 == 0 || g === top) 0.6 else 0.9) }) }
+        val p = MontagePlanner.plan(groups, music(126.0), settings)
+        val short = p.clips.filter { it.beats == 1 }
+        short.shouldNotBeEmpty()
+        short.all { KeyShots.clear(it.group) } shouldBe true
+        // Ils ne sautent pas pour autant : ceux qui sont là ont un plan plus long.
+        p.clips.filterNot { KeyShots.clear(it.group) }.shouldNotBeEmpty()
+        p.clips.zipWithNext().all { (a, b) -> a.slot.endBeat == b.slot.startBeat } shouldBe true
+        // Lisibilité inconnue (autre jeu) ou bonne partout : le même plan qu'avant.
+        fun shape(gs: List<KillGroup>) = MontagePlanner.plan(gs, music(126.0), settings).clips.map { it.slot to it.group.kills }
+        shape(all.map { g -> g.copy(traits = g.kills.map { KillTraits(view = 0.9) }) }) shouldBe shape(all)
+    }
+
+    test("aucun kill bien visible : le montage se fait quand même, sans plan d'un temps") {
+        val groups = KillGrouping.groups(listOf(session), settings).map { g -> g.copy(traits = g.kills.map { KillTraits(view = 0.5) }) }
+        val p = MontagePlanner.plan(groups, music(126.0), settings)
+        p.clips.none { it.beats == 1 } shouldBe true
+        p.clips.any { it.fastPart } shouldBe true
+    }
 })
