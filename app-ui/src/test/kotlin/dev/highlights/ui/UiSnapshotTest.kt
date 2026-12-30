@@ -404,6 +404,10 @@ class UiSnapshotTest : FunSpec({
         search.copy(unpicked = setOf(SearchState.key(moments[3]))).picked.size shouldBe 3
         search.copy(clutch = true, headshots = true).results.size shouldBe 2
         render("15_recherche", UiState(config = ready, search = search)).fileSize() shouldBeGreaterThan 0L
+        // Deux parties analysées par une ancienne version (trois moments, dont un d'une partie déjà comptée).
+        val old = search.copy(moments = moments.map { it.copy(outdated = it.source.toString().contains("09-27") || it.source.toString().contains("09-25")) })
+        old.outdated shouldBe 2
+        render("15_recherche_ancienne", UiState(config = ready, search = old)).fileSize() shouldBeGreaterThan 0L
     }
 
     test("plusieurs captures pour un seul montage") {

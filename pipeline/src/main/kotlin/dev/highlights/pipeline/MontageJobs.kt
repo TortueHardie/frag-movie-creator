@@ -270,7 +270,8 @@ internal class MontageJobs(
 
     /**
      * Kills à la capacité écartés ([MontageSettings.skipAbilityKills], voir [dev.highlights.montage.AbilityKills]), sauf
-     * ceux que l'utilisateur a forcés ou épinglés dans l'éditeur.
+     * ceux que l'utilisateur a forcés ou épinglés dans l'éditeur. Une recherche les perd aussi : elle coche tous ses
+     * kills d'office, ce n'est pas un choix kill par kill (30/12 : 22 kills à la capacité sur 180 dans un montage).
      */
     private fun withoutAbilityKills(groups: List<KillGroup>, sessions: List<Session>, settings: MontageSettings, options: MontageOptions): List<KillGroup> {
         if (!settings.skipAbilityKills) return groups
@@ -426,7 +427,7 @@ internal class MontageJobs(
         // Montage des réactions : les réactions au micro deviennent les ancres des plans, classées par leur force.
         val reactions = if (settings.reactionMontage.enabled) reactions.findReactions(sessions, base.copy(reactionMontage = settings.reactionMontage), profile, progress.child(tr("progress.reactions"), 0.04)) else emptyList()
         val anchored = if (settings.reactionMontage.enabled) reactions.map { it.session } else sessions
-        val picked = KillGrouping.groups(anchored, settings).let { all -> options.onlyKills?.let { pick -> all.filter(pick::keeps) } ?: withoutAbilityKills(withoutPaidKills(all, settings, options), sessions, settings, options) }
+        val picked = KillGrouping.groups(anchored, settings).let { all -> withoutAbilityKills(options.onlyKills?.let { pick -> all.filter(pick::keeps) } ?: withoutPaidKills(all, settings, options), sessions, settings, options) }
             .let { if (settings.reactionMontage.enabled) Reactions.rescore(it, reactions) else it }
         if (settings.reactionMontage.enabled && picked.isEmpty()) throw InputException(Message("error.montage.noReactions"))
         if (options.fails == true && picked.isEmpty()) throw InputException(Message("error.montage.noDeaths"))

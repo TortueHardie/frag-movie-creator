@@ -118,9 +118,10 @@ class AmmoCounterDetector(override val id: String, private val params: AmmoCount
                             },
                         )
                         ctx.progress.update(done.incrementAndGet().toDouble() / windows.size, tr("progress.kill", "done" to done.get(), "total" to windows.size))
-                        val masked = refills(frames, teal, params.brightness, margin(params.fps))
+                        val white = white(frames, params.brightness)
+                        val masked = refills(frames, teal, white, margin(params.fps))
                         changes(
-                            frames, params.brightness, params.minChange, sameShot(params.fps), masked,
+                            frames, white, params.minChange, sameShot(params.fps), masked,
                             plateau = (params.minPlateau.inWholeMilliseconds / 1000.0 * params.fps).roundToInt().coerceAtLeast(1),
                             minDigits = params.minDigits,
                         ).mapNotNull { times.getOrNull(it) }
@@ -169,11 +170,28 @@ class AmmoCounterDetector(override val id: String, private val params: AmmoCount
         private fun margin(fps: Double) = (0.07 * fps).roundToInt().coerceAtLeast(1)
 
         /**
+         * Seuil du blanc pour ce passage. Un skin clair derrière le compteur (vers 225) dépasse le seuil habituel : toute
+         * la zone est « blanche » et les chiffres s'y perdent. Les chiffres, eux, sont à plus de 245 : quand la moitié
+         * du passage a plus de [WASHED] de la zone en blanc (« 100 » en allume un quart), le seuil monte à [PURE_WHITE].
+         * Pas d'office : en 480p, les chiffres lissés n'atteignent pas ce blanc.
+         */
+        internal fun white(frames: List<ByteArray>, brightness: Int): Int {
+            if (frames.isEmpty()) return brightness
+            val washed = frames.count { f -> f.count { (it.toInt() and 0xFF) > brightness } > WASHED * f.size }
+            return if (washed * 2 > frames.size) maxOf(brightness, PURE_WHITE) else brightness
+        }
+
+        private const val WASHED = 0.45
+        private const val PURE_WHITE = 240
+
+        /**
          * Images d'une recharge animée : celles où le turquoise l'emporte sur le blanc des chiffres et où ce blanc
          * tombe de plus de moitié en quelques images (ils s'effacent à son profit, de 1700 pixels blancs à 17 mesurés),
          * prolongées tant que le turquoise vaut plus du dixième du
          * blanc (le fondu), puis de [margin] images de chaque côté. Un décor turquoise derrière des chiffres blancs
-         * restés visibles ne compte pas.
+         * restés visibles ne compte pas. Le blanc doit vraiment disparaître ([ERASED]) : avec une arme au skin turquoise
+         * derrière le compteur, le turquoise l'emporte toujours, et il suffisait que le blanc varie de moitié (un éclat
+         * du skin) pour que toute la rafale passe pour une recharge (30/12 : 14 kills à l'arme dits « à la capacité »).
          */
         internal fun refills(frames: List<ByteArray>, teal: List<ByteArray>, brightness: Int, margin: Int): Set<Int> {
             val n = minOf(frames.size, teal.size)
@@ -184,7 +202,8 @@ class AmmoCounterDetector(override val id: String, private val params: AmmoCount
             while (i < n) {
                 val before = (i - margin).coerceAtLeast(0) until i
                 val collapsed = before.any { lit[i] * 2 < lit[it] }
-                if (green[i] < MIN_TEAL || green[i] <= lit[i] || !collapsed) { i++; continue }
+                val erased = (i..(i + 2 * margin).coerceAtMost(n - 1)).any { lit[it] < ERASED }
+                if (green[i] < MIN_TEAL || green[i] <= lit[i] || !collapsed || !erased) { i++; continue }
                 var end = i
                 while (end + 1 < n && green[end + 1] * 10 > lit[end + 1]) end++
                 for (j in (i - margin).coerceAtLeast(0)..(end + margin).coerceAtMost(n - 1)) masked += j
@@ -195,6 +214,9 @@ class AmmoCounterDetector(override val id: String, private val params: AmmoCount
 
         /** Pixels turquoise (zone réduite de 96x48) en deçà desquels ce n'est pas l'animation : un reflet, un liseré. */
         private const val MIN_TEAL = 40
+
+        /** Pixels blancs (même zone) en deçà desquels les chiffres sont effacés : un vrai chiffre en allume 102 au moins, la recharge en laisse 17. */
+        private const val ERASED = 80
 
         /** Fenêtres de relecture autour des kills, fusionnées quand elles se chevauchent. */
         internal fun windows(kills: List<Duration>, before: Duration, after: Duration, end: Duration): List<Pair<Duration, Duration>> {

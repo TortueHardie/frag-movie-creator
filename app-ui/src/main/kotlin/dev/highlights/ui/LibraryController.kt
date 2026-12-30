@@ -160,11 +160,12 @@ internal class LibraryController(private val app: AppController) {
     fun refreshOutdated() {
         val p = backend?.pipeline ?: return
         val game = state.value.stats?.game
+        val fromSearch = state.value.search != null
         app.withMemory(tr("ui.job.refresh"), MEMORY_ANALYSIS) {
             app.enqueue(tr("ui.job.refresh"), blocking = true) { progress ->
                 p.refreshOutdated(progress)
                 refreshLibrary()
-                showStats()
+                if (fromSearch) showSearch() else showStats()
                 _state.update { s -> s.copy(stats = s.stats?.copy(game = game)) }
                 null
             }

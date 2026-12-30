@@ -173,7 +173,7 @@ class HighlightPipeline(
         return games.flatMap { g ->
             g.sessions.filter { it.first in kept && it.second.media.path.isRegularFile() }.flatMap { (file, session) ->
                 dev.highlights.montage.KillGrouping.groups(listOf(session), g.settings)
-                    .map { FoundMoment.of(file, g.name, g.profileId, session.media.recordedAt, it) }
+                    .map { FoundMoment.of(file, g.name, g.profileId, session.media.recordedAt, it, file in g.outdated) }
             }
         }.filter { query.matches(it) }.sortedWith(compareByDescending<FoundMoment> { it.rank }.thenByDescending { it.playedAt })
     }

@@ -250,8 +250,10 @@ En ligne de commande :
   munitions (détecteur `ammo-counter`) ne voit **aucune balle** de 1 s avant le kill à 0,3 s après ; un couteau aussi.
   Sans compteur lu, rien n'est écarté (le son seul se trompait sur 1 kill au fusil sur 61). Mesuré sur 61 kills au fusil
   de deux parties 854x480 : aucun écarté ; aucune de ces parties n'a de kill à la capacité du joueur, ce qui est
-  vraiment reconnu reste donc à mesurer. Les kills restent dans la session, les statistiques et la recherche ; un moment
-  choisi dans la recherche, ou un kill forcé ou épinglé dans la frise, est monté quand même. Un multi-kill garde son
+  vraiment reconnu reste donc à mesurer. Remesuré le 30/12 sur 14 parties 3440x1440, killfeed relu à l'image : les 13 kills à
+  la capacité reconnus, mais 14 kills à l'arme écartés à tort, presque tous avec une mitrailleuse au skin turquoise et clair
+  derrière le compteur ; après correction, 12 des 14 sont gardés (restent un kill échangé contre la mort et un tir de sniper). Les kills restent dans la session, les statistiques et la recherche, mais un
+  montage parti de la recherche les écarte aussi ; un kill forcé ou épinglé dans la frise est monté quand même. Un multi-kill garde son
   importance et ses autres kills. Case « Écarter les kills à la capacité » de la fenêtre de montage (profils qui lisent
   le compteur), `--ability-kills` pour les garder, `--skip-ability-kills` pour les écarter.
 - **Variantes** (`variants`) : une douzaine de plans sont calculés (échelle de la grille, place de la drop) et seul le
@@ -321,7 +323,8 @@ En ligne de commande :
   (`audio.balance`, `--balance`, de -1 à 1 : ±6 dB par cran, jeu et musique en sens opposés). En mode « kills
   seulement » (`audio.game: kills`, `--game-audio kills`), on n'entend du jeu que le son du kill — tir, notification —
   et la musique baisse dessous pour le laisser passer (`audio.musicUnderKill`).
-  « Couper les voix » (`audio.muteVoices`, `--no-voices`) ne garde que la piste du jeu : ni micro, ni chat vocal. Elle est
+  « Couper les voix » (`audio.muteVoices`, `--no-voices`) ne garde que la piste du jeu : ni micro, ni chat vocal. Le choix est
+  retenu pour les montages suivants, celui de la soirée compris. Elle est
   retrouvée à l'écoute autour de chaque plan (`GameSound`), pas à son nom : dans les parties VALORANT enregistrées par
   FTHRClips avec SteelSeries Sonar, le jeu est sur « Gaming », « Chat » ou « Microphone » selon la partie, et change même de
   piste en cours de route. Le jeu est en vraie stéréo, les voix en mono : la piste stéréo est gardée, et

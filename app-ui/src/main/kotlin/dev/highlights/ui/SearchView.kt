@@ -74,6 +74,9 @@ data class SearchState(
     val results: List<FoundMoment> get() = query().let { q -> moments.filter { q.matches(it) } }
     val picked: List<FoundMoment> get() = results.filter { key(it) !in unpicked }
 
+    /** Parties des résultats analysées avec d'anciens réglages : la recherche montre leurs kills tels quels. */
+    val outdated: Int get() = results.filter { it.outdated }.distinctBy { it.sessionFile }.size
+
     /** Jeux présents dans les parties analysées, le plus riche en moments d'abord. */
     val games: List<Pair<String, String>>
         get() = moments.groupBy { it.profileId to it.game }.entries.sortedByDescending { it.value.size }.map { it.key }
@@ -96,6 +99,7 @@ fun SearchView(search: SearchState, actions: UiActions, busy: Boolean, modifier:
             return@Column
         }
         Filters(search, actions)
+        if (search.outdated > 0) OutdatedNotice(tr("ui.stats.outdated", "count" to search.outdated), actions, enabled = !busy)
         val results = search.results
         val picked = search.picked
         Row(verticalAlignment = Alignment.CenterVertically) {

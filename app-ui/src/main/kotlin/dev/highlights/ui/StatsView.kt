@@ -80,21 +80,22 @@ fun StatsView(stats: StatsState, actions: UiActions, modifier: Modifier = Modifi
         val outdated = outdatedGames.size
         if (outdated > 0) {
             val unknown = outdatedGames.count { it.clutches == null }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (unknown > 0) tr("ui.stats.outdatedClutches", "count" to outdated, "unknown" to unknown) else tr("ui.stats.outdated", "count" to outdated),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.textMuted,
-                    modifier = Modifier.weight(1f),
-                )
-                androidx.compose.material3.OutlinedButton(onClick = actions::refreshOutdated) { Text(tr("ui.stats.refresh")) }
-            }
+            OutdatedNotice(if (unknown > 0) tr("ui.stats.outdatedClutches", "count" to outdated, "unknown" to unknown) else tr("ui.stats.outdated", "count" to outdated), actions)
         }
         Summary(evenings)
         KillsChart(evenings.take(CHART_EVENINGS).reversed())
         LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(evenings, key = { "${it.date}-${it.game}" }) { EveningCard(it, actions) }
         }
+    }
+}
+
+/** Parties analysées avec d'anciens réglages, et le bouton qui les réanalyse (statistiques et recherche). */
+@Composable
+internal fun OutdatedNotice(text: String, actions: UiActions, enabled: Boolean = true) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Palette.textMuted, modifier = Modifier.weight(1f))
+        androidx.compose.material3.OutlinedButton(onClick = actions::refreshOutdated, enabled = enabled) { Text(tr("ui.stats.refresh")) }
     }
 }
 
