@@ -236,6 +236,32 @@ class KillfeedTest : FunSpec({
         plan().shouldBeEmpty()
     }
 
+    test("ligne illisible sur l'image clé qui suit son apparition : le passage remonte jusqu'à elle") {
+        // Partie du 29/12 : ligne apparue à 1660,72 s, illisible sur l'image clé de 1661,565 s (changement de vue), lue à la
+        // suivante ; le passage partait de 1661,565 s et datait le kill de 1661,6 s.
+        val kill = FeedRow(KillfeedRole.KILL, 61, 84, 220, 260)
+        val old = FeedRow(KillfeedRole.KILL, 35, 58, 150, 190)
+        fun frames(from: Duration, length: Duration, shown: Duration) = (0 until (length / 40.milliseconds).toInt()).map { from + (40 * it).milliseconds }
+            .map { at -> at to if (at >= shown && at !in 1661.55.seconds..1661.58.seconds) listOf(old, kill) else listOf(old) }
+        val review = Review(1661.565.seconds, 1662.8.seconds, listOf(1660.565.seconds to listOf(old), 1661.565.seconds to listOf(old)))
+        val asked = mutableListOf<Duration>()
+        suspend fun run(shown: Duration, floor: Duration = Duration.ZERO): Duration {
+            asked.clear()
+            val (r, seen) = readFromAppearance(review, 1.seconds, floor, 6) { from, length -> asked += from; frames(from, length, shown) }
+            val t = FeedTracker(tolerance = 6, minSightings = 3, maxGap = 3.seconds, deathSpacing = 10.seconds)
+            r.known.forEach { (at, rows) -> t.known(at, rows) }
+            seen.forEach { (at, rows) -> t.add(at, rows) }
+            return t.appearances().single().second
+        }
+        (run(1660.72.seconds) - 1660.72.seconds < 40.milliseconds) shouldBe true
+        asked shouldBe listOf(1661.565.seconds, 1660.565.seconds)
+        // Apparue pendant le passage : rien de plus à lire. Et jamais avant la fin du passage précédent.
+        (run(1662.1.seconds) - 1662.1.seconds < 40.milliseconds) shouldBe true
+        asked shouldBe listOf(1661.565.seconds)
+        run(1660.72.seconds, floor = 1661.565.seconds)
+        asked shouldBe listOf(1661.565.seconds)
+    }
+
     test("ligne peu nette devant un mur de sable : les images d'après le passage la confirment") {
         // Partie du 01/12 (3440x1440), kill à 1020,2 s : images clés toutes les secondes, cadre lu sur 2 des 10 images
         // du premier passage (1020,26 et 1021,06 s), puis sur toutes.

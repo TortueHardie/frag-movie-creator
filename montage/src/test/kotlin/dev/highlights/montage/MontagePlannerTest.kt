@@ -684,9 +684,20 @@ class MontagePlannerTest : FunSpec({
         }
         val confirmed = settings.copy(killStyle = settings.killStyle.copy(confirmEvent = "feed-kill"))
         val fatal = KillGrouping.groups(listOf(s), confirmed).flatMap { g -> g.kills.map { g.traitsOf(it).fatal?.inWholeMilliseconds } }
-        fatal shouldBe listOf(199_850L, 300_235L)
+        fatal shouldBe listOf(199_750L, 300_235L)
         // Sans confirmation : la dernière balle jusqu'à 0,3 s après l'annonce, prise dans la rafale.
         KillGrouping.groups(listOf(s), settings).first().traitsOf(200.seconds).fatal?.inWholeMilliseconds shouldBe 200_250L
+    }
+
+    test("compteur de munitions qui manque les dernières balles : le kill est à la confirmation, pas à la dernière balle lue") {
+        // « DRIP » (31/12) : dernière balle lue 0,77 s avant le killfeed, l'ennemi ne mourait qu'après la fin du plan.
+        val events = listOf(TimelineEvent(199.433.seconds, "hud-shot", 1.0, "n"), TimelineEvent(200.2.seconds, "feed-kill", 1.0, "n"))
+        val s = session(listOf(200)).let { it.copy(timeline = it.timeline.copy(events = (it.timeline.events + events).sortedBy { e -> e.at })) }
+        val confirmed = settings.copy(killStyle = settings.killStyle.copy(confirmEvent = "feed-kill"))
+        val traits = KillGrouping.groups(listOf(s), confirmed).first().traitsOf(200.seconds)
+        traits.fatal?.inWholeMilliseconds shouldBe 200_135L
+        // Tué à l'arme (jamais écarté comme une capacité), mais des balles manquent : pas un one tap.
+        traits.shots shouldBe 2
     }
 
     test("kill confirmé dès les premières images : jamais situé avant le début de la capture") {

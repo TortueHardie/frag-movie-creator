@@ -26,8 +26,14 @@ object KillGrouping {
     /** Recherche de la confirmation d'un kill autour de son annonce (Outplayed s'en écarte de 0,55 s au plus mesuré). */
     private val CONFIRM_WINDOW = 800.milliseconds
 
-    /** Le compteur descend jusqu'à 0,05 s après le kill enregistré : la balle qui tue est vue jusque-là, avec de la marge. */
-    private val CONFIRM_AFTER = 120.milliseconds
+    /**
+     * La balle qui tue est vue au compteur de 0,2 à 0,03 s avant la ligne du killfeed. Mesuré sur les 140 kills d'un
+     * montage (31/12, 3440x1440) : l'icône de kill précède presque toujours la ligne de 0,03 à 0,07 s. Plus tard, c'est la
+     * rafale qui continue (90 kills posés 0,07 à 0,25 s après la mort) ; plus tôt, le compteur a manqué les dernières
+     * balles (12 kills posés jusqu'à 1 s avant elle, le plan finissait sans la montrer).
+     */
+    private val CONFIRM_FROM = 200.milliseconds
+    private val CONFIRM_TO = 30.milliseconds
 
     /** Retard de la ligne du killfeed (lue à 30 img/s) sur l'icône de kill : 0,065 s en médiane sur 13 kills. */
     private val CONFIRM_LAG = 65.milliseconds
@@ -199,18 +205,22 @@ object KillGrouping {
      * balle du kill suivant). Aucune balle autour du kill : 0 (capacité, couteau), jamais un one tap.
      *
      * Kill confirmé à l'image ([confirmed] : kill → instant de la confirmation, voir [KillStyle.confirmEvent]) : la balle
-     * qui tue est la dernière vue jusqu'à [CONFIRM_AFTER] après la confirmation, au lieu de [HUD_FATAL_AFTER] après
-     * l'annonce, que les balles de la rafale qui continue après le kill pouvaient dépasser.
+     * qui tue est la dernière vue de [CONFIRM_FROM] à [CONFIRM_TO] avant la confirmation. Le joueur tirait mais le compteur
+     * n'a rien vu là : la confirmation elle-même, moins [CONFIRM_LAG], et jamais un one tap (des balles manquent).
      */
     fun hudShots(kills: List<Duration>, shots: List<Duration>, settings: MontageSettings, confirmed: Map<Duration, Duration> = emptyMap()): Map<Duration, HudShot> {
         val sorted = shots.sorted()
         val style = settings.killStyle
         val ordered = kills.sorted()
         val fatals = mutableListOf<Duration?>()
+        val missed = mutableSetOf<Duration>()
         var previous: Duration? = null
         for (kill in ordered) {
-            val window = confirmed[kill]?.let { c -> (c - HUD_FATAL_BEFORE)..(c + CONFIRM_AFTER) } ?: ((kill - HUD_FATAL_BEFORE)..(kill + HUD_FATAL_AFTER))
-            val fatal = sorted.lastOrNull { it in window && (previous == null || it > previous!!) }
+            fun last(window: ClosedRange<Duration>) = sorted.lastOrNull { it in window && (previous == null || it > previous!!) }
+            val c = confirmed[kill]
+            val fatal = if (c == null) last((kill - HUD_FATAL_BEFORE)..(kill + HUD_FATAL_AFTER))
+            else last((c - CONFIRM_FROM)..(c - CONFIRM_TO))
+                ?: last((c - HUD_FATAL_BEFORE)..(c + CONFIRM_LAG))?.let { (c - CONFIRM_LAG).coerceAtLeast(Duration.ZERO).also { missed += kill } }
             fatals += fatal
             if (fatal != null) previous = fatal
         }
@@ -225,7 +235,8 @@ object KillGrouping {
             val from = last?.let { maxOf(it, fatal - style.oneTapWindow) } ?: (fatal - style.oneTapWindow)
             val next = fatals.drop(i + 1).firstOrNull { it != null }
             val until = next?.let { minOf(it, fatal + style.oneTapAfter) } ?: (fatal + style.oneTapAfter)
-            counts[kill] = HudShot(sorted.count { it > from && it <= fatal } + sorted.count { it > fatal && it <= until && it != next }, fatal)
+            val count = sorted.count { it > from && it <= fatal } + sorted.count { it > fatal && it <= until && it != next }
+            counts[kill] = HudShot(if (kill in missed) count.coerceAtLeast(2) else count, fatal)
             last = fatal
         }
         return counts

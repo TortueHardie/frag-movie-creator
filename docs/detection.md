@@ -340,7 +340,11 @@ L'annonce d'un kill par Outplayed s'écarte du vrai kill de -0,55 à +0,47 s. Da
 avant le kill, c'était trop : sur un montage de 76 kills, l'icône de kill (sous le réticule, l'instant où le jeu
 l'enregistre) apparaissait avant la coupe pour un kill sur trois, et on ne voyait que la suite. Le détecteur
 `kill-confirm` relit donc toujours le killfeed, à 30 img/s, et émet `feed-kill` à l'apparition de chaque ligne du
-joueur : 0,02 à 0,10 s après l'icône sur 13 kills mesurés. Le montage cale chaque kill sur la dernière balle vue au
-compteur de munitions jusqu'à 0,12 s après cette ligne (à ±0,07 s de l'icône), ou sur la ligne elle-même sans balle
-(capacité). Réglage `montage.killStyle.confirmEvent`. Coût : environ 1 min 30 d'analyse pour une partie de 30 min ;
+joueur : 0,02 à 0,10 s après l'icône sur 13 kills mesurés, 0,03 à 0,07 s le plus souvent sur 140 autres (31/12,
+3440x1440). Le montage cale chaque kill sur la dernière balle vue au compteur de munitions de 0,2 à 0,03 s avant cette
+ligne, ou sur la ligne elle-même (moins 0,065 s) sans balle là : capacité, ou dernières balles manquées par le compteur.
+Avant, une balle de la rafale jusqu'à 0,12 s après la ligne, ou jusqu'à 1 s avant elle, pouvait passer pour celle qui tue.
+Une ligne illisible sur l'image clé qui suit son apparition (changement de vue, flash) était datée de cette image clé,
+0,85 s trop tard au pire mesuré : la relecture remonte maintenant d'une image clé tant que la ligne y est dès le début
+(`readFromAppearance`). Réglage `montage.killStyle.confirmEvent`. Coût : environ 1 min 30 d'analyse pour une partie de 30 min ;
 les parties analysées avant sont à mettre à jour.

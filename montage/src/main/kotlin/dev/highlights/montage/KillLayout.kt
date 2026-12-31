@@ -75,7 +75,10 @@ object KillLayout {
             if (wholeBeats >= leadBeats + tailBeatsOf(previous) && gap >= cuts.minLead + maxOf(cuts.minTail, deathAfter(previous))) continue
             val lead = maxOf(minOf(gap * LEAD_SHARE, cuts.minLead.coerceAtLeast(Duration.ZERO)), shotBefore(placed[i].first))
             // Jamais avant la mort du kill d'avant ; le suivant garde le reste (son tir reste sur son temps).
-            val cut = maxOf(at - lead, before + maxOf(MIN_SHOWN, deathAfter(previous))).coerceAtMost(at)
+            // Une chute trop lointaine pour laisser [MIN_APPROACH] au suivant ne se verrait pas en entier de toute façon : elle
+            // prenait pourtant tout l'écart, et le suivant s'ouvrait sur son kill (31/12 : chute à 0,9 s, kills à 0,43 s).
+            val death = deathAfter(previous).let { if (gap - it < MIN_APPROACH) minOf(it, DEATH_TAIL) else it }
+            val cut = maxOf(at - lead, before + maxOf(MIN_SHOWN, death)).coerceAtMost(at)
             // À quelques ms d'un vrai temps : la coupe se pose sur lui (deux temps confondus faisaient un plan vide).
             extra[i] = music.beats.firstOrNull { (it - cut).absoluteValue <= SNAP_TO_BEAT } ?: cut
         }
@@ -253,6 +256,9 @@ object KillLayout {
 
     /** Après la chute de l'ennemi, de quoi la voir avant la coupe. */
     val DEATH_TAIL = 150.milliseconds
+
+    /** Approche en dessous de laquelle le kill suivant ne se voit pas venir : la chute du précédent ne la prend pas. */
+    val MIN_APPROACH = 80.milliseconds
 
     /** Avant le tir, de quoi le voir partir. */
     val SHOT_LEAD = 50.milliseconds
