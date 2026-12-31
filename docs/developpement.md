@@ -39,7 +39,7 @@ bibliothèque de l'utilisateur n'est pas touchée.
 l'instant où le montage poserait chaque kill et l'écarte de la première image de l'icône de kill (VALORANT : sous le
 réticule). Il échoue si moins de `minWithin` des kills sont dans la tolérance, et liste les kills décalés, absents du montage
 et sans icône relevée (faux kills : résurrection, « Run it Back »). La balle précède l'icône de 0,07 s au plus : c'est la
-tolérance. Mesuré en 1.14.1 sur quatre parties : 63 kills sur 66.
+tolérance. Mesuré sur quatre parties : 63 kills sur 66 en 1.14.1, 66 sur 66 depuis.
 
 ```yaml
 kinds: []                    # permis quand seuls les instants exacts sont relevés

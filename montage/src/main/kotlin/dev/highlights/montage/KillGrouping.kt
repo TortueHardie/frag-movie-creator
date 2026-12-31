@@ -26,6 +26,9 @@ object KillGrouping {
     /** Recherche de la confirmation d'un kill autour de son annonce (Outplayed s'en écarte de 0,55 s au plus mesuré). */
     private val CONFIRM_WINDOW = 800.milliseconds
 
+    /** Coût d'un kill sans confirmation ([confirmations]) : plus que tout écart admis, il ne le reste que faute d'en avoir une. */
+    private const val UNCONFIRMED = 1000.0
+
     /**
      * La balle qui tue est vue au compteur de 0,2 à 0,03 s avant la ligne du killfeed. Mesuré sur les 140 kills d'un
      * montage (31/12, 3440x1440) : l'icône de kill précède presque toujours la ligne de 0,03 à 0,07 s. Plus tard, c'est la
@@ -58,9 +61,7 @@ object KillGrouping {
         fun instants(kind: String) = if (kind.isEmpty()) emptyList() else timeline.events.filter { it.kind == kind }.map { it.at }
         // Confirmation à l'image de chaque kill (killfeed) : l'instant où le jeu l'enregistre, à 0,1 s près.
         val confirmations = instants(style.confirmEvent).sorted()
-        val confirmed = kills.mapNotNull { k ->
-            confirmations.filter { (it - k).absoluteValue <= CONFIRM_WINDOW }.minByOrNull { (it - k).absoluteValue }?.let { k to it }
-        }.toMap()
+        val confirmed = confirmations(kills, confirmations)
         // Les balles du compteur de munitions quand la partie en a : le son en manque dans les rafales et en invente.
         val hud = instants(style.hudShotEvent).takeIf { it.isNotEmpty() }?.let { hudShots(kills, it, settings, confirmed) }
         val shots = hud?.mapValues { it.value.count } ?: shotCounts(kills, instants(style.shotEvent), settings)
@@ -194,6 +195,35 @@ object KillGrouping {
             previous = fatal
         }
         return counts
+    }
+
+    /**
+     * Confirmation à l'image de chaque kill ([kills] et [confirmations] triés) : une chacun, dans l'ordre, à [CONFIRM_WINDOW]
+     * au plus ; le plus de kills confirmés, puis le plus petit écart total. La plus proche de chacun donnait la même aux deux
+     * kills d'un doublé à la capacité (0,27 s d'écart) : le second était posé sur le premier (partie du 29/12, 59 min 54).
+     */
+    internal fun confirmations(kills: List<Duration>, confirmations: List<Duration>): Map<Duration, Duration> {
+        val n = kills.size
+        val m = confirmations.size
+        // cost[i][j] : meilleur coût des kills à partir de i avec les confirmations à partir de j.
+        val cost = Array(n + 1) { i -> DoubleArray(m + 1) { (n - i) * UNCONFIRMED } }
+        fun paired(i: Int, j: Int): Double {
+            val gap = (confirmations[j] - kills[i]).absoluteValue
+            return if (gap > CONFIRM_WINDOW) Double.POSITIVE_INFINITY else gap.inWholeMicroseconds / 1e6 + cost[i + 1][j + 1]
+        }
+        for (i in n - 1 downTo 0) for (j in m - 1 downTo 0) {
+            cost[i][j] = minOf(paired(i, j), UNCONFIRMED + cost[i + 1][j], cost[i][j + 1])
+        }
+        val out = LinkedHashMap<Duration, Duration>()
+        var i = 0
+        var j = 0
+        while (i < n && j < m) when (cost[i][j]) {
+            // Deux kills datés du même instant : celle du premier.
+            paired(i, j) -> out.putIfAbsent(kills[i++], confirmations[j++])
+            cost[i][j + 1] -> j++
+            else -> i++
+        }
+        return out
     }
 
     /**

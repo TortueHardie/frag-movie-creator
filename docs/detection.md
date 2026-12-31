@@ -345,6 +345,8 @@ joueur : 0,02 à 0,10 s après l'icône sur 13 kills mesurés, 0,03 à 0,07 s le
 ligne, ou sur la ligne elle-même (moins 0,065 s) sans balle là : capacité, ou dernières balles manquées par le compteur.
 Avant, une balle de la rafale jusqu'à 0,12 s après la ligne, ou jusqu'à 1 s avant elle, pouvait passer pour celle qui tue.
 Une ligne illisible sur l'image clé qui suit son apparition (changement de vue, flash) était datée de cette image clé,
-0,85 s trop tard au pire mesuré : la relecture remonte maintenant d'une image clé tant que la ligne y est dès le début
-(`readFromAppearance`). Réglage `montage.killStyle.confirmEvent`. Coût : environ 1 min 30 d'analyse pour une partie de 30 min ;
+0,85 s trop tard au pire mesuré : la relecture remonte maintenant d'une image clé tant que la ligne y est vue moins
+d'un intervalle après le début (`readFromAppearance` ; 1,35 s de retard sinon, ligne soudée à une lampe orange sur deux images
+clés). Un kill arrivé à la place que le précédent vient de quitter en montant est nouveau aussitôt (`planReview`, 1,75 s de
+retard sinon). Chaque confirmation ne sert qu'à un kill, dans l'ordre (`KillGrouping.confirmations`). Réglage `montage.killStyle.confirmEvent`. Coût : environ 1 min 30 d'analyse pour une partie de 30 min ;
 les parties analysées avant sont à mettre à jour.

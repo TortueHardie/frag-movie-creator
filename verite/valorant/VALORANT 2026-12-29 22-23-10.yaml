@@ -10,14 +10,13 @@ note: "Partie entière, 35 kills."
 kinds: []
 exact:
   tolerance: 70ms
-  # État mesuré en 1.14.1 : 33 kills sur 35 (8m56.382s et 59m54.915s décalés). Remonter à 1.0 une fois corrigé.
-  minWithin: 0.94
+  minWithin: 1.0
   kills:
     - { at: "5m39.748s" }
     - { at: "5m45.632s" }
     - { at: "5m48.665s" }
     - { at: "7m9.699s" }
-    - { at: "8m56.382s", note: "daté 1,35 s trop tard en 1.14.1" }
+    - { at: "8m56.382s", note: "daté 1,35 s trop tard en 1.14.1, corrigé depuis" }
     - { at: "9m7.915s" }
     - { at: "20m13.432s" }
     - { at: "20m30.965s" }
@@ -44,7 +43,7 @@ exact:
     - { at: "57m7.499s" }
     - { at: "57m52.499s" }
     - { at: "59m54.682s" }
-    - { at: "59m54.915s", note: "2e kill à la capacité, 0,23 s après le premier : posé sur lui en 1.14.1" }
+    - { at: "59m54.915s", note: "2e kill à la capacité, 0,23 s après le premier : posé sur lui en 1.14.1, corrigé depuis" }
     - { at: "59m55.682s" }
     - { at: "66m2.365s" }
     - { at: "66m2.415s" }

@@ -28,8 +28,6 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 
 ## Détection
 
-- [ ] VALORANT, trois kills encore mal calés en 1.14.1 (`exact` de `verite/valorant/`) : ligne datée trop tard, de 1,35 s
-  (29/12, 8:56) et 1,75 s (09/12, 43:08) ; double à la capacité posé deux fois sur le premier kill (29/12, 59:54).
 - [ ] VALORANT, faux kills sans icône : résurrection d'un allié par le joueur (09/12, 19:48), Phoenix sous « Run it Back »
   (09/12, 28:38). L'icône de kill sous le réticule les départagerait.
 - [ ] Instants exacts (`exact`) pour WARDOGS, CS2 et Apex : calage jamais mesuré à l'image près hors VALORANT.

@@ -672,6 +672,18 @@ class MontagePlannerTest : FunSpec({
         (a < cuts.mid && b < a && b > cuts.high) shouldBe true
     }
 
+    test("une confirmation par kill, dans l'ordre : le second kill d'un doublé rapide garde la sienne") {
+        // Partie du 29/12, 59 min 54 : la plus proche du second kill est celle du premier.
+        val kills = listOf(3594.565.seconds, 3594.765.seconds, 3595.565.seconds)
+        val seen = listOf(3594.748.seconds, 3595.015.seconds, 3595.748.seconds)
+        KillGrouping.confirmations(kills, seen) shouldBe kills.zip(seen).toMap()
+        // Une seule confirmation pour deux kills : au plus proche ; hors de portée : aucune.
+        KillGrouping.confirmations(kills.take(2), seen.take(1)) shouldBe mapOf(kills[1] to seen[0])
+        KillGrouping.confirmations(kills.take(1), listOf(3596.seconds)) shouldBe emptyMap()
+        KillGrouping.confirmations(kills, emptyList()) shouldBe emptyMap()
+        KillGrouping.confirmations(listOf(kills[0], kills[0]), seen.take(2)) shouldBe mapOf(kills[0] to seen[0])
+    }
+
     test("kill confirmé par le killfeed : la balle qui tue est juste avant lui, pas dans la rafale qui continue") {
         fun event(at: Double, kind: String) = TimelineEvent(at.seconds, kind, 1.0, "n")
         // Kill annoncé à 200 (Outplayed), enregistré en réalité à 199,75 : le killfeed le voit à 199,8. La rafale

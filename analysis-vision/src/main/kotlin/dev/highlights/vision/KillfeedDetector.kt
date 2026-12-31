@@ -477,6 +477,9 @@ internal class LineExpiry(private val life: Duration) {
     fun expired(first: Duration, at: Duration): Boolean = at - first > life
 }
 
+/** Écart du bord gauche d'une même ligne d'une image à l'autre, en pixels de la zone lue. */
+private const val LEFT_JITTER = 2
+
 /**
  * Suivi des lignes d'une image à l'autre : une ligne garde sa place en largeur (le killfeed est aligné à droite) et
  * ne fait que monter quand les plus anciennes disparaissent. Une ligne qu'aucune ligne suivie n'explique est nouvelle :
@@ -590,14 +593,21 @@ internal class FeedTracker(
     /**
      * Ligne suivie qui explique [row] : colonnes communes, et le bord gauche le plus proche. Le bord droit varie d'une
      * image à l'autre (le contour suit plus ou moins la ligne), le gauche à 2 px près ; deux lignes voisines peuvent se
-     * recouvrir.
+     * recouvrir. À bord gauche égal ([LEFT_JITTER] : même arme, même agent), le suivi le plus proche en hauteur : la 1re
+     * ligne prenait pour un pixel le suivi de la 2e, qui était alors comptée une seconde fois (partie du 09/12, 43 min 09).
      */
-    private fun matchOf(at: Duration, row: FeedRow, used: Set<Track>): Track? = tracks.asSequence()
+    private fun matchOf(at: Duration, row: FeedRow, used: Set<Track>): Track? {
+        val candidates = candidates(at, row, used)
+        if (newLineGrowth != null) return candidates.minByOrNull { abs(it.center - row.center) }
+        val nearest = candidates.minOfOrNull { abs(it.left - row.left) } ?: return null
+        return candidates.filter { abs(it.left - row.left) <= nearest + LEFT_JITTER }.minByOrNull { abs(it.center - row.center) }
+    }
+
+    private fun candidates(at: Duration, row: FeedRow, used: Set<Track>): List<Track> = tracks
         .filter { it !in used && it.role == row.role && at - it.last <= (if (it.sightings >= minSightings) maxGap else pendingGap) }
         .filter { minOf(it.right, row.right) >= maxOf(it.left, row.left) && row.center <= it.center + tolerance }
         .filter { expiry == null || !expiry.expired(it.first, at) }
         .filter { newLineGrowth == null || row.left >= it.minLeft - newLineGrowth }
-        .minByOrNull { if (newLineGrowth == null) abs(it.left - row.left).toDouble() else abs(it.center - row.center) }
 
     private fun move(track: Track, at: Duration, row: FeedRow) {
         track.left = row.left
@@ -915,12 +925,19 @@ internal fun planReview(
 ): List<Review> {
     fun before(k: Int) = (k - 1 downTo 0).takeWhile { times[it] >= times[k] - lookback }
     val origins = ArrayList<List<Duration>>(times.size)
+    // Numéro de chaque ligne, le même d'une image clé à l'autre. Une ligne n'est candidate qu'à sa dernière place : restée
+    // candidate à celle d'avant, un kill monté de la 2e à la 1re ligne expliquait le suivant, arrivé en 2e ligne ; celui-ci
+    // n'était relu qu'à l'expiration du premier, 1,75 s trop tard (partie du 09/12, 43 min 08).
+    val ids = ArrayList<List<Int>>(times.size)
+    var nextId = 0
     val out = mutableListOf<Review>()
     for (k in times.indices) {
         val candidates = before(k).flatMap { i -> rows[i].indices.map { i to it } }
+            .distinctBy { (i, r) -> ids[i][r] }
             .filter { (i, r) -> lineLife == null || times[k] - origins[i][r] <= lineLife }
         val matches = matches(rows[k], candidates.map { (i, r) -> rows[i][r] }, tolerance)
         origins += rows[k].indices.map { r -> matches[r]?.let { candidates[it] }?.let { (i, j) -> origins[i][j] } ?: times[k] }
+        ids += rows[k].indices.map { r -> matches[r]?.let { candidates[it] }?.let { (i, j) -> ids[i][j] } ?: nextId++ }
         if (rows[k].isEmpty() || matches.all { it != null }) continue
         val start = if (k > 0) times[k - 1] else Duration.ZERO
         val stop = minOf(times[k] + tail, end)
@@ -940,16 +957,18 @@ internal fun planReview(
     return out
 }
 
-/** Une ligne nouvelle vue si tôt dans un passage relu y était déjà avant lui : voir [readFromAppearance]. */
-private val ALREADY_THERE = 100.milliseconds
+/** Marge sur l'instant des images clés, dont l'intervalle est arrondi : voir [readFromAppearance]. */
+private val KEYFRAME_MARGIN = 100.milliseconds
 
 /** Images clés de plus relues en remontant : une ligne reste 5 s à l'écran. */
 private const val MAX_STEPS_BACK = 4
 
 /**
  * Lit le passage [review] ([read] : début, durée), et remonte d'une image clé ([interval]) tant qu'une ligne nouvelle s'y
- * trouve dès le début, sans passer [floor]. Le passage commence à l'image clé qui ne montrait pas la ligne ; quand elle y
- * était, illisible (changement de vue, flash), le kill était daté de là : 0,85 s trop tard (partie du 29/12, 27 min 40).
+ * trouve moins d'un intervalle après le début, sans passer [floor]. Le passage commence à l'image clé qui ne montrait pas la
+ * ligne ; quand elle y était, illisible (changement de vue, flash), le kill était daté de là : 0,85 s trop tard (partie du
+ * 29/12, 27 min 40). Ne remonter que pour une ligne vue dès le début ne suffisait pas : soudée à une lampe orange sur deux
+ * images clés et encore 0,2 s après la seconde, elle était datée 1,35 s trop tard (même partie, 8 min 56).
  */
 internal suspend fun readFromAppearance(
     review: Review,
@@ -960,20 +979,27 @@ internal suspend fun readFromAppearance(
 ): Pair<Review, List<Pair<Duration, List<FeedRow>>>> {
     var r = review
     var frames = read(r.start, r.length)
+    val known = latestPlaces(review.known.map { it.second }, tolerance)
     repeat(MAX_STEPS_BACK) {
-        val known = r.known.flatMap { it.second }
-        val already = frames.takeWhile { it.first <= r.start + ALREADY_THERE }.any { (_, rows) -> matches(rows, known, tolerance).any { it == null } }
+        val already = frames.takeWhile { it.first < r.start + interval - KEYFRAME_MARGIN }.any { (_, rows) -> matches(rows, known, tolerance).any { it == null } }
         val start = maxOf(r.start - interval, floor)
         if (!already || start >= r.start) return r to frames
         val from = r.start
         frames = read(start, from - start).filter { it.first < from } + frames
         // Les lignes connues sont celles d'avant le nouveau début : les suivantes seront vues dans les images relues (marge :
         // l'intervalle des images clés est arrondi, celle du nouveau début peut tomber juste après lui).
-        val kept = r.known.indices.filter { r.known[it].first <= start + ALREADY_THERE }
+        val kept = r.known.indices.filter { r.known[it].first <= start + KEYFRAME_MARGIN }
         r = r.copy(start = start, known = kept.map { r.known[it] }, origins = if (r.origins.isEmpty()) r.origins else kept.map { r.origins[it] })
     }
     return r to frames
 }
+
+/** Lignes des images clés [keyframes] (dans l'ordre), chacune une seule fois, à la dernière place où elle a été vue. */
+private fun latestPlaces(keyframes: List<List<FeedRow>>, tolerance: Int): List<FeedRow> =
+    keyframes.fold(emptyList()) { lines, rows ->
+        val moved = matches(rows, lines, tolerance).filterNotNull().toSet()
+        lines.filterIndexed { i, _ -> i !in moved } + rows
+    }
 
 /**
  * Pour chaque ligne de [rows] (même ordre), la ligne de [previous] qui l'explique, restée en place ou montée, ou null :

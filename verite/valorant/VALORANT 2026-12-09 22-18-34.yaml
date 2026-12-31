@@ -11,8 +11,7 @@ note: "Partie entière ; 17 kills relevés."
 kinds: []
 exact:
   tolerance: 70ms
-  # État mesuré en 1.14.1 : 16 kills sur 17 (43m8.745s décalé). Remonter à 1.0 une fois corrigé.
-  minWithin: 0.94
+  minWithin: 1.0
   kills:
     - { at: "6m2.108s" }
     - { at: "9m3.308s" }
