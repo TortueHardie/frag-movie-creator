@@ -619,6 +619,18 @@ d'ouverture du plan habituel, mais ses kills tombent sur ces repères ; « Sur l
 - un morceau sans paroles n'a presque rien avant sa première drop ;
 - aucun kill proposé là où rien ne s'entend.
 
+Ces kills viennent en vagues plutôt qu'au même débit partout, comme dans les montages refaits à la main (« DRIP », 31/12) :
+
+- **calme** : quand la batterie portait la partie puis se tait 4 à 20 s, aucun kill jusqu'à son retour. Une intro de moins de
+  10 s sans batterie reste vide aussi ; une longue garde ses kills. Seulement si le calme fait moins d'un cinquième du
+  montage : dans un court, on ne verrait que lui ;
+- **rafale** : un kill par demi-temps pendant les quatre mesures qui montent vers un calme, puis pendant les deux premières
+  mesures de la drop. Elle ne prend que les kills en trop, une fois tous les autres repères servis : avec peu de kills, rien
+  ne change. Au-dessus de 150 BPM, un kill par temps.
+
+Sur « DRIP » avec les mêmes parties, 0:30 à 0:40,5 passe de 10 à 21 kills (29 dans le montage fait à la main) et le calme de
+0:41 à 0:56 de 14 à aucun.
+
 Les meilleurs kills vont aux repères les plus forts (drops, retours de la batterie, entrées, puis refrains, batterie…). Avec
 plus de repères que de kills, les plus faibles s'en vont d'abord, sans laisser de grand vide ; avant des claps, le calme cède
 presque tous ses kills aux claps. Plus de 5 secondes sans kill
