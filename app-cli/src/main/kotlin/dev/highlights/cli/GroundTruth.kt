@@ -78,11 +78,14 @@ data class ExactKills(
     val tolerance: SerialDuration = 70.milliseconds,
     /** Part minimale des kills relevés posés dans la tolérance. */
     val minWithin: Double = 1.0,
+    /** Kills sans icône relevée tolérés (vrais kills à l'icône illisible) : au-delà, un faux kill est revenu. null = non contrôlé. */
+    val maxUnknown: Int? = null,
     val kills: List<ExactKill>,
 ) {
     init {
         require(kills.isNotEmpty()) { "exact.kills vide" }
         require(tolerance.isPositive() && minWithin in 0.0..1.0) { "exact : tolerance > 0, minWithin entre 0 et 1" }
+        require(maxUnknown == null || maxUnknown >= 0) { "exact : maxUnknown >= 0" }
     }
 }
 
@@ -135,9 +138,10 @@ data class TimingScore(val exact: ExactKills, val placed: List<Pair<Duration, Du
     val median: Duration? get() = placed.map { it.second - it.first }.sorted().let { it.getOrNull(it.size / 2) }
     val worst: Duration? get() = placed.map { it.second - it.first }.maxByOrNull { it.absoluteValue }
 
-    fun failures(): List<String> =
-        if (within >= exact.minWithin) emptyList()
-        else listOf("%.2f des kills à %d ms près < %.2f".format(Locale.ROOT, within, exact.tolerance.inWholeMilliseconds, exact.minWithin))
+    fun failures(): List<String> = listOfNotNull(
+        "%.2f des kills à %d ms près < %.2f".format(Locale.ROOT, within, exact.tolerance.inWholeMilliseconds, exact.minWithin).takeIf { within < exact.minWithin },
+        exact.maxUnknown?.takeIf { unknown.size > it }?.let { "${unknown.size} kills sans icône relevée > $it" },
+    )
 }
 
 object TruthScoring {

@@ -111,6 +111,9 @@ class GroundTruthTest : FunSpec({
         t.within shouldBe 0.5
         t.failures() shouldContainExactly listOf("0.50 des kills à 70 ms près < 0.90")
         TruthScoring.timing(exact.copy(minWithin = 0.5), listOf(9.95.seconds, 20.25.seconds, 40.07.seconds)).failures().shouldBeEmpty()
+        val placed = listOf(10.seconds, 20.seconds, 30.seconds, 40.seconds, 55.seconds)
+        TruthScoring.timing(exact.copy(maxUnknown = 1), placed).failures().shouldBeEmpty()
+        TruthScoring.timing(exact.copy(maxUnknown = 0), placed).failures() shouldContainExactly listOf("1 kills sans icône relevée > 0")
     }
 
     test("instants exacts seuls : aucune sorte à relever ; ni sorte ni instant exact est refusé") {

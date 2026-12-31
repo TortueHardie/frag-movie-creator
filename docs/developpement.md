@@ -37,7 +37,8 @@ bibliothèque de l'utilisateur n'est pas touchée.
 **Calage des kills à l'image près.** Une tolérance d'une seconde ne voit pas un kill posé sur la mauvaise balle : le 31/12,
 102 kills sur 140 l'étaient sans qu'aucun seuil ne baisse. Quand le fichier a une partie `exact`, `app verite` calcule aussi
 l'instant où le montage poserait chaque kill et l'écarte de la première image de l'icône de kill (VALORANT : sous le
-réticule). Il échoue si moins de `minWithin` des kills sont dans la tolérance, et liste les kills décalés, absents du montage
+réticule). Il échoue si moins de `minWithin` des kills sont dans la tolérance, ou si plus de `maxUnknown` kills n'ont pas d'icône
+relevée, et liste les kills décalés, absents du montage
 et sans icône relevée (faux kills : résurrection, « Run it Back »). La balle précède l'icône de 0,07 s au plus : c'est la
 tolérance. Mesuré sur quatre parties : 63 kills sur 66 en 1.14.1, 66 sur 66 depuis.
 
@@ -46,6 +47,7 @@ kinds: []                    # permis quand seuls les instants exacts sont relev
 exact:
   tolerance: 70ms
   minWithin: 1.0
+  maxUnknown: 0              # kills sans icône relevée tolérés ; absent = non contrôlé
   kills:
     - { at: "4m37.368s" }
 ```

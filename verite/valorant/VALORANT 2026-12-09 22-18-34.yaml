@@ -11,6 +11,7 @@ note: "Partie entière ; 17 kills relevés."
 kinds: []
 exact:
   tolerance: 70ms
+  maxUnknown: 1
   minWithin: 1.0
   kills:
     - { at: "6m2.108s" }

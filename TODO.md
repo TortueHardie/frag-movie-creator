@@ -28,8 +28,7 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 
 ## Détection
 
-- [ ] VALORANT, faux kills sans icône : résurrection d'un allié par le joueur (09/12, 19:48), Phoenix sous « Run it Back »
-  (09/12, 28:38). L'icône de kill sous le réticule les départagerait.
+- [ ] VALORANT, icône de kill (`icon`) : place de l'anneau à vérifier sur une vraie capture 16:9 avec des kills.
 - [ ] Instants exacts (`exact`) pour WARDOGS, CS2 et Apex : calage jamais mesuré à l'image près hors VALORANT.
 - [ ] Vérité terrain VALORANT complète (compteur de munitions, `kill-confirm`).
 - [ ] VALORANT : icône du chargeur et icône headshot du killfeed vérifiées en 16:9 / 1080p / 1440p.

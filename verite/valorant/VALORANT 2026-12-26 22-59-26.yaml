@@ -9,6 +9,7 @@ note: "Fin de partie, 3 kills."
 kinds: []
 exact:
   tolerance: 70ms
+  maxUnknown: 0
   kills:
     - { at: "2m21.935s" }
     - { at: "4m37.368s" }

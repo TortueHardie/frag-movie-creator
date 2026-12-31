@@ -73,6 +73,7 @@ events:
 # Première image de l'icône de kill sous le réticule (31/12/2026, toutes les images à 60 img/s) : contrôle du calage du montage.
 exact:
   tolerance: 70ms
+  maxUnknown: 0
   kills:
     - { at: "3m48.747s" }
     - { at: "6m24.780s" }
