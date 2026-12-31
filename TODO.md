@@ -22,7 +22,6 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 - [ ] Ennemi visible au kill (`picture`) : mesuré sur dix enregistrements VALORANT, contour rouge en 3440x1440 ; autres couleurs de
   contour, 16:9, autres jeux (pas de contour coloré ailleurs) à mesurer.
 - [ ] Goûts appris (choix de variantes, corrections de l'éditeur) : démontrés sur données synthétiques seulement.
-- [ ] Repères d'un morceau séparé : un échantillon de voix répété comme un rythme n'en reçoit aucun (« MONTAGEM PEGADORA » 0:45–0:49) ; peut-être trop de drops dans « life kinda sucks ».
 - [ ] Ressenti par musique : recueillir les réponses, vérifier que le modèle s'active.
 - [ ] Webcam réelle (OBS, fichier séparé et second flux) : calage au son, recherche « auto ».
 - [ ] Refaire les mesures de calage sur des copies des montages de référence à l'audio intact.

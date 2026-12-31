@@ -2,8 +2,10 @@ package dev.highlights.montage
 
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
@@ -227,6 +229,8 @@ class SongPins private constructor(private val parts: SongParts, private val hea
             val lead = when {
                 lv.values.max() < -45 -> SongLead.NONE
                 drum > max(voice, other) - 8 && moments.count { it.kind == MomentKind.DRUM_HARD && it.at >= a && it.at < z } > 0.4 * (z - a) / per / 2 -> SongLead.DRUMS
+                // Sans paroles lues, une voix bien au-dessus de la mélodie mène quand même (« MONTAGEM PEGADORA » 0:45).
+                parts.lines.isEmpty() && voice > other + 10 -> SongLead.VOICE
                 lyrics && heard.words.count { it >= a && it < z } / (z - a) > 0.7 && voice > other - 5 -> SongLead.VOICE
                 else -> SongLead.MELODY
             }
@@ -268,7 +272,8 @@ class SongPins private constructor(private val parts: SongParts, private val hea
 
     private fun hitsOf(p: Part): List<Hit> = when (p.lead) {
         SongLead.MELODY -> onsets(SongPart.OTHER, p.a, p.z, 80.0, 2500.0)
-        SongLead.VOICE -> onsets(SongPart.OTHER, p.a, p.z, 1500.0, 10000.0).map { Hit(it.at, it.strength * 0.6) } + heard.words.filter { it >= p.a && it < p.z }.map { Hit(it, 0.6) }
+        SongLead.VOICE -> onsets(SongPart.OTHER, p.a, p.z, 1500.0, 10000.0).map { Hit(it.at, it.strength * 0.6) } +
+            (if (this.parts.lines.isEmpty()) onsets(SongPart.VOCALS, p.a, p.z, 150.0, 6000.0) else heard.words.filter { it >= p.a && it < p.z }.map { Hit(it, 0.6) })
         SongLead.CLAPS -> onsets(SongPart.DRUMS, max(0.0, p.a - 0.5), p.z, 1000.0, 10000.0)
         SongLead.DRUMS -> moments.filter { it.kind == MomentKind.DRUM_HARD && it.at >= p.a && it.at < p.z }.map { Hit(it.at, 1.0) }
         SongLead.NONE -> emptyList()
@@ -284,12 +289,25 @@ class SongPins private constructor(private val parts: SongParts, private val hea
         return weight.indices.maxBy { weight[it] }
     }
 
-    /** Un impact ou une entrée de basse se pose sur la grosse caisse d'à côté : c'est elle qu'on entend frapper. */
+    /**
+     * La frappe qu'on entend près de [first] parmi [hits] : celle-là, sauf si une autre est nettement plus forte. Un petit
+     * coup d'élan précède souvent la grosse caisse (« MONTAGEM PEGADORA » 0:57,23 au lieu de 0:57,39).
+     */
+    private fun struck(first: Double, hits: List<Double>): Double {
+        fun force(t: Double) = level(SongPart.DRUMS, t, t + 0.09)
+        return hits.maxByOrNull(::force)?.takeIf { force(it) >= force(first) + 3 } ?: first
+    }
+
+    /**
+     * Un impact ou une entrée de basse se pose sur la grosse caisse d'à côté : c'est elle qu'on entend frapper. Un impact
+     * où la batterie se tait encore l'attend jusqu'à un temps (« Lose Yourself » : le mot chanté 0,5 s avant le premier coup).
+     */
     private fun settleOnKicks(parts: List<Part>) {
         for (e in big) {
             if (e.kind != MomentKind.BASS_IN && e.kind != MomentKind.IMPACT) continue
-            val kick = kicks.minByOrNull { abs(it - e.at) } ?: continue
-            if (abs(kick - e.at) > 0.45 * per) continue
+            val waits = e.kind == MomentKind.IMPACT && level(SongPart.DRUMS, e.at - 0.1, e.at + 0.15) < -45
+            val near = kicks.filter { abs(it - e.at) <= 0.45 * per || waits && it > e.at && it <= e.at + per }
+            val kick = struck(near.minByOrNull { abs(it - e.at) } ?: continue, near)
             for (p in parts) {
                 if (abs(p.a - e.at) < 0.02) p.a = kick
                 if (abs(p.z - e.at) < 0.02) p.z = kick
@@ -320,6 +338,7 @@ class SongPins private constructor(private val parts: SongParts, private val hea
         val drum = perBeat(SongPart.DRUMS)
         fun DoubleArray.part(from: Int, to: Int) = copyOfRange(from.coerceIn(0, n), to.coerceIn(0, n))
         fun DoubleArray.mean(from: Int, to: Int) = part(from, to).average()
+        val whole = DoubleArray(n) { i -> 10 * log10(SongPart.entries.sumOf { p -> 10.0.pow(level(p, b[i], if (i + 1 < n) b[i + 1] else b[i] + per) / 10) }) }
         val topBass = SongSignal.quantile(bass, 0.9)
         val topDrum = SongSignal.quantile(drum, 0.9)
         val hits = (kicks + heard.snares).sortedArray()
@@ -327,9 +346,12 @@ class SongPins private constructor(private val parts: SongParts, private val hea
         val returns = mutableListOf<Double>()
         for (i in 4 until n - 8) {
             val post = SongSignal.quantile(bass.part(i, i + 16), 0.75)
-            val pre = SongSignal.quantile(bass.part(i - 4, i), 0.6)
+            // Coupure de deux temps seulement : une drop si tout sonne nettement plus fort qu'avant elle (« Spitfire » 0:23,7).
+            val rises = i >= 10 && SongSignal.quantile(whole.part(i, i + 16), 0.5) >= SongSignal.quantile(whole.part(i - 18, i - 2), 0.5) + 3
+            val pre = SongSignal.quantile(bass.part(i - 4, i), 0.6).let { if (rises) min(it, SongSignal.quantile(bass.part(i - 2, i), 0.6)) else it }
             if (bass[i] - pre >= 8 && post - pre >= 12 && post >= topBass - 4 && SongSignal.quantile(drum.part(i, i + 16), 0.75) >= topDrum - 6 &&
-                (drops.isEmpty() || b[i] - drops.last() > 16 * per)
+                // Une brève coupure pendant le passage rapide ne le relance pas : c'est la même drop qui continue.
+                (drops.isEmpty() || b[i] - drops.last() > max(16 * per, FAST))
             ) {
                 // La basse peut revenir peu à peu pendant la montée, ou par un trait suivi d'un silence : la drop est là
                 // où elle monte le plus, batterie présente.
@@ -342,9 +364,12 @@ class SongPins private constructor(private val parts: SongParts, private val hea
             val after = SongSignal.quantile(drum.part(i, i + 8), 0.6)
             if (after - before >= 18 && after >= topDrum - 8 && drum[i] - before >= 12 && (returns.isEmpty() || b[i] - returns.last() > 6 * per)) returns += b[i]
         }
-        fun settle(t: Double): Double =
-            big.filter { (it.kind == MomentKind.IMPACT || it.kind == MomentKind.BASS_IN || it.kind == MomentKind.SILENCE || it.kind == MomentKind.DRUMS_IN) && abs(it.at - t) < 1.1 * per }
-                .minByOrNull { abs(it.at - t) }?.at ?: hits.firstOrNull { it >= t - 0.35 * per && it < t + 1.2 * per } ?: t
+        fun settle(t: Double): Double {
+            val near = big.filter { (it.kind == MomentKind.IMPACT || it.kind == MomentKind.BASS_IN || it.kind == MomentKind.SILENCE || it.kind == MomentKind.DRUMS_IN) && abs(it.at - t) < 1.1 * per }.map { it.at }
+            near.minByOrNull { abs(it - t) }?.let { return struck(it, near) }
+            val first = hits.firstOrNull { it >= t - 0.35 * per && it < t + 1.2 * per } ?: return t
+            return struck(first, hits.filter { it > first && it <= first + 0.45 * per })
+        }
         val real = drops.map(::settle).ifEmpty {
             // Aucune : la drop de l'analyse du morceau entier.
             detected?.let { d -> listOf(parts.minByOrNull { abs(it.a - b[min(d, b.lastIndex)]) }?.a?.takeIf { abs(it - b[min(d, b.lastIndex)]) < 5 * per } ?: b[min(d, b.lastIndex)]) }.orEmpty()
