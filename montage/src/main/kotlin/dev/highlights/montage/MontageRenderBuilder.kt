@@ -686,13 +686,17 @@ object MontageRenderBuilder {
      * Avance de la coupe qui ouvre chaque clip : le plan démarre quelques images avant son temps et montre d'autant
      * plus de source avant le kill, si bien que le kill, lui, reste exactement sur le temps. Le premier plan n'a pas de
      * coupe à anticiper, et un plan qui commence au tout début de sa capture n'a rien de plus à montrer.
+     * [MontageClip.leadIn] ne prend que ce que le plan d'avant peut céder : son kill et [CutSettings.minTail] après lui, ou
+     * la moitié d'un plan sans kill, restent à l'écran (« DRIP », 31/12 : un kill sur sept n'y restait que 2 images).
      */
     internal fun leads(plan: MontagePlan, fps: Int): List<Duration> {
         val frame = (1_000_000L / fps).microseconds
         return plan.clips.mapIndexed { i, clip ->
             if (i == 0) return@mapIndexed Duration.ZERO
             val available = (clip.start - clip.group.media.bounds.start).coerceAtLeast(Duration.ZERO)
-            val wanted = frame * plan.settings.cuts.preBeatFrames + clip.leadIn
+            val before = plan.clips[i - 1]
+            val spare = before.outputKills().maxOrNull()?.let { before.outputLength - it - plan.settings.cuts.minTail } ?: (before.outputLength / 2)
+            val wanted = frame * plan.settings.cuts.preBeatFrames + minOf(clip.leadIn, spare.coerceAtLeast(Duration.ZERO))
             frame * ((wanted / frame).roundToLong().toInt()).coerceAtMost((available / frame).toInt())
         }
     }

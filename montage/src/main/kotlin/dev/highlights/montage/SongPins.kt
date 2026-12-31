@@ -41,6 +41,8 @@ data class SongPinMap(
     val stretches: List<SongStretch>,
     val calms: List<SongCalm> = emptyList(),
     val bursts: List<SongBurst> = emptyList(),
+    /** Chaque frappe de batterie, à son attaque : ce sur quoi l'éditeur cale un kill tapé ([DrumHits]). */
+    val hits: List<DrumHit> = emptyList(),
 )
 
 /**
@@ -249,6 +251,7 @@ class SongPins private constructor(private val parts: SongParts, private val hea
         val result = SongPinMap(
             kills.sortedBy { it.at }, drops.map { it.seconds }, stretches.map { SongStretch(it.a.seconds, it.z.seconds, it.lead) },
             calms.map { SongCalm(it.start.seconds, it.endInclusive.seconds) }, bursts.filter { it.pins.isNotEmpty() },
+            DrumHits.of(parts, heard),
         )
         log.info { "Repères de ${music.file.fileName} : ${result.pins.size}, drops ${result.drops}, ${result.stretches.joinToString(" ") { "${it.lead.name.lowercase()}@${it.start}" }}" }
         log.info { "Vagues : calmes ${result.calms.joinToString(" ") { "${it.start}..${it.end}" }}, rafales ${result.bursts.joinToString(" ") { "${it.pins.first().at}..${it.pins.last().at} (${it.pins.size})" }}" }

@@ -367,7 +367,7 @@ private fun ListenBar(e: MusicEditorUi, plan: MontagePlanState, actions: UiActio
         Segments(listOf(0.5, 0.75, 1.0).map { it to I18n.percent(it) }, e.speed) { actions.setEditorSpeed(it) }
         Text(tr("ui.musicEditor.snapTo"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
         Segments(
-            listOf(EditorSnap.BEAT to tr("ui.musicEditor.snap.beat"), EditorSnap.HALF to "½", EditorSnap.QUARTER to "¼", EditorSnap.FREE to tr("ui.musicEditor.snap.free")), e.snap,
+            listOf(EditorSnap.DRUMS to tr("ui.musicEditor.snap.drums"), EditorSnap.BEAT to tr("ui.musicEditor.snap.beat"), EditorSnap.HALF to "½", EditorSnap.QUARTER to "¼", EditorSnap.FREE to tr("ui.musicEditor.snap.free")), e.snap,
         ) { actions.setEditorSnap(it.name) }
         FlatButton("−", description = tr("ui.musicEditor.zoomOut")) { actions.zoomEditor(1.4) }
         FlatButton("+", description = tr("ui.musicEditor.zoomIn")) { actions.zoomEditor(1 / 1.4) }

@@ -27,6 +27,7 @@ import dev.highlights.core.session.SessionStore
 import dev.highlights.editing.CardStill
 import dev.highlights.export.ExportResult
 import dev.highlights.export.Exporter
+import dev.highlights.montage.DrumHit
 import dev.highlights.montage.FeelEntry
 import dev.highlights.montage.MusicIntents
 import dev.highlights.montage.MusicPcm
@@ -465,6 +466,9 @@ class HighlightPipeline(
 
     suspend fun musicDropTool(music: Path): MusicDropTool =
         memory.musicDropTool(music)
+
+    /** Frappes de batterie de [music], pour y caler les kills posés à la main ; vide tant que le morceau n'est pas séparé. */
+    suspend fun songHits(music: MusicAnalysis): List<DrumHit> = memory.songPinsOf(music)?.hits.orEmpty()
 
     val musicFeelStore get() = memory.musicFeelStore
 

@@ -448,7 +448,11 @@ groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus 
    - **au clavier** : ← → décalent le repère choisi (ou la tête de lecture), Suppr le retire, Ctrl+Z et Ctrl+Y annulent
      et rétablissent. Molette : un temps (Maj : quatre) ; Ctrl + molette : zoom.
 
-   Les kills se calent sur le temps, la moitié, le quart, ou rien (« Caler sur » ; Alt : à l'instant exact). Une coupe
+   Les kills se calent sur la **batterie** entendue (par défaut), le temps, la moitié, le quart, ou rien (« Caler sur » ;
+   Alt : à l'instant exact). Sur la batterie, un kill tapé tombe sur la frappe visée, cherchée surtout juste avant la
+   touche (on tape 16 à 28 ms en retard, 80 au plus) ; sans frappe à portée, il reste où il est. C'est ce qu'il faut aux
+   rythmes que la grille ne suit pas : « DRIP » frappe en 3-3-2 (6,39 / 6,76 / 7,14 / 7,39 s). Un morceau dont les
+   instruments ne sont pas séparés se cale sur le temps. Une coupe
    tapée au clavier se cale pareil ; une coupe et une plage de vitrine posées à la souris vont où on les met, même entre
    deux temps, avec un léger aimant tout près d'un temps.
    Une coupe demandée passe toujours avant celles de l'application, même entre deux kills à moins d'un temps. Deux coupes

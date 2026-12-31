@@ -4,6 +4,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import dev.highlights.core.i18n.I18n
 import dev.highlights.core.model.MediaInfo
 import dev.highlights.core.model.VideoStream
+import dev.highlights.montage.DrumHit
 import dev.highlights.montage.MontageConstraints
 import dev.highlights.montage.MusicIntents
 import dev.highlights.montage.ExtraMarks
@@ -109,6 +110,24 @@ class MusicMontageTest : FunSpec({
         bare.snapped(beats.last() + 3.seconds) shouldBe beats.last() + 3.seconds
         // Une frappe trop loin du trait n'est pas ce temps-là.
         editor.copy(notes = listOf(b + 60.milliseconds)).snapped(b) shouldBe b
+    }
+
+    test("calage sur la batterie, par défaut : la frappe, sinon l'instant tel quel ; les flèches vont d'une frappe à l'autre") {
+        val b = beats[100]
+        val hits = listOf(0, 375, 750, 1000).map { DrumHit(b + it.milliseconds, true) }
+        val on = editor.copy(hits = hits)
+        on.snap shouldBe EditorSnap.DRUMS
+        on.snapped(b + 405.milliseconds, tapped = true) shouldBe b + 375.milliseconds
+        on.snapped(b + 340.milliseconds) shouldBe b + 375.milliseconds
+        on.snapped(b + 200.milliseconds) shouldBe b + 200.milliseconds
+        on.snapped(b + 405.milliseconds, free = true) shouldBe b + 405.milliseconds
+        val (c, state) = controller()
+        state.value = state.value.copy(montage = state.value.montage!!.copy(editor = ed(state).copy(hits = hits)))
+        c.addMark(IntentKind.KILL, sec(b + 390.milliseconds))
+        val id = ed(state).selected
+        c.nudge(1)
+        ed(state).intents!!.killMarks.any { it.at == b + 750.milliseconds && it.byHand } shouldBe true
+        ed(state).selected shouldBe id
     }
 
     test("3a : un kill déplacé emmène son ralenti, une coupe sa transition ; annuler et rétablir") {
