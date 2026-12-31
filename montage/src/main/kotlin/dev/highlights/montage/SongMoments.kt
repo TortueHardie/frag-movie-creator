@@ -291,13 +291,15 @@ class SongMoments private constructor(
                 Spotted(r3(h), if (hard) MomentKind.DRUM_HARD else MomentKind.DRUM, if (hard) 0.5 else 0.2, mutableSetOf(), hard = named)
             }.sortedWith(compareByDescending<Spotted> { it.strength }.thenBy { it.at })
             val pins = mutableListOf<Spotted>()
+            val settled = mutableSetOf<Spotted>()
             for (e in drum) {
                 val m = big.firstOrNull { abs(it.at - e.at) < 0.14 }
                 if (m != null) {
                     m.drum = true
                     m.hard = e.hard
-                    // Un repère faible se pose sur la frappe dure d'à côté.
-                    if (m.strength < 0.5 && e.strength >= 0.5) m.at = e.at
+                    // Un repère faible se pose sur la frappe dure d'à côté, une fois : reposé à chaque frappe, il glissait
+                    // le long d'un roulement et avalait toutes les autres (« Tenebre Rosso Sangue », 5 s sans une frappe).
+                    if (m.strength < 0.5 && e.strength >= 0.5 && settled.add(m)) m.at = e.at
                 } else if (pins.all { abs(it.at - e.at) >= 0.18 }) pins += e
             }
             return (big + pins).sortedBy { it.at }.map { SongMoment(it.at, it.kind, it.strength, it.drum, it.hard) }

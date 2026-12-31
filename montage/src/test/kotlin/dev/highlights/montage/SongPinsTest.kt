@@ -96,6 +96,54 @@ class SongPinsTest : FunSpec({
         SongPins.of(parts, music.copy(dropByHand = 24.seconds)).drops shouldContain 24.seconds
     }
 
+    /** Le même morceau, ses pistes refaites : [drumsOf] et [bassOf] ajoutent leurs sons à une piste vide. */
+    fun song(vocals: FloatArray = FloatArray(rate * length), otherLevel: Float = 1f, bassOf: (FloatArray) -> Unit, drumsOf: (FloatArray) -> Unit) = SongParts(
+        mapOf(SongPart.DRUMS to track(drumsOf), SongPart.BASS to track(bassOf), SongPart.OTHER to FloatArray(other.size) { other[it] * otherLevel }, SongPart.VOCALS to vocals),
+    )
+    fun FloatArray.kick(at: Double, level: Double = 0.9) {
+        note(at, 0.09, 60.0, level, 20.0)
+        val from = (at * rate).toInt()
+        for (i in 0 until 600) if (from + i < size) this[from + i] += (level / 3 * (noise.nextDouble() * 2 - 1) * exp(-i / 150.0)).toFloat()
+    }
+
+    test("un petit coup d'élan juste avant la grosse caisse ne prend pas la drop") {
+        val pickup = song(bassOf = { it.note(drop - 0.12, length - drop, 80.0, 0.5, 0.0) }) { x ->
+            x.kick(drop - 0.12, 0.3)
+            for (k in 0 until 64) x.kick(drop + k * 0.5)
+        }
+        val found = SongPins.of(pickup, music).drops.single().inWholeMilliseconds / 1000.0
+        withClue("$found") { (abs(found - drop) < 0.05) shouldBe true }
+    }
+
+    test("un roulement garde ses frappes : un repère faible ne glisse pas de l'une à l'autre") {
+        val roll = song(bassOf = { it.note(drop, length - drop, 80.0, 0.5, 0.0) }) { x ->
+            for (k in 0 until 64) if (drop + k * 0.5 !in 36.0..<42.0) x.kick(drop + k * 0.5)
+            // Plus serré puis un peu moins : le roulement est repéré en son milieu, il reste des frappes après lui.
+            for (k in 0 until 20) x.kick(36 + k * 0.1)
+            for (k in 0 until 32) x.kick(38 + k * 0.125)
+        }
+        val heard = SongMoments.of(roll, music, emptySet()).moments.map { it.at }.filter { it in 35.0..43.0 }
+        withClue("$heard") { (heard.zipWithNext { a, b -> b - a }.max() < 0.7) shouldBe true }
+    }
+
+    test("une brève coupure pendant le passage rapide n'est pas une nouvelle drop") {
+        val cut = song(bassOf = { x ->
+            x.note(drop, 8.0, 80.0, 0.5, 0.0)
+            x.note(26.0, length - 26.0, 80.0, 0.5, 0.0)
+        }) { x -> for (k in 0 until 64) if (drop + k * 0.5 !in 24.0..<26.0) x.kick(drop + k * 0.5) }
+        SongPins.of(cut, music).drops shouldHaveSize 1
+    }
+
+    test("sans paroles lues, une voix répétée comme un rythme porte les kills") {
+        val from = 32.0
+        val voice = track { x -> for (k in 0 until 16) x.note(from + k * 0.5, 0.5, 500.0, 0.8, 3.0) }
+        val sample = song(voice, 0.05f, { it.note(drop, from - drop, 80.0, 0.5, 0.0) }) { x -> for (k in 0 until 32) x.kick(drop + k * 0.5) }
+        val sung = music.copy(sections = listOf(MusicSection(0, 32, -20.0, 0.3), MusicSection(32, 64, -8.0, 1.0, kind = SectionKind.DROP), MusicSection(64, music.beats.size, -14.0, 0.6)))
+        val map = SongPins.of(sample, sung)
+        map.stretches.last().lead shouldBe SongLead.VOICE
+        withClue("${map.pins.filter { at(it) > from }}") { (map.pins.count { it.reason == PinReason.VOICE && at(it) in from..from + 8 } >= 4) shouldBe true }
+    }
+
     test("trop de repères pour les kills : les plus forts restent, les autres restent répartis") {
         val pins = List(20) { SongPin((it * 500).milliseconds, PinReason.DRUMS, 0.5) } + SongPin(4250.milliseconds, PinReason.DROP, 1.0)
         val kept = SongIntents.thin(pins, 6)

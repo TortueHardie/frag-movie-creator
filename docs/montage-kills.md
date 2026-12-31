@@ -608,7 +608,10 @@ pas séparé. Sans le téléchargement, ou si la séparation échoue, le montage
 Pour un morceau séparé, le montage automatique (et le premier des aperçus) garde le passage, la durée et la vitrine
 d'ouverture du plan habituel, mais ses kills tombent sur ces repères ; « Sur la musique » les propose aussi à l'étape 1 :
 
-- chaque partie du morceau a le son qui la mène : batterie, claps, voix ou mélodie ;
+- chaque partie du morceau a le son qui la mène : batterie, claps, voix ou mélodie (sans paroles lues, une voix
+  bien plus forte que la mélodie mène aussi : ses attaques portent les kills) ;
+- une drop tombe sur la grosse frappe, pas sur le petit coup d'élan qui la précède ; une brève coupure dans les 15 s qui
+  suivent une drop n'en est pas une autre, mais une coupure de deux temps en est une si tout repart nettement plus fort ;
 - une drop est l'endroit où la basse revient avec la batterie, près de leur plus fort ; il peut y en avoir plusieurs, et une
   drop posée à la main en est toujours une ;
 - les 15 secondes après une drop, un kill toutes les 0,42 s au moins ; ailleurs 0,7 s, et 1,6 s dans une partie calme, arrondis
