@@ -70,3 +70,18 @@ events:
   - { at: "28m38.2s", kind: feed-kill }
   - { at: "28m38.2s", kind: headshot }
   - { at: "28m38.8s", kind: round-won, note: "13-3, VICTOIRE" }
+# Première image de l'icône de kill sous le réticule (31/12/2026, toutes les images à 60 img/s) : contrôle du calage du montage.
+exact:
+  tolerance: 70ms
+  kills:
+    - { at: "3m48.747s" }
+    - { at: "6m24.780s" }
+    - { at: "6m27.597s" }
+    - { at: "7m11.263s" }
+    - { at: "9m44.163s" }
+    - { at: "9m56.147s" }
+    - { at: "9m57.530s" }
+    - { at: "15m2.847s" }
+    - { at: "15m37.097s" }
+    - { at: "28m30.630s" }
+    - { at: "28m38.313s" }

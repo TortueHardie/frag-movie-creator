@@ -236,6 +236,49 @@ class KillfeedTest : FunSpec({
         plan().shouldBeEmpty()
     }
 
+    test("un kill arrivé à la place quittée par le précédent est nouveau dès sa première image clé") {
+        // Partie du 09/12, 43 min 08 : premier kill en 2e ligne, monté en 1re, le second arrive en 2e avec le même bord gauche.
+        val second = FeedRow(KillfeedRole.KILL, 36, 58, 100, 138)
+        val first = second.copy(top = 10, bottom = 32)
+        val times = (0..12).map { it.seconds }
+        val rows = times.indices.map {
+            when (it) {
+                in 2..4 -> listOf(second)
+                5 -> listOf(first)
+                6, 7 -> listOf(first, second)
+                8, 9 -> listOf(first)
+                else -> emptyList()
+            }
+        }
+        planReview(times, rows, end = 13.seconds, tolerance = 6, lookback = 4.seconds, tail = 200.milliseconds, lineLife = 5300.milliseconds)
+            .map { it.start } shouldBe listOf(1.seconds, 5.seconds)
+    }
+
+    test("deux lignes de même bord gauche gardent chacune leur suivi, même à un pixel près") {
+        // Partie du 09/12, 43 min 09 : la 1re ligne lue un pixel plus près du bord gauche de la 2e.
+        val first = FeedRow(KillfeedRole.KILL, 10, 32, 100, 138)
+        val second = first.copy(top = 36, bottom = 58, left = 101)
+        val t = FeedTracker(tolerance = 6, minSightings = 3, maxGap = 3.seconds, deathSpacing = 10.seconds, expiry = LineExpiry(5300.milliseconds))
+        for (i in 0..9) t.add((200 * i).milliseconds, listOf(first))
+        for (i in 10..14) t.add((200 * i).milliseconds, listOf(first, second))
+        for (i in 15..24) t.add((200 * i).milliseconds, listOf(first.copy(left = 101), second))
+        // La 1re disparaît, la 2e monte à sa place : toujours deux kills.
+        for (i in 25..34) t.add((200 * i).milliseconds, listOf(second.copy(top = 10, bottom = 32)))
+        t.appearances() shouldBe listOf(KillfeedRole.KILL to Duration.ZERO, KillfeedRole.KILL to 2.seconds)
+    }
+
+    test("ligne illisible sur deux images clés et juste après la seconde : le passage remonte quand même") {
+        // Partie du 29/12, 8 min 56 : ligne apparue à 536,4 s, soudée à une lampe orange à 536,565 et de 537,5 à 537,8 s.
+        val kill = FeedRow(KillfeedRole.KILL, 35, 58, 220, 260)
+        val shown = listOf(536.4.seconds..536.5.seconds, 536.9.seconds..537.5.seconds, 537.8.seconds..539.seconds)
+        val (review, frames) = readFromAppearance(Review(537.565.seconds, 538.8.seconds, emptyList()), 1.seconds, Duration.ZERO, 6) { from, length ->
+            (0 until (length / 40.milliseconds).toInt()).map { from + (40 * it).milliseconds }.map { t -> t to if (shown.any { t in it }) listOf(kill) else emptyList() }
+        }
+        val first = frames.first { it.second.isNotEmpty() }.first
+        (first in 536.4.seconds..536.45.seconds) shouldBe true
+        (review.start <= first - 800.milliseconds) shouldBe true
+    }
+
     test("ligne illisible sur l'image clé qui suit son apparition : le passage remonte jusqu'à elle") {
         // Partie du 29/12 : ligne apparue à 1660,72 s, illisible sur l'image clé de 1661,565 s (changement de vue), lue à la
         // suivante ; le passage partait de 1661,565 s et datait le kill de 1661,6 s.
@@ -243,7 +286,7 @@ class KillfeedTest : FunSpec({
         val old = FeedRow(KillfeedRole.KILL, 35, 58, 150, 190)
         fun frames(from: Duration, length: Duration, shown: Duration) = (0 until (length / 40.milliseconds).toInt()).map { from + (40 * it).milliseconds }
             .map { at -> at to if (at >= shown && at !in 1661.55.seconds..1661.58.seconds) listOf(old, kill) else listOf(old) }
-        val review = Review(1661.565.seconds, 1662.8.seconds, listOf(1660.565.seconds to listOf(old), 1661.565.seconds to listOf(old)))
+        val review = Review(1661.565.seconds, 1662.8.seconds, listOf(1659.565.seconds, 1660.565.seconds, 1661.565.seconds).map { it to listOf(old) })
         val asked = mutableListOf<Duration>()
         suspend fun run(shown: Duration, floor: Duration = Duration.ZERO): Duration {
             asked.clear()
@@ -254,10 +297,11 @@ class KillfeedTest : FunSpec({
             return t.appearances().single().second
         }
         (run(1660.72.seconds) - 1660.72.seconds < 40.milliseconds) shouldBe true
-        asked shouldBe listOf(1661.565.seconds, 1660.565.seconds)
-        // Apparue pendant le passage : rien de plus à lire. Et jamais avant la fin du passage précédent.
+        // Jusqu'à un intervalle entier sans la ligne avant sa première image.
+        asked shouldBe listOf(1661.565.seconds, 1660.565.seconds, 1659.565.seconds)
+        // Apparue pendant le passage : un seul intervalle de plus. Et jamais avant la fin du passage précédent.
         (run(1662.1.seconds) - 1662.1.seconds < 40.milliseconds) shouldBe true
-        asked shouldBe listOf(1661.565.seconds)
+        asked shouldBe listOf(1661.565.seconds, 1660.565.seconds)
         run(1660.72.seconds, floor = 1661.565.seconds)
         asked shouldBe listOf(1661.565.seconds)
     }

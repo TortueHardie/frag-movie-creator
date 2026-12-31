@@ -108,6 +108,17 @@ internal class MontageJobs(
     private val thumbnails get() = core.thumbnails
     private val timingHistory get() = memory.timingHistory
 
+    /**
+     * Instants où un montage poserait les kills de [session], calés comme lui sur la balle qui tue (compteur de munitions,
+     * killfeed, son du tir), sans les calages appris de l'utilisateur : c'est le moteur qu'on mesure (`app verite`).
+     */
+    suspend fun killMoments(session: Session): List<Duration> {
+        val profile = profiles.byId(session.profileId)
+        val settings = profile.montage.let { it.copy(killStyle = it.killStyle.copy(flick = false)) }
+        return KillInspector(ffmpeg).inspect(KillGrouping.groups(listOf(session), settings), settings, profile.audio, ProgressReporter.NONE)
+            .flatMap { it.kills }.sorted()
+    }
+
     /** Dossier des aperçus temporaires (hors dossier de sortie). */
     val previewDir: Path get() = config.workDir.resolve("cache").resolve("previews")
 

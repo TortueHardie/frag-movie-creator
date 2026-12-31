@@ -37,7 +37,10 @@ import dev.highlights.montage.TasteHistory
 import dev.highlights.montage.KillFrame
 import dev.highlights.montage.KillFrames
 import dev.highlights.montage.KillMontageExporter
+import dev.highlights.montage.ExpectedKill
 import dev.highlights.montage.KillGrouping
+import dev.highlights.montage.MontageCheck
+import dev.highlights.montage.ShownKill
 import dev.highlights.montage.ThumbnailStyle
 import dev.highlights.montage.MusicAnalysis
 import dev.highlights.scoring.ScoringEngine
@@ -49,6 +52,7 @@ import java.util.Collections
 import kotlin.io.path.extension
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.nameWithoutExtension
+import kotlin.math.roundToInt
 import kotlin.time.Duration
 
 private val log = KotlinLogging.logger {}
@@ -83,6 +87,18 @@ class HighlightPipeline(
      */
     suspend fun diagnostics(): List<DiagnosticSection>? =
         (ffmpeg as? dev.highlights.ffmpeg.ProcessFfmpegService)?.let { Diagnostics(config, it, profiles, detectors).run() }
+
+    /** Instants où un montage poserait les kills de [session] (voir [MontageJobs.killMoments]). */
+    suspend fun killMoments(session: Session): List<Duration> = montages.killMoments(session)
+
+    /** Relit une vidéo de montage : chaque kill de [kills] s'y voit-il à son instant ? */
+    suspend fun checkMontage(video: Path, kills: List<ExpectedKill>, progress: ProgressReporter): List<ShownKill> =
+        MontageCheck(ffmpeg).check(video, montageFps(video), kills, progress)
+
+    /** Image de contrôle d'un kill : le montage à gauche, la capture à droite. */
+    suspend fun checkPicture(video: Path, kill: ExpectedKill, target: Path) = MontageCheck(ffmpeg).picture(video, montageFps(video), kill, target)
+
+    private suspend fun montageFps(video: Path): Int = checkNotNull(ffmpeg.probe(video).video) { "$video sans image" }.fps.roundToInt()
 
     private val killFrames = KillFrames(ffmpeg, config.workDir.resolve("cache").resolve("kill-frames"))
 

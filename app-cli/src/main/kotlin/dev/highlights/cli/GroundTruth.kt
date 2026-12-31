@@ -9,6 +9,7 @@ import java.nio.file.Path
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -34,15 +35,17 @@ data class GroundTruth(
     val lead: SerialDuration = Duration.ZERO,
     /** Qui a validé la liste, et quand ; null = pas encore validée (la mesure le dit). */
     val validated: String? = null,
-    /** Sortes d'événements relevées sans en oublier aucune. */
+    /** Sortes d'événements relevées sans en oublier aucune ; vide si seuls les instants [exact] sont relevés. */
     val kinds: List<String>,
     val events: List<TruthEvent> = emptyList(),
     /** Seuils sous lesquels la vérification échoue : détecteur → sorte → minimum. */
     val thresholds: Map<String, Map<String, Threshold>> = emptyMap(),
+    /** Instants exacts des kills, relevés à l'image près : contrôle de l'instant où le montage pose chaque kill. */
+    val exact: ExactKills? = null,
     val note: String? = null,
 ) {
     init {
-        require(kinds.isNotEmpty()) { "kinds vide : la vérité ne dit pas ce qu'elle relève" }
+        require(kinds.isNotEmpty() || exact != null) { "kinds vide et pas d'exact : la vérité ne dit pas ce qu'elle relève" }
         events.forEach { require(it.kind in kinds) { "événement ${it.kind} à ${it.at.toTimecode()} hors des sortes relevées $kinds" } }
         require(tolerance.isPositive()) { "tolerance doit être > 0" }
         require(!lead.isNegative()) { "lead ne peut pas être négatif" }
@@ -63,6 +66,28 @@ data class TruthCapture(
 
 @Serializable
 data class TruthEvent(val at: SerialDuration, val kind: String, val note: String? = null)
+
+/**
+ * Instants exacts des kills : la première image où le jeu montre son icône de kill (VALORANT : sous le réticule). Les
+ * [GroundTruth.events] sont relevés à la demi-seconde, trop large pour voir un kill posé sur la mauvaise balle : le
+ * 31/12, 102 kills sur 140 l'étaient, de 0,07 à 1 s, sans qu'aucun seuil ne baisse.
+ */
+@Serializable
+data class ExactKills(
+    /** Écart toléré entre l'icône et l'instant où le montage pose le kill. */
+    val tolerance: SerialDuration = 70.milliseconds,
+    /** Part minimale des kills relevés posés dans la tolérance. */
+    val minWithin: Double = 1.0,
+    val kills: List<ExactKill>,
+) {
+    init {
+        require(kills.isNotEmpty()) { "exact.kills vide" }
+        require(tolerance.isPositive() && minWithin in 0.0..1.0) { "exact : tolerance > 0, minWithin entre 0 et 1" }
+    }
+}
+
+@Serializable
+data class ExactKill(val at: SerialDuration, val note: String? = null)
 
 @Serializable
 data class Threshold(val precision: Double = 0.0, val recall: Double = 0.0) {
@@ -96,7 +121,33 @@ data class DetectorScore(
     }
 }
 
+/**
+ * Instants des kills du montage contre les instants exacts. [placed] : instant exact → instant du montage ; [missed] :
+ * kills relevés que le montage n'a pas ; [unknown] : kills du montage sans icône relevée (faux, ou kill sans icône).
+ */
+data class TimingScore(val exact: ExactKills, val placed: List<Pair<Duration, Duration>>, val missed: List<Duration>, val unknown: List<Duration>) {
+    /** Kills posés hors de la tolérance. */
+    val off: List<Pair<Duration, Duration>> get() = placed.filter { (real, at) -> (at - real).absoluteValue > exact.tolerance }
+
+    val within: Double get() = (placed.size - off.size).toDouble() / (placed.size + missed.size)
+
+    /** Écart médian et pire écart (montage − réel). */
+    val median: Duration? get() = placed.map { it.second - it.first }.sorted().let { it.getOrNull(it.size / 2) }
+    val worst: Duration? get() = placed.map { it.second - it.first }.maxByOrNull { it.absoluteValue }
+
+    fun failures(): List<String> =
+        if (within >= exact.minWithin) emptyList()
+        else listOf("%.2f des kills à %d ms près < %.2f".format(Locale.ROOT, within, exact.tolerance.inWholeMilliseconds, exact.minWithin))
+}
+
 object TruthScoring {
+    /** Au-delà, deux instants ne sont pas ceux du même kill (pire retard mesuré : 1,7 s, une ligne datée quand elle remonte). */
+    private val SAME_KILL = 2.5.seconds
+
+    /** Instants [montage] où le montage pose les kills, contre les instants exacts relevés. */
+    fun timing(exact: ExactKills, montage: List<Duration>): TimingScore =
+        match("montage", "exact", exact.kills.map { it.at }, montage, SAME_KILL).let { TimingScore(exact, it.hits, it.missed, it.falseAlarms) }
+
     /**
      * Compare les événements détectés à la vérité, détecteur par détecteur, pour chaque sorte relevée. Chaque vrai
      * événement ne compte qu'une détection et inversement : les paires sont formées de la plus proche à la plus

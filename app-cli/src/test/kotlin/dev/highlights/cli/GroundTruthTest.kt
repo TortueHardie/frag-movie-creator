@@ -99,6 +99,29 @@ class GroundTruthTest : FunSpec({
         scores[2].failures(truth.thresholds["killfeed"]?.get("kill")) shouldContainExactly listOf("rappel 0.00 < 0.50")
     }
 
+    test("calage : écart de chaque kill à son instant exact, part dans la tolérance, absents et sans icône") {
+        val exact = ExactKills(tolerance = 70.milliseconds, minWithin = 0.9, kills = listOf(10.0, 20.0, 30.0, 40.0).map { ExactKill(it.seconds) })
+        // 9,95 : à l'heure ; 20,25 : balle de la rafale d'après ; 30 : manqué ; 40,07 : juste dans la tolérance ; 55 : faux.
+        val t = TruthScoring.timing(exact, listOf(9.95.seconds, 20.25.seconds, 40.07.seconds, 55.seconds))
+        t.off shouldContainExactly listOf(20.seconds to 20.25.seconds)
+        t.missed shouldContainExactly listOf(30.seconds)
+        t.unknown shouldContainExactly listOf(55.seconds)
+        t.worst shouldBe 250.milliseconds
+        t.median shouldBe 70.milliseconds
+        t.within shouldBe 0.5
+        t.failures() shouldContainExactly listOf("0.50 des kills à 70 ms près < 0.90")
+        TruthScoring.timing(exact.copy(minWithin = 0.5), listOf(9.95.seconds, 20.25.seconds, 40.07.seconds)).failures().shouldBeEmpty()
+    }
+
+    test("instants exacts seuls : aucune sorte à relever ; ni sorte ni instant exact est refusé") {
+        val file = tempdir().toPath().resolve("partie.yaml")
+        val head = "capture: { name: a.mp4, sizeBytes: 1, duration: 10s }\nprofile: valorant\nkinds: []\n"
+        file.writeText(head + "exact: { kills: [{ at: 1m2.345s }] }\n")
+        GroundTruth.load(file).exact!!.kills.single().at shouldBe 62_345.milliseconds
+        file.writeText(head)
+        shouldThrow<ConfigException> { GroundTruth.load(file) }
+    }
+
     test("les fichiers de vérité du dépôt se lisent, triés, dans la durée de leur capture") {
         val dir = Path.of("..").toAbsolutePath().normalize().resolve("verite")
         val files = if (Files.isDirectory(dir)) Files.walk(dir).use { w -> w.filter { it.extension == "yaml" }.toList() } else emptyList()
@@ -108,6 +131,9 @@ class GroundTruthTest : FunSpec({
             (truth.validated != null || truth.note != null) shouldBe true
             truth.events.zipWithNext().forEach { (a, b) -> (a.at <= b.at) shouldBe true }
             truth.events.forEach { (it.at <= truth.capture.duration) shouldBe true }
+            val exact = truth.exact?.kills.orEmpty()
+            exact.zipWithNext().forEach { (a, b) -> (a.at < b.at) shouldBe true }
+            exact.forEach { (it.at <= truth.capture.duration) shouldBe true }
         }
     }
 })

@@ -1,0 +1,32 @@
+# Instants exacts des kills, relevés à l'image le 31/12/2026 pour contrôler le calage du montage (`exact`) : première image où
+# l'icône de kill apparaît sous le réticule (toutes les images à 60 img/s, carré de 140x160 autour de (1720, 1150) en
+# 3440x1440). Kills cherchés autour des lignes du killfeed que l'analyse avait trouvées : un kill qu'elle aurait manqué
+# n'est pas ici, d'où `kinds` vide (rien n'est relevé sans oubli).
+# Un vrai kill manque ici, vers 12m32s : son icône apparaît sous un flash, son instant ne se lit pas.
+# Pas des kills (aucune icône) : 19m48.5s résurrection d'un allié par le joueur, 28m38.9s Phoenix sous « Run it Back ».
+capture: { name: "VALORANT 2026-12-09 22-18-34.mp4", sizeBytes: 21792298087, duration: 2994.111s }
+profile: valorant
+validated: null
+note: "Partie entière ; 17 kills relevés."
+kinds: []
+exact:
+  tolerance: 70ms
+  minWithin: 1.0
+  kills:
+    - { at: "6m2.108s" }
+    - { at: "9m3.308s" }
+    - { at: "9m12.825s" }
+    - { at: "11m5.308s" }
+    - { at: "12m22.192s" }
+    - { at: "17m14.542s" }
+    - { at: "19m26.625s" }
+    - { at: "26m49.975s" }
+    - { at: "38m15.158s" }
+    - { at: "43m5.128s" }
+    - { at: "43m8.745s", note: "Moi > Veto ; daté 1,7 s trop tard, quand sa ligne remonte dans le killfeed" }
+    - { at: "45m42.144s" }
+    - { at: "45m43.428s" }
+    - { at: "45m45.478s" }
+    - { at: "46m9.228s" }
+    - { at: "47m53.111s" }
+    - { at: "48m2.328s" }

@@ -1,0 +1,15 @@
+# Instants exacts des kills, relevés à l'image le 31/12/2026 pour contrôler le calage du montage (`exact`) : première image où
+# l'icône de kill apparaît sous le réticule (toutes les images à 60 img/s, carré de 140x160 autour de (1720, 1150) en
+# 3440x1440). Kills cherchés autour des lignes du killfeed que l'analyse avait trouvées : un kill qu'elle aurait manqué
+# n'est pas ici, d'où `kinds` vide (rien n'est relevé sans oubli).
+capture: { name: "VALORANT 2026-12-26 22-59-26.mp4", sizeBytes: 802667917, duration: 330.584s }
+profile: valorant
+validated: null
+note: "Fin de partie, 3 kills."
+kinds: []
+exact:
+  tolerance: 70ms
+  kills:
+    - { at: "2m21.935s" }
+    - { at: "4m37.368s" }
+    - { at: "5m12.435s" }
