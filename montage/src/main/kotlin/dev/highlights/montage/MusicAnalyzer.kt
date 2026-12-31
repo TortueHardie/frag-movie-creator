@@ -243,7 +243,7 @@ data class MusicAnalysis(
 
 object MusicAnalyzer {
     /** À augmenter quand l'analyse change de calcul : les analyses gardées par [MusicLibrary] sont alors refaites. */
-    const val VERSION = 6
+    const val VERSION = 7
 
     /** Part de la durée du montage avant laquelle une drop doit tomber pour y compter, avec de quoi la suivre. */
     private const val REACH = 0.7
@@ -312,7 +312,7 @@ object MusicAnalyzer {
         val spec = melSpectrogram(samples)
         val onset = onsetEnvelope(spec)
         // Tempo sur une enveloppe plus lissée : les pics fins (~12 ms) rendent l'autocorrélation sensible à la quantification du lag.
-        val bpmEstimate = estimateTempo(smooth(onset, sigma = 3.0), FPS, bandEnvelopes(spec))
+        val bpmEstimate = threeForFour(attacks(spec), FPS, estimateTempo(smooth(onset, sigma = 3.0), FPS, bandEnvelopes(spec)))
         val beatFrames = trackBeats(onset, FPS * 60.0 / bpmEstimate)
         if (beatFrames.size < 8) throw HighlightsException(Message("error.music.noTempo", "name" to file.fileName.toString()))
 
@@ -795,6 +795,73 @@ object MusicAnalyzer {
         log.debug { "Octave à ${"%.1f".format(60.0 * fps / lag)} BPM : entre deux temps ${"%.2f".format(between)}, noire ${"%.2f".format(half)}" }
         return between <= HALVE_BETWEEN && half >= HALVE_BEAT
     }
+
+    /**
+     * Tempo lu quatre temps pour trois ? Un rythme syncopé (frappes à 3-3-2 doubles croches) a une autocorrélation forte
+     * à trois croches pointées : « DRIP » sort à 159 BPM pour 120, et rien de ce qui se cale sur un temps ne tombe alors
+     * sur la musique (montage du 31/12, kills posés à la main à côté). Une grille régulière à 3/4 du tempo lu prend dans
+     * ce cas plus de frappes que celle du tempo lu ([gridScore]), sur les attaques non lissées ([attacks] : lissées,
+     * « Snake Eyes » passait de 1,64 à 1,27). Mesuré sur 21 musiques : « Snake Eyes » 1,64 fois, « DRIP » 1,55, « You Are
+     * Not Invited » 1,22 ; ensuite « Menace » 0,97, « Time Is Ticking » 0,87, les autres 0,76 au plus :
+     * [THREE_FOR_FOUR] est entre les deux paquets.
+     */
+    internal fun threeForFour(onset: DoubleArray, fps: Double, bpm: Double): Double {
+        val (read, _) = gridScore(onset, fps, bpm) ?: return bpm
+        val (slower, tempo) = gridScore(onset, fps, bpm * 0.75) ?: return bpm
+        log.debug { "Grille à 3/4 de ${"%.1f".format(bpm)} BPM : ${"%.2f".format(slower / read)} fois celle du tempo lu" }
+        if (slower < THREE_FOR_FOUR * read) return bpm
+        log.info { "Tempo : ${"%.1f".format(bpm)} BPM lus quatre temps pour trois, ramenés à ${"%.1f".format(tempo)}" }
+        return tempo
+    }
+
+    /** Attaques toutes bandes, sans lissage : une frappe tient sur une ou deux trames. */
+    private fun attacks(spec: Spectrogram): DoubleArray {
+        val flux = DoubleArray(spec.frames)
+        for (t in 1 until spec.frames) for (k in 0 until MEL_BANDS) flux[t] += (spec.mel[t][k] - spec.mel[t - 1][k]).coerceAtLeast(0.0)
+        return normalize(flux)
+    }
+
+    /**
+     * Force moyenne des attaques sous la meilleure grille régulière proche de [bpm] ([GRID_SPREAD] de part et d'autre),
+     * cherchée par fenêtres de [GRID_WINDOW] s (un tempo joué dérive), et le tempo de cette grille (médiane des
+     * fenêtres) ; null si le morceau est plus court qu'une fenêtre ou sans attaque.
+     */
+    private fun gridScore(onset: DoubleArray, fps: Double, bpm: Double): Pair<Double, Double>? {
+        val window = (GRID_WINDOW * fps).toInt()
+        val reach = DoubleArray(onset.size) { maxOf(onset[it], onset[maxOf(0, it - 1)], onset[minOf(onset.lastIndex, it + 1)]) }
+        val scores = mutableListOf<Double>()
+        val tempos = mutableListOf<Double>()
+        for (from in 0..(onset.size - window) step window) {
+            val level = (from until from + window).sumOf { reach[it] } / window
+            if (level < 1e-9) continue
+            var best = 0.0
+            var tempo = bpm
+            for (step in -GRID_STEPS..GRID_STEPS) {
+                val tried = bpm * (1 + GRID_SPREAD * step / GRID_STEPS)
+                val period = 60.0 * fps / tried
+                val count = (window / period).toInt() - 1
+                if (count < 1) continue
+                for (phase in 0 until period.toInt()) {
+                    var acc = 0.0
+                    for (k in 0 until count) acc += reach[from + (phase + k * period).toInt()]
+                    if (acc / count > best) {
+                        best = acc / count
+                        tempo = tried
+                    }
+                }
+            }
+            scores += best / level
+            tempos += tempo
+        }
+        return if (scores.isEmpty()) null else scores.average() to tempos.sorted()[tempos.size / 2]
+    }
+
+    /** La grille à 3/4 du tempo lu prend au moins ce nombre de fois plus d'attaques : le tempo est ramené (voir [threeForFour]). */
+    private const val THREE_FOR_FOUR = 1.1
+
+    private const val GRID_WINDOW = 24.0
+    private const val GRID_SPREAD = 0.015
+    private const val GRID_STEPS = 15
 
     /** Tempo lu au-dessus duquel il peut être le double du vrai (voir [halvesTempo]). */
     private const val HALVE_ABOVE = 140.0

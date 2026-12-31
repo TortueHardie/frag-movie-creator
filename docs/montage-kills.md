@@ -439,9 +439,9 @@ groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus 
    dessous), avec le morceau entier au-dessus pour s'y déplacer. L'onde est en deux couleurs : les graves en foncé, pour
    voir la grosse caisse. Trois lignes : **Kills**, **Coupes**, **Vitrine** (passages sans kill). L'algorithme propose des
    repères au départ, tirés du placement automatique (pastilles foncées ; pleines une fois touchées). Pour les changer :
-   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu et **C** à chaque coupe voulue. La prise
-     remplace les kills (K) ou les coupes et transitions (C) qu'elle recouvre, du premier tapé au dernier ; le reste ne
-     bouge pas, et elle s'annule d'un coup. Les deux peuvent se taper dans la même écoute. À 50 % ou 75 %, le son
+   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu et **C** à chaque coupe voulue. K ajoute
+     des kills sans toucher à ceux qui sont là (taper sur un kill déjà posé le garde, sans doublon) ; C remplace les coupes et transitions que la prise recouvre, de la
+     première tapée à la dernière. Une prise s'annule d'un coup. Les deux peuvent se taper dans la même écoute. À 50 % ou 75 %, le son
      ralentit (plus grave) pour les passages rapides ;
    - **à la souris** : cliquer sur une ligne ajoute, glisser déplace, clic droit retire ; glisser sur la ligne Vitrine
      trace une plage (autant qu'on veut) ;
@@ -619,6 +619,18 @@ d'ouverture du plan habituel, mais ses kills tombent sur ces repères ; « Sur l
 - un morceau sans paroles n'a presque rien avant sa première drop ;
 - aucun kill proposé là où rien ne s'entend.
 
+Ces kills viennent en vagues plutôt qu'au même débit partout, comme dans les montages refaits à la main (« DRIP », 31/12) :
+
+- **calme** : quand la batterie portait la partie puis se tait 4 à 20 s, aucun kill jusqu'à son retour. Une intro de moins de
+  10 s sans batterie reste vide aussi ; une longue garde ses kills. Seulement si le calme fait moins d'un cinquième du
+  montage : dans un court, on ne verrait que lui ;
+- **rafale** : un kill par demi-temps pendant les quatre mesures qui montent vers un calme, puis pendant les deux premières
+  mesures de la drop. Elle ne prend que les kills en trop, une fois tous les autres repères servis : avec peu de kills, rien
+  ne change. Au-dessus de 150 BPM, un kill par temps.
+
+Sur « DRIP » avec les mêmes parties, 0:30 à 0:40,5 passe de 10 à 21 kills (29 dans le montage fait à la main) et le calme de
+0:41 à 0:56 de 14 à aucun.
+
 Les meilleurs kills vont aux repères les plus forts (drops, retours de la batterie, entrées, puis refrains, batterie…). Avec
 plus de repères que de kills, les plus faibles s'en vont d'abord, sans laisser de grand vide ; avant des claps, le calme cède
 presque tous ses kills aux claps. Plus de 5 secondes sans kill
@@ -769,6 +781,27 @@ Deux boucles synthétiques des tests (grosse caisse à chaque temps, charleston 
 (entre deux temps : 0,61 et 0,80). Une seule musique est ramenée : le critère tient sur un seul exemple, d'où des
 seuils loin des musiques gardées. Une musique rapide sans rien entre ses temps et à la noire très nette, une boucle de
 grosse caisse seule par exemple, serait ramenée à tort.
+
+### Musiques lues quatre temps pour trois
+
+Un rythme syncopé (frappes à 3-3-2) peut se lire à 4/3 de son tempo : « DRIP » de BABYMONSTER sortait à 159 BPM pour
+120. Le placement automatique tenait (il suit les frappes des pistes), mais « Caler sur » visait une grille fausse, et
+des kills posés à la main tombaient à côté de la musique (31/12). L'analyse compare donc deux grilles régulières, au
+tempo lu et à ses trois quarts, sur les attaques non lissées (`MusicAnalyzer.threeForFour`) ; si la seconde prend au
+moins 1,1 fois plus de frappes, elle est gardée. Mesuré sur les 21 musiques de `D:\Musique` :
+
+| Musique | Lu avant | Lu après | Grille à 3/4 / grille lue |
+|---|---|---|---|
+| Nightcore - Snake Eyes | 131,4 | **99,9** | 1,64 |
+| BABYMONSTER - DRIP | 158,8 | **120,7** | 1,55 |
+| MokuMoku - You Are Not Invited | 110,2 | **82,5** | 1,22 |
+| Apashe - Menace | 155,0 | 155,0 | 0,97 |
+| Time Is Ticking | 101,7 | 101,7 | 0,87 |
+| les 16 autres | | inchangé | 0,76 au plus |
+
+Le 120,7 de « DRIP » est la moyenne du morceau : les temps suivis sont à 120 pile, mais passent deux fois du temps au
+contretemps, ce qui en ajoute un. Les 53 kills posés à la main ce jour-là, recalés au demi-temps sur la nouvelle
+grille, tombent à 13 ms des frappes en moyenne (32 ms avant).
 
 Note du montage par défaut (WARDOGS, deux parties, ~10 kills), avant et après :
 

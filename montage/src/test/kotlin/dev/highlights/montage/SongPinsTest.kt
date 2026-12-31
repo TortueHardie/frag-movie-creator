@@ -144,6 +144,55 @@ class SongPinsTest : FunSpec({
         withClue("${map.pins.filter { at(it) > from }}") { (map.pins.count { it.reason == PinReason.VOICE && at(it) in from..from + 8 } >= 4) shouldBe true }
     }
 
+    /** Le même morceau, batterie muette de 28 s à 36 s et contretemps marqués avant ; [level] : volume de la batterie. */
+    fun broken(level: Double): SongPinMap {
+        val hats = Random(2)
+        val x = FloatArray(drums.size) { if (it / rate.toDouble() in 28.0 - 0.02..36.0 - 0.02) 0f else (drums[it] * level).toFloat() }
+        for (k in 40 until 56) {
+            val from = ((k * 0.5 + 0.25) * rate).toInt()
+            for (i in 0 until 600) x[from + i] += (level * 0.4 * (hats.nextDouble() * 2 - 1) * exp(-i / 150.0)).toFloat()
+        }
+        return SongPins.of(SongParts(parts.tracks + (SongPart.DRUMS to x)), music)
+    }
+
+    test("la batterie se tait puis revient : un passage calme, et une rafale par demi-temps qui monte vers lui") {
+        val m = broken(1.0)
+        withClue("${m.calms} ${m.bursts}") {
+            m.calms shouldHaveSize 1
+            (abs(m.calms.single().start / 1.seconds - 28) < 0.3) shouldBe true
+            (abs(m.calms.single().end / 1.seconds - 36) < 0.8) shouldBe true
+            val rise = m.bursts.first()
+            rise.toEnd shouldBe true
+            rise.pins.all { at(it) in 19.9..28.0 } shouldBe true
+            // Avec les repères de tous les jours, un kill par demi-temps.
+            val all = (rise.pins + m.pins).map(::at).filter { it in 21.0..27.9 }.sorted().zipWithNext { a, b -> b - a }
+            (all.average() < 0.35) shouldBe true
+            (all.min() > 0.15) shouldBe true
+        }
+    }
+
+    test("une batterie qui ne porte pas le morceau peut baisser sans faire un passage calme") {
+        broken(0.05).calms.shouldBeEmpty()
+    }
+
+    test("vagues : le calme se vide, les kills en trop vont à la rafale, au plus près du calme") {
+        fun pin(t: Double) = SongPin((t * 1000).toInt().milliseconds, PinReason.DRUMS, 0.5)
+        val pins = (0 until 60).map { pin(it.toDouble()) }
+        val burst = SongBurst((0 until 8).map { SongPin((22_500 + it * 1000).milliseconds, PinReason.BURST, 0.45) }, toEnd = true)
+        val m = SongPinMap(pins, emptyList(), emptyList(), listOf(SongCalm(30.seconds, 40.seconds)), listOf(burst))
+        fun waves(groups: Int, to: Int = 60) = SongIntents.waves(m, 0.seconds, to.seconds, groups)
+        // 50 repères hors du calme, 5 kills de plus : les cinq derniers de la rafale.
+        val five = waves(55)
+        five shouldHaveSize 55
+        five.none { at(it) in 30.0..39.8 } shouldBe true
+        five.filter { it.reason == PinReason.BURST } shouldBe burst.pins.takeLast(5)
+        // Pas assez de kills en trop : pas de rafale, et les repères de tous les jours seulement.
+        waves(52).none { it.reason == PinReason.BURST } shouldBe true
+        waves(20).none { it.reason == PinReason.BURST } shouldBe true
+        // Dans un montage court, dix secondes sans kill seraient presque tout ce qu'on voit.
+        waves(100, to = 41).any { at(it) in 31.0..39.0 } shouldBe true
+    }
+
     test("trop de repères pour les kills : les plus forts restent, les autres restent répartis") {
         val pins = List(20) { SongPin((it * 500).milliseconds, PinReason.DRUMS, 0.5) } + SongPin(4250.milliseconds, PinReason.DROP, 1.0)
         val kept = SongIntents.thin(pins, 6)

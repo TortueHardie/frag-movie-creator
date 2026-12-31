@@ -1,6 +1,7 @@
 package dev.highlights.montage
 
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -26,6 +27,12 @@ object SongIntents {
      * « BACK2BACK » pris depuis son début avec 8 kills (un seul repère : le passage s'arrête avant la drop).
      */
     private const val ENOUGH = 0.5
+
+    /** Un passage calme reste sans kill s'il ne prend pas plus que cette part du montage : dans un court, on ne verrait que lui. */
+    private const val CALM_SHARE = 0.2
+
+    /** En dessous, une rafale n'en est pas une. */
+    private const val MIN_BURST = 4
 
     /** Essais de [plan] pour donner une place à chaque kill. */
     private const val TRIES = 3
@@ -77,7 +84,7 @@ object SongIntents {
         val from = music.beatTime(auto.clips.first { !it.showcase }.slot.startBeat)
         // Le dernier kill garde sa fin dans le passage.
         val to = music.beatTime(auto.endBeat) - music.beatPeriod * KillLayout.TAIL_BEATS
-        val pins = thin(map.pins.filter { it.at in from..to }, groups, from)
+        val pins = waves(map, from, to, groups)
         if (pins.size <= auto.clips.count { !it.showcase } * ENOUGH) return null
         var id = 1
         val kills = pins.map { IntentMark(id++, IntentKind.KILL, it.at, strength = it.strength) }
@@ -90,6 +97,26 @@ object SongIntents {
         val gaps = edges.zipWithNext().filter { (a, b) -> b - a > FILL_AFTER }.map { (a, b) -> IntentRange(a, b) }
         return MusicIntents((kills + slows + transitions).sortedBy { it.at }, joined(base.showcases + gaps), ExtraMarks.EMPTY)
     }
+
+    /**
+     * Les repères de [from] à [to], pour [groups] groupes de kills. Des vagues plutôt qu'un débit égal (« DRIP », 31/12) : les
+     * calmes se vident, et les kills qui restent une fois tous les autres repères servis vont aux rafales. Sans kills en
+     * trop, pas de rafale : les morceaux déjà jugés avec peu de kills gardent leurs repères.
+     */
+    internal fun waves(map: SongPinMap, from: Duration, to: Duration, groups: Int): List<SongPin> {
+        val calms = map.calms.filter { it.end > from && it.start < to && minOf(it.end, to) - maxOf(it.start, from) <= (to - from) * CALM_SHARE }
+        fun open(p: SongPin) = p.at in from..to && calms.none { p.at >= it.start - EDGE && p.at < it.end - EDGE }
+        val pins = thin(map.pins.filter(::open), groups, from).toMutableList()
+        for (burst in map.bursts) {
+            val free = burst.pins.filter { p -> open(p) && pins.none { (it.at - p.at).absoluteValue < EDGE } }
+            val spare = minOf(groups - pins.size, free.size)
+            if (spare >= MIN_BURST) pins += if (burst.toEnd) free.takeLast(spare) else free.take(spare)
+        }
+        return pins.sortedBy { it.at }
+    }
+
+    /** Marge d'un instant à l'autre : un repère posé sur la frappe qui ouvre ou ferme un passage. */
+    private val EDGE = 100.milliseconds
 
     /**
      * Au plus [count] repères : on retire d'abord les plus faibles, et parmi eux ceux qui laissent le moins de vide, pour

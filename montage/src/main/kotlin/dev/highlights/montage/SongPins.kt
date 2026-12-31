@@ -17,7 +17,7 @@ private val log = KotlinLogging.logger {}
 enum class SongLead { DRUMS, CLAPS, VOICE, MELODY, NONE }
 
 /** Pourquoi un kill est proposé là. */
-enum class PinReason { DROP, BEAT_IN, MOMENT, DRUMS, CLAP, VOICE, MELODY }
+enum class PinReason { DROP, BEAT_IN, MOMENT, DRUMS, CLAP, VOICE, MELODY, BURST }
 
 /** Un kill proposé à [at] (instant du morceau) ; [strength] (0..1) : les meilleurs kills vont aux plus forts. */
 data class SongPin(val at: Duration, val reason: PinReason, val strength: Double)
@@ -25,8 +25,23 @@ data class SongPin(val at: Duration, val reason: PinReason, val strength: Double
 /** Partie du morceau : le son qui la mène. */
 data class SongStretch(val start: Duration, val end: Duration, val lead: SongLead)
 
-/** Les kills proposés d'un morceau écouté piste par piste ([SongPins.of]), ses drops et ce qui mène chaque partie. */
-data class SongPinMap(val pins: List<SongPin>, val drops: List<Duration>, val stretches: List<SongStretch>)
+/** Passage calme : la batterie s'est tue, ou n'est pas encore entrée. Sans kill quand le montage est assez long ([SongIntents]). */
+data class SongCalm(val start: Duration, val end: Duration)
+
+/** Rafale possible : un kill par demi-temps, en plus des [SongPinMap.pins]. [toEnd] : elle monte vers sa fin (sinon elle part de son début). */
+data class SongBurst(val pins: List<SongPin>, val toEnd: Boolean)
+
+/**
+ * Les kills proposés d'un morceau écouté piste par piste ([SongPins.of]), ses drops, ce qui mène chaque partie, et de quoi
+ * faire des vagues : [calms] et [bursts], la première rafale à remplir d'abord.
+ */
+data class SongPinMap(
+    val pins: List<SongPin>,
+    val drops: List<Duration>,
+    val stretches: List<SongStretch>,
+    val calms: List<SongCalm> = emptyList(),
+    val bursts: List<SongBurst> = emptyList(),
+)
 
 /**
  * Où un kill a du sens dans un morceau, et combien il en faut. Règles jugées à l'écoute par l'utilisateur (30/12, réglées
@@ -37,6 +52,8 @@ data class SongPinMap(val pins: List<SongPin>, val drops: List<Duration>, val st
  *   morceau rapide n'en demande pas plus) ;
  * - un morceau sans paroles n'a presque rien avant sa première drop ;
  * - jamais de kill proposé là où rien ne s'entend.
+ *
+ * S'y ajoutent les vagues ([SongCalm], [SongBurst]), tirées de ce que l'utilisateur a refait à la main (31/12).
  */
 class SongPins private constructor(private val parts: SongParts, private val heard: SongMoments, private val music: MusicAnalysis) {
     companion object {
@@ -47,6 +64,26 @@ class SongPins private constructor(private val parts: SongParts, private val hea
 
         /** Force d'un repère d'avant les claps : possible, mais le premier à céder sa place quand les kills manquent. */
         const val OPTIONAL = 0.15
+
+        /** Chute de la batterie, en dB face aux seize temps d'avant, qui ouvre un passage calme ; il finit à [BACK] dB de ce niveau. */
+        private const val FALL = 6.0
+        private const val BACK = 3.0
+
+        /** La batterie porte une partie quand elle est à moins de tant de dB de la piste la plus forte. */
+        private const val LEADS = 8.0
+
+        /** Durée d'un passage calme : plus court, une coupure ; plus long, une vraie partie du morceau. */
+        private val CALM = 4.0..20.0
+
+        /** Une intro calme plus courte reste sans kill (« DRIP », 6 s) ; une longue a les siens (« Rome Is Burning », « Bleed It Out »). */
+        private const val SHORT_INTRO = 10.0
+
+        /** Temps d'une rafale : quatre mesures avant un calme, deux après la première drop. */
+        private const val RISE_BEATS = 16
+        private const val DROP_BEATS = 8
+
+        /** Écart minimal entre deux kills d'une rafale, en secondes : un morceau rapide garde un kill par temps. */
+        private const val BURST_GAP = 0.2
 
         fun of(parts: SongParts, music: MusicAnalysis, title: Set<String> = SongMoments.titleWords(music.file.fileName.toString().substringBeforeLast('.'))): SongPinMap =
             SongPins(parts, SongMoments.of(parts, music, title), music).place()
@@ -204,9 +241,72 @@ class SongPins private constructor(private val parts: SongParts, private val hea
                 p.hits.filter { abs(it.at - t) < 0.11 }.maxByOrNull { it.strength }?.let { put(it.at, PinReason.VOICE, if (p.optional) OPTIONAL else 0.5, 0.75 * per * every) }
             }
         }
-        val result = SongPinMap(kills.sortedBy { it.at }, drops.map { it.seconds }, stretches.map { SongStretch(it.a.seconds, it.z.seconds, it.lead) })
+        val breaks = breaks(drops)
+        val calms = listOfNotNull(quietIntro(drops)) + breaks
+        // La rafale qui monte vers un calme d'abord, celle de la première drop avec ce qui reste.
+        val bursts = breaks.map { burst(it.start - RISE_BEATS * per, it.start, toEnd = true) } +
+            listOfNotNull(drops.firstOrNull()?.let { burst(it, it + DROP_BEATS * per, toEnd = false) })
+        val result = SongPinMap(
+            kills.sortedBy { it.at }, drops.map { it.seconds }, stretches.map { SongStretch(it.a.seconds, it.z.seconds, it.lead) },
+            calms.map { SongCalm(it.start.seconds, it.endInclusive.seconds) }, bursts.filter { it.pins.isNotEmpty() },
+        )
         log.info { "Repères de ${music.file.fileName} : ${result.pins.size}, drops ${result.drops}, ${result.stretches.joinToString(" ") { "${it.lead.name.lowercase()}@${it.start}" }}" }
+        log.info { "Vagues : calmes ${result.calms.joinToString(" ") { "${it.start}..${it.end}" }}, rafales ${result.bursts.joinToString(" ") { "${it.pins.first().at}..${it.pins.last().at} (${it.pins.size})" }}" }
         return result
+    }
+
+    /**
+     * Les moments où la batterie se tait après une partie pleine, jusqu'à son retour (« DRIP » 0:41 à 0:56, d'où l'utilisateur
+     * a retiré tous les kills le 31/12). Jugés face à ce qui précède et non au plus fort du morceau, et seulement si la batterie
+     * portait cette partie : celle de « Bleed It Out » est basse partout, et il y garde ses kills quand elle baisse encore. Un calme qui ne revient pas est une fin, pas une pause.
+     */
+    private fun breaks(drops: List<Double>): List<ClosedFloatingPointRange<Double>> {
+        val drum = DoubleArray(b.size) { level(SongPart.DRUMS, b[it], b[it] + per) }
+        fun middle(from: Int, to: Int) = SongSignal.quantile(drum.copyOfRange(from, min(to, drum.size)), 0.5)
+        val out = mutableListOf<ClosedFloatingPointRange<Double>>()
+        var i = 16
+        while (i < b.size - 8) {
+            val full = middle(i - 16, i)
+            val leads = full >= SongPart.entries.filter { it != SongPart.DRUMS }.maxOf { level(it, b[i - 16], b[i]) } - LEADS
+            if (!leads || drum[i] > full - FALL || middle(i, i + 8) > full - FALL) {
+                i++
+                continue
+            }
+            val back = (i + 4 until b.size - 8).firstOrNull { drum[it] >= full - BACK && middle(it, it + 8) >= full - BACK } ?: break
+            val end = drops.firstOrNull { abs(it - b[back]) < 1.5 * per } ?: b[back]
+            if (end - b[i] in CALM) out += b[i]..end
+            i = max(back, i + 16)
+        }
+        return out
+    }
+
+    /** L'intro courte d'avant la première drop, si la batterie n'y est pas encore. */
+    private fun quietIntro(drops: List<Double>): ClosedFloatingPointRange<Double>? {
+        val drop = drops.firstOrNull()?.takeIf { it in 2.0..SHORT_INTRO } ?: return null
+        return (0.0..drop).takeIf { level(SongPart.DRUMS, 0.0, drop - per) <= level(SongPart.DRUMS, drop, drop + 8 * per) - FALL }
+    }
+
+    /**
+     * Un repère par demi-temps entre [a] et [z], posé sur l'attaque la plus proche, quelle que soit la piste ; sans attaque, le
+     * temps lui-même mais pas le contretemps. Vu sur les deux rafales posées à la main (« Bleed It Out » le 29/12, « DRIP » le
+     * 31/12) : un kill par demi-temps pendant sept secondes.
+     */
+    private fun burst(a: Double, z: Double, toEnd: Boolean): SongBurst {
+        val heard = SongPart.entries.flatMap { onsets(it, max(0.0, a - 1), z + 1, if (it == SongPart.BASS) 30.0 else 80.0, 8000.0) }.map { it.at }.sorted()
+        val half = per / 2 >= BURST_GAP
+        val gap = if (half) per / 2 else per
+        val pins = mutableListOf<SongPin>()
+        for (i in 0 until b.lastIndex) {
+            for (t in listOfNotNull(b[i], ((b[i] + b[i + 1]) / 2).takeIf { half })) {
+                if (t < a - 0.05 || t >= z - 0.05) continue
+                val near = heard.minByOrNull { abs(it - t) }?.takeIf { abs(it - t) <= 0.06 }
+                val at = near ?: t.takeIf { t == b[i] } ?: continue
+                val last = pins.lastOrNull()?.let { it.at / 1.seconds } ?: -1.0
+                if (at - last < 0.7 * gap || taken.any { abs(it - at) < 0.7 * gap }) continue
+                pins += SongPin((at * 1e6).toLong().microseconds, PinReason.BURST, 0.45)
+            }
+        }
+        return SongBurst(pins, toEnd)
     }
 
     /** Le son qui mène chaque section, dont le début se pose sur l'entrée ou l'impact tout proche. */
