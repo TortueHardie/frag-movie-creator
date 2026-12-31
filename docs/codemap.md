@@ -263,6 +263,8 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
 - `CameraMotion.kt` : `CameraMotion.measure` (rotation de la caméra sur chaque plan, décodage 256 px, `FlickMeter.motions`) → `MotionTrack` ; `VectorBlur.sigmas/sourceAt/filters` (flou orienté `gblur@vbN` piloté par `sendcmd`) ; mesuré dans `KillMontageExporter` en même temps que la pré-découpe, passé par `MontageRenderRequest.motion`.
 - `SourceFrames.kt` : `SourceFrames.read` (plusieurs `FrameZoneSpec` d'une portion de source en un décodage : `split` + `pad` + `vstack`, mêmes octets que zone par zone), `PARALLELISM` (4 décodages courts à la fois, mesuré sur de vraies soirées).
 - `InspectionCache.kt` : inspections gardées d'un montage à l'autre (`<workDir>/cache/kills`, un `.json.gz` par capture, oublié si taille/date changent) : `kill/putKill` (KillInspector), `aim/putAim` (MatchCutter, poses en doubles bruts), clés = tout ce dont la mesure dépend ; `VERSION` à incrémenter si KillInspector ou MatchCutter changent.
+- `MontageCheck.kt` : contrôle d'une vidéo rendue (`check(video, fps, List<ExpectedKill>)` → `ShownKill(similarity, offset, approach, aftermath ; hidden, off)`, `picture`) ;
+  `PictureMatch` : corrélation de carrés gris 48x48 du centre, 9 zooms x 25 décalages, `SAME` 0,90. Test `MontageCheckIT`.
 - `PictureInspector.kt` : ennemi visible au kill (`MontageSettings.picture: KillPicture`, `KillTraits.view` 0..1, `outline` pondéré par `weights` autour du réticule, image la plus parlante, `view`), appelé après `KillInspector` + `split` ; rang par `KillGrouping.style`
   (`KillStyle.pictureBonus`) ; `lasting` met à zéro un rouge vu dans une ou deux images sur cinq (flamme, fumée) ; `withoutHidden` écarte les groupes à zéro s'il en reste `dropHiddenAbove` (jamais `kept`/`marked`, ni avec `onlyKills`, `layout`, `intents`) ; gardé dans `InspectionCache` (`picture/putPicture`). Tests `PictureInspectorTest`.
 - `ClipTones.kt` : couleurs par plan (`grades` : image au kill sur la capture d'origine (`Look`), `adapt(ColorBoost, Tone)` (`ColorBoost.adapt`), puis `match` (`ColorBoost.match` 0,8) : lumière (`gamma`) et saturation vers celles des voisins à ±3 plans (`NEAR`), par bissection sur `level`, qui refait `vibrance` et `eq`) → `MontageRenderRequest.colors`. Test `ClipTonesTest`. `MusicLevel.kt` : niveau de la musique avant mixage (`audio.levelMusic`).
@@ -403,6 +405,10 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
   proches d'abord, `DetectorScore` précision/rappel null si incalculables) ; `VeriteCommand.kt` (`app verite [VERITE…] --videos DIR | --sessions DIR -o`,
   réanalyse avec `outputDir` = `-o` pour ne pas toucher la bibliothèque, code 1 sous un seuil, `verite-rapport.json`) ; tâche Gradle
   `:app-cli:verite -Pverite="--videos D:\Vidéo"`. Fichiers de vérité : `verite/<jeu>/*.yaml` (vidéos hors dépôt), lus par `GroundTruthTest`.
+  `exact: ExactKills(tolerance, minWithin, kills)` : instants à l'image près (icône de kill) → `TruthScoring.timing` → `TimingScore(placed, missed, unknown ; off, within)`,
+  contre `HighlightPipeline.killMoments(session)` (`MontageJobs.killMoments` : `KillGrouping.groups` + `KillInspector`, sans calages appris).
+- `ControleCommand.kt` (`app controle RAPPORT [--tolerance MS --verite DIR -o DIR]`) : vidéo rendue relue par `HighlightPipeline.checkMontage` → `MontageCheck` ;
+  kills cachés, décalés, ou calés sur la mauvaise balle (instants `exact`) ; images montage | capture ; code 1 si défaut, 2 si illisible.
 - Logs : `~/.highlights/logs/highlights.log` (logback.xml).
 
 ### app-ui (`dev.highlights.ui`)

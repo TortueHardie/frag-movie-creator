@@ -1,0 +1,50 @@
+# Instants exacts des kills, relevés à l'image le 31/12/2026 pour contrôler le calage du montage (`exact`) : première image où
+# l'icône de kill apparaît sous le réticule (toutes les images à 60 img/s, carré de 140x160 autour de (1720, 1150) en
+# 3440x1440). Kills cherchés autour des lignes du killfeed que l'analyse avait trouvées : un kill qu'elle aurait manqué
+# n'est pas ici, d'où `kinds` vide (rien n'est relevé sans oubli).
+# Kill juste après un autre : l'icône est déjà là, elle se brouille une image puis repart (les deux derniers à 0,05 s d'écart).
+capture: { name: "VALORANT 2026-12-29 22-23-10.mp4", sizeBytes: 9876061805, duration: 3982.248s }
+profile: valorant
+validated: null
+note: "Partie entière, 35 kills."
+kinds: []
+exact:
+  tolerance: 70ms
+  # État mesuré en 1.14.1 : 33 kills sur 35 (8m56.382s et 59m54.915s décalés). Remonter à 1.0 une fois corrigé.
+  minWithin: 0.94
+  kills:
+    - { at: "5m39.748s" }
+    - { at: "5m45.632s" }
+    - { at: "5m48.665s" }
+    - { at: "7m9.699s" }
+    - { at: "8m56.382s", note: "daté 1,35 s trop tard en 1.14.1" }
+    - { at: "9m7.915s" }
+    - { at: "20m13.432s" }
+    - { at: "20m30.965s" }
+    - { at: "20m44.965s" }
+    - { at: "21m41.799s" }
+    - { at: "24m38.765s" }
+    - { at: "27m40.715s", note: "sous un flash : à 2 images près ; ligne datée 0,9 s trop tard avant la 1.14.1" }
+    - { at: "32m9.682s" }
+    - { at: "33m52.299s" }
+    - { at: "34m3.915s" }
+    - { at: "35m42.148s" }
+    - { at: "36m53.382s" }
+    - { at: "36m58.532s" }
+    - { at: "38m36.749s" }
+    - { at: "39m18.048s" }
+    - { at: "39m24.665s" }
+    - { at: "39m28.015s" }
+    - { at: "40m47.682s" }
+    - { at: "45m24.099s" }
+    - { at: "47m5.415s" }
+    - { at: "53m12.432s" }
+    - { at: "53m14.315s" }
+    - { at: "53m16.065s" }
+    - { at: "57m7.499s" }
+    - { at: "57m52.499s" }
+    - { at: "59m54.682s" }
+    - { at: "59m54.915s", note: "2e kill à la capacité, 0,23 s après le premier : posé sur lui en 1.14.1" }
+    - { at: "59m55.682s" }
+    - { at: "66m2.365s" }
+    - { at: "66m2.415s" }

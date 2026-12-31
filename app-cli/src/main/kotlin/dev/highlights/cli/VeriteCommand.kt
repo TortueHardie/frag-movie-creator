@@ -28,6 +28,7 @@ import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 import kotlin.io.path.writeText
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import java.util.Locale
 
@@ -65,11 +66,14 @@ class VeriteCommand : PipelineCommand("verite") {
             if (truth.validated == null) echo("  Attention : vérité non validée par l'utilisateur", err = true)
             val session = execute { sessionFor(truth, config) }
             val scores = TruthScoring.score(truth, session.timeline.events)
-            printScores(truth, scores)
-            CaptureResult(file, truth, session.createdAt, scores)
+            if (truth.kinds.isNotEmpty()) printScores(truth, scores)
+            val timing = truth.exact?.let { TruthScoring.timing(it, execute { Pipelines.create(config).killMoments(session) }) }
+            timing?.let(::printTiming)
+            CaptureResult(file, truth, session.createdAt, scores, timing)
         }
         val failures = results.flatMap { r ->
-            r.scores.flatMap { s -> s.failures(r.truth.thresholds[s.detector]?.get(s.kind)).map { "${r.truth.capture.name} ${s.detector}/${s.kind} : $it" } }
+            r.scores.flatMap { s -> s.failures(r.truth.thresholds[s.detector]?.get(s.kind)).map { "${r.truth.capture.name} ${s.detector}/${s.kind} : $it" } } +
+                r.timing?.failures().orEmpty().map { "${r.truth.capture.name} calage : $it" }
         }
         val report = outDir.resolve("verite-rapport.json")
         outDir.createDirectories()
@@ -162,9 +166,23 @@ class VeriteCommand : PipelineCommand("verite") {
         }
     }
 
+    private fun printTiming(t: TimingScore) {
+        val verdict = if (t.failures().isEmpty()) "OK" else "ÉCHEC"
+        echo(
+            "  calage des kills : %d/%d à %d ms près, écart médian %s, pire %s  %s (>= %.2f)".format(
+                Locale.ROOT, t.placed.size - t.off.size, t.placed.size + t.missed.size, t.exact.tolerance.inWholeMilliseconds, signed(t.median), signed(t.worst), verdict, t.exact.minWithin,
+            ),
+        )
+        if (t.off.isNotEmpty()) echo("      décalés : ${t.off.joinToString { (real, at) -> "${real.toTimecode()} (${signed(at - real)})" }}")
+        if (t.missed.isNotEmpty()) echo("      absents du montage : ${t.missed.joinToString { it.toTimecode() }}")
+        if (t.unknown.isNotEmpty()) echo("      sans icône relevée : ${t.unknown.joinToString { it.toTimecode() }}")
+    }
+
+    private fun signed(d: Duration?) = d?.let { "%+d ms".format(it.inWholeMilliseconds) } ?: "-"
+
     private fun ratio(v: Double?) = v?.let { "%.2f".format(Locale.ROOT, it) } ?: "-"
 
-    private class CaptureResult(val file: Path, val truth: GroundTruth, val analyzedAt: Instant, val scores: List<DetectorScore>)
+    private class CaptureResult(val file: Path, val truth: GroundTruth, val analyzedAt: Instant, val scores: List<DetectorScore>, val timing: TimingScore?)
 
     @Serializable
     private data class VeriteReport(val generatedAt: String, val captures: List<CaptureReport>, val failures: List<String>) {
@@ -180,6 +198,12 @@ class VeriteCommand : PipelineCommand("verite") {
                                 s.missed.map { it.toTimecode() }, s.falseAlarms.map { it.toTimecode() },
                             )
                         },
+                        r.timing?.let { t ->
+                            TimingReport(
+                                t.exact.tolerance.inWholeMilliseconds, t.within, t.median?.inWholeMilliseconds, t.worst?.inWholeMilliseconds,
+                                t.off.map { it.first.toTimecode() }, t.missed.map { it.toTimecode() }, t.unknown.map { it.toTimecode() },
+                            )
+                        },
                     )
                 },
                 failures,
@@ -188,7 +212,13 @@ class VeriteCommand : PipelineCommand("verite") {
     }
 
     @Serializable
-    private data class CaptureReport(val capture: String, val truthFile: String, val analyzedAt: String, val validated: String?, val scores: List<ScoreReport>)
+    private data class CaptureReport(val capture: String, val truthFile: String, val analyzedAt: String, val validated: String?, val scores: List<ScoreReport>, val timing: TimingReport? = null)
+
+    @Serializable
+    private data class TimingReport(
+        val toleranceMs: Long, val within: Double, val medianMs: Long?, val worstMs: Long?,
+        val offAt: List<String>, val missedAt: List<String>, val unknownAt: List<String>,
+    )
 
     @Serializable
     private data class ScoreReport(
