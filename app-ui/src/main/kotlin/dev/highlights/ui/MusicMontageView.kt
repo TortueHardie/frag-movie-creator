@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.highlights.core.i18n.I18n
 import dev.highlights.core.i18n.tr
+import dev.highlights.montage.DrumHits
+import dev.highlights.montage.DrumHit
 import dev.highlights.montage.ExtraMarks
 import dev.highlights.montage.IntentKind
 import dev.highlights.montage.IntentLayout
@@ -68,8 +70,11 @@ enum class EditorStep { KILLS, CLIPS }
  */
 enum class EditorMove { MARK, SHOWCASE, SHOWCASE_START, SHOWCASE_END, DROP, KILL }
 
-/** Sur quoi tombent une frappe, un clic ou un glisser : le temps, sa moitié, son quart, ou rien ([division] 0). */
-enum class EditorSnap(val division: Int) { BEAT(1), HALF(2), QUARTER(4), FREE(0) }
+/**
+ * Sur quoi tombent une frappe, un clic ou un glisser : la batterie entendue ([DrumHits] ; le temps si le morceau n'est pas
+ * séparé), le temps, sa moitié, son quart, ou rien ([division] 0).
+ */
+enum class EditorSnap(val division: Int) { DRUMS(1), BEAT(1), HALF(2), QUARTER(4), FREE(0) }
 
 /** Prise en cours (« Kill ici » ou « Coupe ici » pendant l'écoute) : du premier repère tapé au dernier ; les coupes qu'elle recouvre sont remplacées, les kills restent. */
 data class EditorTake(val from: Duration, val to: Duration)
@@ -93,13 +98,15 @@ data class MusicEditorUi(
     val wave: SongWave = SongWave.NONE,
     val beats: List<Duration> = emptyList(),
     val notes: List<Duration> = emptyList(),
+    /** Frappes de batterie du morceau séparé ; vide avant. */
+    val hits: List<DrumHit> = emptyList(),
     val sections: List<SongSection> = emptyList(),
     val span: Duration = DEFAULT_SPAN,
     val playing: Boolean = false,
     val playhead: Duration? = null,
     /** Vitesse d'écoute (0,5 à 1), pour taper les passages rapides. */
     val speed: Double = 1.0,
-    val snap: EditorSnap = EditorSnap.BEAT,
+    val snap: EditorSnap = EditorSnap.DRUMS,
     /** Kills tapés dans la même écoute : ils s'annulent d'un coup. */
     val take: EditorTake? = null,
     /** Prise des coupes, à part : taper K et C dans la même écoute ne coupe ni l'une ni l'autre. */
@@ -168,9 +175,11 @@ data class MusicEditorUi(
     /**
      * Instant calé pour un repère : le trait de la grille, puis la frappe entendue à cet endroit quand il y en a une
      * ([notes], à [NOTE_REACH]) : le kill tombe sur le son, pas sur une grille un peu à côté. [free] (Alt) : tel quel.
+     * Calé sur la batterie : la frappe visée, ou l'instant même s'il n'y en a pas à portée. [tapped] : tapé à l'écoute.
      */
-    fun snapped(at: Duration, free: Boolean = false): Duration {
+    fun snapped(at: Duration, free: Boolean = false, tapped: Boolean = false): Duration {
         if (free || snap == EditorSnap.FREE) return at
+        if (snap == EditorSnap.DRUMS && hits.isNotEmpty()) return DrumHits.nearest(hits, at, tapped, speed)?.at ?: at
         val line = gridAt(at, snap.division)
         if (notes.isEmpty()) return line
         val i = notes.binarySearch(line).let { if (it >= 0) it else -it - 1 }
@@ -223,6 +232,10 @@ internal class MusicEditorController(
     private var job: Job? = null
     private var follow: Job? = null
     private var pcm: MusicPcm? = null
+
+    /** Morceau analysé de l'éditeur ouvert, et la lecture de sa batterie. */
+    private var song: MusicAnalysis? = null
+    private var listening: Job? = null
     private val playback = DropPlayback(sinks)
 
     private val editor: MusicEditorUi? get() = state.value.montage?.editor
@@ -239,6 +252,8 @@ internal class MusicEditorController(
         redo.clear()
         floor = 0
         seen = null
+        listening?.cancel()
+        song = null
         // 3a : on repart du placement automatique, ou des repères déjà posés (rouverture).
         state.update { s -> s.copy(montage = s.montage?.copy(editor = MusicEditorUi(), plan = s.montage.plan ?: MontagePlanState())) }
         replan()
@@ -251,11 +266,30 @@ internal class MusicEditorController(
                 val wave = withContext(Dispatchers.Default) { tool.pcm.bands() }
                 load(tool.pcm)
                 update { e -> e.copy(loading = false, duration = tool.pcm.duration, wave = wave, error = null).withSong(analysis) }
+                song = analysis
+                hearDrums()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 update { it.copy(loading = false, error = e.localizedMessage ?: e.toString()) }
             }
+        }
+    }
+
+    /** Frappes de batterie, dès que le morceau est lu et séparé (la première fois, le plan le sépare : voir [planned]). */
+    private fun hearDrums() {
+        val analysis = song ?: return
+        val p = pipeline() ?: return
+        if (editor?.hits?.isEmpty() != true || listening?.isActive == true) return
+        listening = scope.launch {
+            val hits = try {
+                withContext(Dispatchers.IO) { p.songHits(analysis) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (song === analysis) update { it.copy(hits = hits) }
         }
     }
 
@@ -272,6 +306,7 @@ internal class MusicEditorController(
                 playhead = it.playhead ?: v.musicStart,
             )
         }
+        hearDrums()
         catchUp()
     }
 
@@ -481,12 +516,12 @@ internal class MusicEditorController(
         val intents = e.intents ?: return
         if (e.step != EditorStep.KILLS) return
         val now = position
-        val at = e.snapped(now ?: e.playhead ?: return)
+        val at = e.snapped(now ?: e.playhead ?: return, tapped = now != null)
         val period = if (e.beats.size < 2) 500.milliseconds else (e.beats.last() - e.beats.first()) / (e.beats.size - 1)
         val current = if (kind.takesKill) e.take else e.cutTake
         val take = current?.takeIf { now != null && at >= it.to && at - it.to <= period * TAKE_GAP_BEATS }
         if (take != null && at - take.to <= SAME) return
-        val near = if (e.snap == EditorSnap.BEAT || e.snap == EditorSnap.HALF) period / 4 else period / 8
+        val near = if (e.snap == EditorSnap.BEAT || e.snap == EditorSnap.HALF || (e.snap == EditorSnap.DRUMS && e.hits.isEmpty())) period / 4 else period / 8
         val here = if (kind.takesKill) intents.killMarks.minByOrNull { (it.at - at).absoluteValue }?.takeIf { (it.at - at).absoluteValue < near } else null
         if (here?.byHand == true) {
             if (now == null) select(markKey(here.id))
@@ -634,7 +669,10 @@ internal class MusicEditorController(
         val i = e.beats.indexOfFirst { it > at }
         val period = if (i > 0) e.beats[i] - e.beats[i - 1] else 500.milliseconds
         val step = if (e.snap == EditorSnap.FREE) FREE_STEP else period / e.snap.division
-        val to = (at + step * direction).inWholeMicroseconds / 1e6
+        // Calé sur la batterie : la frappe suivante ou précédente, pour un kill.
+        val hit = if (e.snap != EditorSnap.DRUMS || mark?.kind?.takesKill != true) null
+        else if (direction > 0) e.hits.firstOrNull { it.at > at + SAME } else e.hits.lastOrNull { it.at < at - SAME }
+        val to = (hit?.at ?: (at + step * direction)).inWholeMicroseconds / 1e6
         if (mark != null) move(EditorMove.MARK, "${mark.id}", to, free = false)
         else move(EditorMove.SHOWCASE, "${range!!.first}", to, free = false)
     }

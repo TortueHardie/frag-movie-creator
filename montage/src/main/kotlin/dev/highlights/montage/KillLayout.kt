@@ -149,7 +149,9 @@ object KillLayout {
                 // Ralenti : à ses repères seulement (repères posés) ; sinon comme le planificateur le permet.
                 val wantsSlow = intents == null || slows.any { it >= from && it < to }
                 val own = if (intents != null && wantsSlow) settings.copy(slowMotion = settings.slowMotion.copy(enabled = true)) else settings
-                clips += ClipBuilder.clipFor(CutSlot(start, end, section, drop) to g, grid, own, minLeadBeats = 0, minTailBeats = 1, allowSlow = wantsSlow)
+                // Son approche est déjà dans le plan ([extra]) : avancer encore la coupe de [CutSettings.minLead], comme pour un
+                // plan d'un temps du placement automatique, recouvrait le plan d'avant et son kill (« DRIP », 31/12).
+                clips += ClipBuilder.clipFor(CutSlot(start, end, section, drop) to g, grid, own, minLeadBeats = 0, minTailBeats = 1, allowSlow = wantsSlow).copy(leadIn = Duration.ZERO)
             } else {
                 // Vitrine : un plan de partie sans kill par [ShowcaseOpening.shotBeats] temps.
                 val shot = settings.showcase.shotBeats.coerceAtLeast(1)
@@ -237,7 +239,7 @@ object KillLayout {
 
     /** Le plan [c] prolongé jusqu'au temps [end] (pas de source pour la vitrine qui devait suivre). */
     private fun stretch(c: MontageClip, end: Int, music: MusicAnalysis, settings: MontageSettings): MontageClip =
-        ClipBuilder.clipFor(c.slot.copy(endBeat = end) to c.group, music, settings, minLeadBeats = 0, minTailBeats = 1, allowSlow = c.slow != null)
+        ClipBuilder.clipFor(c.slot.copy(endBeat = end) to c.group, music, settings, minLeadBeats = 0, minTailBeats = 1, allowSlow = c.slow != null).copy(leadIn = Duration.ZERO)
 
     /** Temps de contexte avant le premier kill et après le dernier. */
     const val LEAD_BEATS = 2

@@ -101,6 +101,29 @@ class KillLayoutTest : FunSpec({
         p.clips.dropLast(1).forEach { c -> withClue("fin ${c.anchor}") { (s(c.outputLength) - lead(p, c) >= 0.15) shouldBe true } }
     }
 
+    test("kills posés sur une batterie en 3-3-2 : aucune coupe avancée ne recouvre le kill d'avant, qui garde sa fin à l'image") {
+        // « DRIP » (31/12) : frappes à 0,375 / 0,375 / 0,25 s ; la coupe avancée de 0,7 s ne laissait que 2 images au kill d'avant.
+        val at = listOf(30.0, 30.375, 30.75, 31.0, 31.375, 31.75, 32.0, 32.375)
+        val layout = kills.zip(at).associate { (k, t) -> ref(k) to t.seconds }
+        val p = plan(layout)
+        check(p, layout)
+        p.clips.any { it.beats == 1 } shouldBe true
+        p.clips.all { it.leadIn == Duration.ZERO } shouldBe true
+        val leads = MontageRenderBuilder.leads(p, 60)
+        p.clips.zip(leads.drop(1)).forEach { (c, next) ->
+            withClue("kill ${c.anchor}") { (s(c.outputLength) - lead(p, c) - s(next) >= 0.08) shouldBe true }
+        }
+    }
+
+    test("coupe avancée d'un plan d'un temps : jamais plus que ce que le plan d'avant peut céder") {
+        val p = plan(kills.take(3).zip(listOf(30.0, 30.5, 31.0)).associate { (k, t) -> ref(k) to t.seconds })
+        val forced = p.copy(clips = p.clips.map { it.copy(leadIn = 700.milliseconds) })
+        MontageRenderBuilder.leads(forced, 60).drop(1).zip(forced.clips).forEach { (l, before) ->
+            val spare = before.outputLength - before.outputKills().max() - settings.cuts.minTail
+            (s(l) <= maxOf(0.0, s(spare)) + 2.0 / 60) shouldBe true
+        }
+    }
+
     test("suite à un temps d'écart, recalée 216 ms après le tir (comme le montage de l'utilisateur) : chaque plan montre le tir et la chute, 0,15 s après") {
         // Mesuré sur la capture : l'instant recalé (sur le temps) est la chute ; le tir, à l'instant détecté, 216 ms avant.
         for (shift in listOf(216.milliseconds, (-216).milliseconds)) withClue("shift $shift") {
