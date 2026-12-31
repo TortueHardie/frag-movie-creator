@@ -334,6 +334,22 @@ donne déjà les tirs à la tête, il ne relit rien.
   lu par le killfeed a son icône bien jugée (4 headshots sur 4, aucun faux) ; le headshot d'un kill que le killfeed
   manque est manqué aussi. Pas de partie entière en 1080p ou 1440p sur le disque.
 
+## Faux kills écartés par l'icône de kill (VALORANT)
+
+Le jeu affiche une icône sous le réticule à chaque vrai kill du joueur, et à rien d'autre. Une ligne du killfeed au nom du
+joueur ne suffit pas : ressusciter un allié (« joueur ▲ allié ») ou abattre Phoenix sous « Run it Back » en fait une aussi, et
+un décor jaune peut y ressembler. Chaque kill lu dans le killfeed est donc contrôlé (`icon`, dans `killfeed` et
+`kill-confirm`) : 2,4 s relues à 10 img/s dans un carré de 200 px sous le réticule.
+
+- Le dessin change avec le skin de l'arme, pas l'anneau blanc qui l'entoure : même centre, rayon de 69 à 78 px en 1440p.
+  La note est la part de l'anneau plus claire que les pixels juste en dedans et juste en dehors.
+- Mesuré le 31/12 (3440x1440, une dizaine de skins) : 67 vrais kills à 0,67 au moins ; faux kills et 160 instants au hasard à
+  0,18 au plus. Seuil 0,4, sur 3 images. Mêmes écarts sur ces images réduites en 1080p, 720p et 480p.
+- Onze parties réanalysées (31/12) : 19 faux kills écartés sur 217, chacun vérifié à l'image, aucun vrai perdu.
+- Un joueur tué dans la demi-seconde qui suit son kill garde l'anneau à l'écran : ces kills restent.
+- Dans le doute, le kill reste : flash sur la moitié des images, fin de la vidéo, ou anneau absent de plus de la moitié des
+  kills de la capture (HUD d'un autre format, jamais mesuré).
+
 ## Kills confirmés par le killfeed (VALORANT)
 
 L'annonce d'un kill par Outplayed s'écarte du vrai kill de -0,55 à +0,47 s. Dans un plan d'un temps, qui commence 0,2 s

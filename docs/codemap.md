@@ -105,6 +105,8 @@ Lire par partie (Grep), jamais en entier. À mettre à jour quand un fichier, un
   Partie entière 3440x1440 (23/11, `verite/valorant/FTHR_*.yaml`) : `maxInside` 0,42 (intérieur du cadre à `insideMargin` du bord : lampes et néons jaunes écartés, `FeedReader.inside`).
   Emplacements des lignes (29/12) : `slots: FeedSlots(top, pitch, height, tolerance)` en px de référence depuis le haut de la zone, `FeedSlots.holds` dans `FeedReader.frameOf` ;
   écarte le panneau « ÉLIMINÉ PAR » (faux kills et fausses morts). null par défaut, posé dans valorant.yaml (`killfeed`, `kill-confirm`, `headshot-icon`) ; sans effet en `solid` ni en `outline`.
+- `KillIcon.kt` — `icon: KillIconParams` du `killfeed` (valorant.yaml, `killfeed` et `kill-confirm`) : kill sans l'anneau blanc de l'icône sous le réticule écarté
+  (`killsWithoutIcon`, `KillIconReader.share`/`verdict`, `IconSeen`) ; gardé si illisible (flash, fin de vidéo), et tous gardés si moins de `minShare` des kills ont l'anneau (`withoutIcon`).
 - `KillfeedOutline.kt` — mode **`outline`** du `killfeed` (CS2, profil cs2.yaml) : `OutlineParams`, `OutlineReader` (ligne entière
   encadrée de la couleur du joueur = kill, fond plein = mort ; paires de traits finissant au même bord droit, `bridge` 16),
   `RowReader` (interface commune avec `FeedReader`). `FeedTracker(newLineGrowth)` : rapprochement par hauteur et ligne qui

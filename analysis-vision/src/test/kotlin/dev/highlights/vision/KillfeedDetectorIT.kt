@@ -72,6 +72,46 @@ class KillfeedDetectorIT : FunSpec({
         }
     }
 
+    // Trois lignes de kill ; l'anneau blanc de l'icône sous le réticule ne suit que la première et la troisième.
+    test("kill sans l'icône du jeu sous le réticule écarté").config(enabledIf = { TestMedia.available }, timeout = 3.seconds * 60) {
+        val dir = tempdir().toPath()
+        val ffmpeg = TestMedia.requireFfmpeg()
+        val video = dir.resolve("icone.mp4")
+        val rows = listOf(6, 16, 26).joinToString(",") { t ->
+            "drawbox=x=880:y=60:w=390:h=44:color=0x5AC8AA:t=fill:enable='between(t,$t,${t + 5})'," +
+                "drawbox=x=900:y=60:w=80:h=44:color=0xE6E65A:t=3:enable='between(t,$t,${t + 5})'"
+        }
+        val ring = "geq=lum='if(lt(abs(hypot(X-640,Y-500)-72),2),235,lum(X,Y))':cb='cb(X,Y)':cr='cr(X,Y)'" +
+            ":enable='between(t,6.3,7.9)+between(t,26.3,27.9)'"
+        ffmpeg.run(
+            FfmpegCommand(
+                listOf(
+                    "-y", "-f", "lavfi", "-i", "color=c=0x303030:s=1280x720:r=30:d=34", "-vf", "$rows,$ring",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-pix_fmt", "yuv420p", video.toString(),
+                ),
+                "vidéo icône de kill de test",
+            ),
+        )
+        val media = ffmpeg.probe(video)
+        val grid = WindowGrid(1.seconds, 500.milliseconds, media.duration)
+        suspend fun kills(icon: String) = DetectorRegistry.fromServiceLoader().create(
+            "killfeed", "killfeed",
+            paramsOf(
+                """
+                region: { x: 0.6, y: 0.05, width: 0.4, height: 0.3 }
+                referenceHeight: 720
+                hwaccel: null
+                icon: $icon
+                """,
+            ),
+        ).analyze(AnalysisContext(media, grid, ffmpeg, dir, ProgressReporter.NONE, configDir = dir)).events.map { it.at.inWholeSeconds }
+
+        kills("null") shouldBe listOf(6L, 16L, 26L)
+        kills("{ region: { x: 0.421875, y: 0.555556, width: 0.15625, height: 0.277778 } }") shouldBe listOf(6L, 26L)
+        // Icône cherchée au mauvais endroit (autre HUD) : jamais vue, aucun kill perdu.
+        kills("{ region: { x: 0.1, y: 0.555556, width: 0.15625, height: 0.277778 } }") shouldBe listOf(6L, 16L, 26L)
+    }
+
     /**
      * Vidéo 854x480 comme les parties téléchargées de YouTube : lignes de 16 px, contour du cadre d'un pixel délavé
      * (185/165/128, mesuré), seul l'aplat jaune pur du portrait (8x10) reste net. Kill à 10 s, mort à 30 s (aplat

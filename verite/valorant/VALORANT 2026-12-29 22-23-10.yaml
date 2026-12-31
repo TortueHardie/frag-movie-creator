@@ -10,6 +10,7 @@ note: "Partie entière, 35 kills."
 kinds: []
 exact:
   tolerance: 70ms
+  maxUnknown: 0
   minWithin: 1.0
   kills:
     - { at: "5m39.748s" }

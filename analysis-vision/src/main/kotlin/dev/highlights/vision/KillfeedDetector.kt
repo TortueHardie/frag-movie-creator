@@ -200,6 +200,8 @@ data class KillfeedParams(
      * servent plus, [fillBelow] non plus. null = cadre du portrait (VALORANT).
      */
     val outline: OutlineParams? = null,
+    /** Icône de kill du jeu : une ligne de kill sans elle (résurrection, décor) est écartée. null = pas de contrôle. */
+    val icon: KillIconParams? = null,
 ) {
     init {
         require(fps > 0) { "fps doit être > 0" }
@@ -767,7 +769,10 @@ class KillfeedDetector(override val id: String, private val params: KillfeedPara
             review(ctx, state, times.take(count), end, tracker)
         }
         val assists = state.player?.let { assists(it, state.rows, tracker, trackOf, times.take(count)) }.orEmpty()
-        val events = tracker.appearanceTracks().mapNotNull { (role, at, track) ->
+        val lines = tracker.appearanceTracks()
+        val kills = lines.filter { (role, _, track) -> role == KillfeedRole.KILL && track !in assists }
+        val rejected = params.icon?.let { icon -> killsWithoutIcon(ctx, id, icon, params, kills.map { it.second }) }.orEmpty().map { kills[it].third }.toSet()
+        val events = lines.filter { (_, _, track) -> track !in rejected }.mapNotNull { (role, at, track) ->
             val kind = params.kinds[if (track in assists) KillfeedRole.ASSIST else role] ?: return@mapNotNull null
             SignalEvent((at + params.offset).coerceIn(Duration.ZERO, end), kind, 1.0)
         }

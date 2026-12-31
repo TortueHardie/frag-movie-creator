@@ -66,6 +66,9 @@ detectors:
       # Ligne vue après son apparition (0,1 s en moyenne à 5 img/s, plus son affichage) : sur deux parties, 0,12 et
       # 0,23 s en médiane après les kills d'Outplayed recalés sur le killfeed (la troisième : 0,5 s avant).
       offset: -150ms
+      # Kill écarté sans l'icône que le jeu affiche sous le réticule (son anneau blanc, le même pour tous les skins) :
+      # résurrection d'un allié, Phoenix sous « Run it Back », décor jaune. Carré de 200 px mesuré en 3440x1440.
+      icon: { region: { x: 0.470640, y: 0.729861, width: 0.058140, height: 0.138889 } }
 
   # Confirmation de chaque kill à l'image : la même lecture du killfeed, toujours faite (avec ou sans Outplayed) et à
   # 30 img/s, émet « feed-kill » à l'apparition de chaque ligne du joueur. C'est l'instant où le jeu enregistre le kill :
@@ -83,6 +86,8 @@ detectors:
       referenceHeight: 1440
       anchor: right
       slots: { top: 18, pitch: 52, height: 46 }
+      # Même contrôle que « killfeed ».
+      icon: { region: { x: 0.470640, y: 0.729861, width: 0.058140, height: 0.138889 } }
 
   # Tirs du joueur dans le son du jeu : les attaques les plus fortes de la partie (son arme ; tirs adverses, pas et
   # capacités arrivent atténués). Avec ou sans Outplayed, qui ne transmet pas les tirs : c'est ce qui désigne les kills
