@@ -156,6 +156,28 @@ class MusicAnalyzerTest : FunSpec({
         MusicAnalyzer.halvesTempo(slow, 40, fps, between = -0.5) shouldBe false
     }
 
+    test("tempo lu quatre temps pour trois : ramené quand la grille à 3/4 prend bien plus de frappes") {
+        val fps = MusicAnalyzer.SAMPLE_RATE / 256.0
+        // Frappes toutes les [every] doubles croches d'un tempo, sur une minute.
+        fun hits(bpm: Double, vararg every: Int) = DoubleArray((60 * fps).toInt()).also { out ->
+            var at = 0
+            var i = 0
+            while (true) {
+                val frame = (at * 15.0 / bpm * fps).toInt()
+                if (frame >= out.size) break
+                out[frame] = 1.0
+                at += every[i++ % every.size]
+            }
+        }
+        // « DRIP » : 120 BPM, frappes à 3-3-2 sur chaque noire doublée : lu 159.
+        MusicAnalyzer.threeForFour(hits(120.0, 3, 1, 2, 2), fps, 158.84) shouldBe (120.0 plusOrMinus 0.7)
+        // Vraiment 160, une frappe par temps ou par croche : gardé tel quel.
+        MusicAnalyzer.threeForFour(hits(160.0, 4), fps, 159.87) shouldBe 159.87
+        MusicAnalyzer.threeForFour(hits(160.0, 2), fps, 159.87) shouldBe 159.87
+        // Plus court qu'une fenêtre : rien à mesurer.
+        MusicAnalyzer.threeForFour(DoubleArray(500) { 1.0 }, fps, 159.0) shouldBe 159.0
+    }
+
     test("rôles des sections : intro, montée vers la drop, creux, outro") {
         val sections = listOf(
             MusicSection(0, 32, -20.0, 0.10, rise = 1.0),

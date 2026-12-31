@@ -770,6 +770,27 @@ Deux boucles synthétiques des tests (grosse caisse à chaque temps, charleston 
 seuils loin des musiques gardées. Une musique rapide sans rien entre ses temps et à la noire très nette, une boucle de
 grosse caisse seule par exemple, serait ramenée à tort.
 
+### Musiques lues quatre temps pour trois
+
+Un rythme syncopé (frappes à 3-3-2) peut se lire à 4/3 de son tempo : « DRIP » de BABYMONSTER sortait à 159 BPM pour
+120. Le placement automatique tenait (il suit les frappes des pistes), mais « Caler sur » visait une grille fausse, et
+des kills posés à la main tombaient à côté de la musique (31/12). L'analyse compare donc deux grilles régulières, au
+tempo lu et à ses trois quarts, sur les attaques non lissées (`MusicAnalyzer.threeForFour`) ; si la seconde prend au
+moins 1,1 fois plus de frappes, elle est gardée. Mesuré sur les 21 musiques de `D:\Musique` :
+
+| Musique | Lu avant | Lu après | Grille à 3/4 / grille lue |
+|---|---|---|---|
+| Nightcore - Snake Eyes | 131,4 | **99,9** | 1,64 |
+| BABYMONSTER - DRIP | 158,8 | **120,7** | 1,55 |
+| MokuMoku - You Are Not Invited | 110,2 | **82,5** | 1,22 |
+| Apashe - Menace | 155,0 | 155,0 | 0,97 |
+| Time Is Ticking | 101,7 | 101,7 | 0,87 |
+| les 16 autres | | inchangé | 0,76 au plus |
+
+Le 120,7 de « DRIP » est la moyenne du morceau : les temps suivis sont à 120 pile, mais passent deux fois du temps au
+contretemps, ce qui en ajoute un. Les 53 kills posés à la main ce jour-là, recalés au demi-temps sur la nouvelle
+grille, tombent à 13 ms des frappes en moyenne (32 ms avant).
+
 Note du montage par défaut (WARDOGS, deux parties, ~10 kills), avant et après :
 
 | Musique | BPM | Durée | Plans (rapides) | Note | sync | accent | durée remplie | creux | action |
