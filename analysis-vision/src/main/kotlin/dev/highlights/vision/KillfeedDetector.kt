@@ -825,31 +825,36 @@ class KillfeedDetector(override val id: String, private val params: KillfeedPara
         log.info { "$id : ${plan.size} passage(s) à relire, ${Durations.format(total)} sur ${Durations.format(end)}" }
         val done = AtomicLong()
         val semaphore = Semaphore(PARALLEL_REVIEWS)
-        val frames = coroutineScope {
-            plan.map { r ->
+        suspend fun read(from: Duration, length: Duration): List<Pair<Duration, List<FeedRow>>> {
+            val rows = mutableListOf<List<FeedRow>>()
+            val times = ctx.frames.extractRange(
+                spec = FrameSpec.fps(params.fps, params.hwaccel),
+                zones = listOf(state.zone),
+                from = from,
+                length = length,
+                label = id,
+                progress = ProgressReporter.NONE,
+                onReset = { rows.clear() },
+                onFrame = { _, zones -> rows += state.reader.rows(zones[0]) },
+            )
+            return times.zip(rows)
+        }
+        val passages = coroutineScope {
+            plan.mapIndexed { i, r ->
                 async {
                     semaphore.withPermit {
-                        val rows = mutableListOf<List<FeedRow>>()
-                        val times = ctx.frames.extractRange(
-                            spec = FrameSpec.fps(params.fps, params.hwaccel),
-                            zones = listOf(state.zone),
-                            from = r.start,
-                            length = r.length,
-                            label = id,
-                            progress = ProgressReporter.NONE,
-                            onReset = { rows.clear() },
-                            onFrame = { _, zones -> rows += state.reader.rows(zones[0]) },
-                        )
+                        // Jamais dans le passage d'avant : ses images seraient suivies deux fois.
+                        val passage = readFromAppearance(r, interval, plan.getOrNull(i - 1)?.confirm ?: Duration.ZERO, state.tolerance, ::read)
                         val read = done.addAndGet(r.length.inWholeMilliseconds).milliseconds
                         state.review.update(read / total, tr("progress.reviewed", "done" to Durations.format(read), "total" to Durations.format(total)))
-                        times.zip(rows)
+                        passage
                     }
                 }
             }.awaitAll()
         }
-        plan.forEachIndexed { i, r ->
+        passages.forEach { (r, frames) ->
             r.known.forEachIndexed { k, (at, rows) -> tracker.known(at, rows, r.origins.getOrNull(k)) }
-            frames[i].forEach { (at, rows) -> if (at < r.stop) tracker.add(at, rows) else tracker.confirm(at, rows) }
+            frames.forEach { (at, rows) -> if (at < r.stop) tracker.add(at, rows) else tracker.confirm(at, rows) }
         }
         state.review.complete()
     }
@@ -933,6 +938,41 @@ internal fun planReview(
         }
     }
     return out
+}
+
+/** Une ligne nouvelle vue si tôt dans un passage relu y était déjà avant lui : voir [readFromAppearance]. */
+private val ALREADY_THERE = 100.milliseconds
+
+/** Images clés de plus relues en remontant : une ligne reste 5 s à l'écran. */
+private const val MAX_STEPS_BACK = 4
+
+/**
+ * Lit le passage [review] ([read] : début, durée), et remonte d'une image clé ([interval]) tant qu'une ligne nouvelle s'y
+ * trouve dès le début, sans passer [floor]. Le passage commence à l'image clé qui ne montrait pas la ligne ; quand elle y
+ * était, illisible (changement de vue, flash), le kill était daté de là : 0,85 s trop tard (partie du 29/12, 27 min 40).
+ */
+internal suspend fun readFromAppearance(
+    review: Review,
+    interval: Duration,
+    floor: Duration,
+    tolerance: Int,
+    read: suspend (Duration, Duration) -> List<Pair<Duration, List<FeedRow>>>,
+): Pair<Review, List<Pair<Duration, List<FeedRow>>>> {
+    var r = review
+    var frames = read(r.start, r.length)
+    repeat(MAX_STEPS_BACK) {
+        val known = r.known.flatMap { it.second }
+        val already = frames.takeWhile { it.first <= r.start + ALREADY_THERE }.any { (_, rows) -> matches(rows, known, tolerance).any { it == null } }
+        val start = maxOf(r.start - interval, floor)
+        if (!already || start >= r.start) return r to frames
+        val from = r.start
+        frames = read(start, from - start).filter { it.first < from } + frames
+        // Les lignes connues sont celles d'avant le nouveau début : les suivantes seront vues dans les images relues (marge :
+        // l'intervalle des images clés est arrondi, celle du nouveau début peut tomber juste après lui).
+        val kept = r.known.indices.filter { r.known[it].first <= start + ALREADY_THERE }
+        r = r.copy(start = start, known = kept.map { r.known[it] }, origins = if (r.origins.isEmpty()) r.origins else kept.map { r.origins[it] })
+    }
+    return r to frames
 }
 
 /**

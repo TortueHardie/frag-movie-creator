@@ -157,6 +157,26 @@ class KillLayoutTest : FunSpec({
         }
     }
 
+    test("chute trop lointaine pour l'écart : elle ne prend pas l'approche du kill suivant ; plus proche, elle passe d'abord") {
+        // « DRIP » (31/12) : chutes à 0,92, 0,72 et 0,33 s du tir, kills suivants à 0,43 et 0,5 s ; ils s'ouvraient sur leur kill.
+        fun second(gap: Duration, fall: Duration): Pair<MontagePlan, MontageClip> {
+            val recaled = KillGrouping.groups(listOf(session), settings).map { g ->
+                KillGrouping.withTraits(g, g.kills, g.kills.map { KillTraits(shift = -fall) }, settings.killStyle)
+            }
+            val layout = mapOf(KillRef("partie.mp4", 60.seconds + fall) to 30.0.seconds, KillRef("partie.mp4", 180.seconds + fall) to 30.seconds + gap)
+            val p = KillLayout.plan(MontageEdits.apply(recaled, MontageConstraints(layout = layout), settings.killStyle), music, settings)
+            return p to p.clips.last()
+        }
+        for ((gap, fall) in listOf(426 to 916, 499 to 717, 499 to 334)) withClue("écart $gap, chute $fall") {
+            val (p, c) = second(gap.milliseconds, fall.milliseconds)
+            (lead(p, c) >= 0.24) shouldBe true
+            (s(p.clips.first().let { it.outputLength - it.toOutput(it.anchor) }) >= 0.15 - 1e-6) shouldBe true
+        }
+        // La chute tient en laissant 0,1 s d'approche : elle se voit en entier, comme avant.
+        val (p, _) = second(500.milliseconds, 250.milliseconds)
+        s(p.clips.first().let { it.outputLength - it.toOutput(it.anchor) }) shouldBe (0.4 plusOrMinus 0.006)
+    }
+
     test("2 kills à 100 ms d'écart (parties différentes) : la mort du premier passe d'abord (0,15 s), le plan du second s'ouvre sur lui ; tous deux à leur instant") {
         val layout = mapOf(ref(60) to 30.02.seconds, ref(180) to 30.12.seconds)
         val p = plan(layout)
