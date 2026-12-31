@@ -834,10 +834,7 @@ private fun DrawScope.drawSong(g: TimelineGeometry, e: MusicEditorUi, live: Live
     }
     val wave = g.bounds(Lane.WAVE)
     drawWave(WaveColumns(e.wave, g.time(0f), g.span, size.width.toInt().coerceAtLeast(1)), 0f, wave.start + 8 * d, wave.endInclusive - wave.start - 16 * d)
-    e.take?.let { take ->
-        val a = g.x(take.from)
-        drawRect(Palette.accent.copy(alpha = 0.14f), Offset(a, g.top), Size((maxOf(g.x(take.to), size.width * TimelineGeometry.HEAD) - a).coerceAtLeast(0f), size.height - g.top))
-    }
+    // Seule la prise des coupes est teintée : elle remplace ce qu'elle recouvre, les kills tapés s'ajoutent.
     e.cutTake?.let { take ->
         val a = g.x(take.from)
         val lane = g.bounds(Lane.CUTS)

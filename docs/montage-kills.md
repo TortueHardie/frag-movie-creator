@@ -439,9 +439,9 @@ groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus 
    dessous), avec le morceau entier au-dessus pour s'y déplacer. L'onde est en deux couleurs : les graves en foncé, pour
    voir la grosse caisse. Trois lignes : **Kills**, **Coupes**, **Vitrine** (passages sans kill). L'algorithme propose des
    repères au départ, tirés du placement automatique (pastilles foncées ; pleines une fois touchées). Pour les changer :
-   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu et **C** à chaque coupe voulue. La prise
-     remplace les kills (K) ou les coupes et transitions (C) qu'elle recouvre, du premier tapé au dernier ; le reste ne
-     bouge pas, et elle s'annule d'un coup. Les deux peuvent se taper dans la même écoute. À 50 % ou 75 %, le son
+   - **taper en rythme** : Espace pour écouter, puis **K** à chaque kill voulu et **C** à chaque coupe voulue. K ajoute
+     des kills sans toucher à ceux qui sont là (taper sur un kill déjà posé le garde, sans doublon) ; C remplace les coupes et transitions que la prise recouvre, de la
+     première tapée à la dernière. Une prise s'annule d'un coup. Les deux peuvent se taper dans la même écoute. À 50 % ou 75 %, le son
      ralentit (plus grave) pour les passages rapides ;
    - **à la souris** : cliquer sur une ligne ajoute, glisser déplace, clic droit retire ; glisser sur la ligne Vitrine
      trace une plage (autant qu'on veut) ;

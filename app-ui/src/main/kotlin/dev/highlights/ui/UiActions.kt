@@ -157,7 +157,7 @@ interface UiActions {
     /** Sur quoi se calent les repères ([EditorSnap]) ; choisir un repère, une plage ou un kill ([key], null : aucun). */
     fun setEditorSnap(snap: String) {}
     fun selectEditor(key: String?) {}
-    /** « Kill ici » (touche K) : à l'écoute, la prise remplace ce qu'elle recouvre ; un repère [kind] à [seconds] ([free] : Alt, sans calage). */
+    /** « Kill ici » (touche K) : ajoute un kill sans en retirer ; un repère [kind] à [seconds] ([free] : Alt, sans calage). */
     fun tapEditorKill() {}
     /** « Coupe ici » (touche C) : pareil pour les coupes. */
     fun tapEditorCut() {}

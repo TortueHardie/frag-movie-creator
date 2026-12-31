@@ -253,7 +253,7 @@ class MusicMontageTest : FunSpec({
         ed(state).intents!!.killMarks.size shouldBe count
     }
 
-    test("« Kill ici » à l'écoute : la prise remplace ce qu'elle recouvre, garde le reste, et s'annule d'un coup") {
+    test("« Kill ici » à l'écoute : les kills s'ajoutent sans rien retirer, et s'annulent d'un coup") {
         val sound = FakeSound()
         val (c, state) = controller(sound = sound)
         // Un kill proposé tous les 8 temps : 1 à 6, de 54 à 94.
@@ -267,10 +267,10 @@ class MusicMontageTest : FunSpec({
         val taps = listOf(first, first + (4 * period).seconds, first + (8 * period).seconds)
         taps.forEach(::tapAt)
         val now = ed(state).intents!!.killMarks
-        // Le 2 était sous la prise (avec son ralenti), le 1 et le 3 à 6 non.
-        now.none { it.id == marks[1].id } shouldBe true
-        ed(state).intents!!.of(IntentKind.SLOW) shouldBe emptyList()
-        (listOf(marks[0]) + marks.drop(2)).all { it in now } shouldBe true
+        // Le 2 est entre les frappes : il reste, avec son ralenti, comme les autres.
+        marks.all { it in now } shouldBe true
+        now.size shouldBe marks.size + 3
+        ed(state).intents!!.of(IntentKind.SLOW) shouldBe proposal.of(IntentKind.SLOW)
         now.filter { it.byHand }.size shouldBe 3
         ed(state).take!!.let { (it.to - it.from).inWholeMilliseconds.toDouble() shouldBe (8 * period * 1000 plusOrMinus 3.0) }
         // Une longue pause sans frappe finit la prise : les kills laissés passer restent.
@@ -282,6 +282,34 @@ class MusicMontageTest : FunSpec({
         ed(state).intents shouldBe proposal
         c.stopPlayback()
         ed(state).playing shouldBe false
+    }
+
+    test("« Kill ici » sur un kill déjà là : le même kill, gardé avec son ralenti et compté comme posé à la main") {
+        val (c, state) = controller()
+        val there = proposal.killMarks[1]
+        c.seek(sec(there.at))
+        c.tap()
+        val now = ed(state).intents!!
+        now.killMarks.map { it.id to it.at } shouldBe proposal.killMarks.map { it.id to it.at }
+        now.killMarks[1].byHand shouldBe true
+        now.of(IntentKind.SLOW) shouldBe proposal.of(IntentKind.SLOW)
+        c.undo()
+        ed(state).intents shouldBe proposal
+    }
+
+    test("« Kill ici » tout près d'un kill calé sur la frappe : pas de doublon ; à un demi-temps, un kill de plus") {
+        val (c, state) = controller()
+        val there = proposal.killMarks[1]
+        c.move(EditorMove.MARK, there.id.toString(), sec(there.at) - 0.08, free = true)
+        val moved = ed(state).intents!!.killMarks
+        moved.none { it.at == there.at } shouldBe true
+        c.seek(sec(there.at))
+        c.tap()
+        ed(state).intents!!.killMarks shouldBe moved
+        c.setSnap(EditorSnap.HALF)
+        c.seek(sec(there.at) + period / 2)
+        c.tap()
+        ed(state).intents!!.killMarks.size shouldBe moved.size + 1
     }
 
     test("« Coupe ici » à l'écoute : ne remplace que les coupes, calées sur le temps, et se mêle aux kills tapés") {
