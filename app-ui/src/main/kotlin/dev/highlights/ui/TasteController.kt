@@ -44,6 +44,13 @@ internal class TasteController(private val app: AppController) {
             loadTaste(resetDone = aside?.fileName?.toString())
         }
     }
+    fun forgetMusicFeel(key: String) {
+        val p = backend?.pipeline ?: return
+        scope.launch {
+            withContext(Dispatchers.IO) { p.musicFeelStore.forget(key) }
+            loadTaste()
+        }
+    }
     fun forgetMusicDrop(key: String) {
         val p = backend?.pipeline ?: return
         scope.launch {
@@ -55,8 +62,10 @@ internal class TasteController(private val app: AppController) {
     // ---------------------------------------------------------------- goûts appris
 
     fun showTaste() {
-        _state.update { it.copy(taste = TasteUiState(), stats = null, search = null, settingsOpen = false) }
+        _state.update { it.withoutScreens().copy(taste = TasteUiState()) }
         loadTaste()
+        // Morceaux les plus montés : comptés dans les vidéos faites.
+        app.libraryViews.refreshVideos()
     }
 
     private fun loadTaste(resetDone: String? = null) {

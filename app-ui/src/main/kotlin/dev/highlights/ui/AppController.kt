@@ -60,6 +60,7 @@ class AppController(
     internal val watchPrefs: WatchPrefsStore = WatchPrefsStore(WatchPrefsStore.DEFAULT_FILE),
     internal val musicPrefs: MusicPrefsStore = MusicPrefsStore(MusicPrefsStore.DEFAULT_FILE),
     private val languagePrefs: LanguagePrefsStore = LanguagePrefsStore(LanguagePrefsStore.DEFAULT_FILE),
+    private val themePrefs: ThemePrefsStore = ThemePrefsStore(ThemePrefsStore.DEFAULT_FILE),
     private val introPrefs: IntroPrefsStore = IntroPrefsStore(IntroPrefsStore.DEFAULT_FILE),
     private val modelsPrefs: ModelsPrefsStore = ModelsPrefsStore(ModelsPrefsStore.DEFAULT_FILE),
     private val firstRunPrefs: FirstRunPrefsStore = FirstRunPrefsStore(FirstRunPrefsStore.DEFAULT_FILE),
@@ -125,7 +126,8 @@ class AppController(
         block: suspend (ProgressReporter) -> Path?,
     ): Long = queue.submit(title, blocking, auto, onProgress) { progress ->
         try {
-            block(progress)
+            // Un fichier produit : l'écran des vidéos, peut-être ouvert, le montre aussitôt.
+            block(progress).also { if (it != null) libraryViews.refreshVideos() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -178,6 +180,7 @@ class AppController(
     internal val montages = MontageController(this)
     internal val tastes = TasteController(this)
     internal val libraryViews = LibraryController(this)
+    internal val pictures = PicturesController(this)
     internal val publishing = PublishController(this)
     internal val watching = WatchController(this)
     internal val reports = ReportController(this)
@@ -309,8 +312,8 @@ class AppController(
                     session = null,
                     lastExport = null,
                     settings = s.settings.withProfileDefaults(profile).copy(profileId = null).choosePreset(s.settings.preset, s.presets),
-                    settingsOpen = false, stats = null, search = null, taste = null, newGame = null,
-                )
+                    newGame = null,
+                ).withoutScreens()
             }
         }
     }
@@ -332,11 +335,10 @@ class AppController(
                     lastExport = null,
                     settings = s.settings.withProfileDefaults(profile).copy(profileId = profile.id).choosePreset(s.settings.preset, s.presets),
                     // La partie ouverte prend l'écran (glissée dans la fenêtre pendant les réglages ou les stats).
-                    settingsOpen = false, stats = null, search = null, taste = null,
-                )
+                ).withoutScreens()
             }
             val openedFiles = files.map { it.toAbsolutePath().normalize() }.toSet()
-            _state.update { s -> s.copy(watch = s.watch.copy(fresh = s.watch.fresh - openedFiles), librarySelection = emptySet()) }
+            _state.update { s -> s.copy(watch = s.watch.copy(fresh = s.watch.fresh - openedFiles)) }
             val missing = relocation.checkOpen()
             if (missing.isNotEmpty()) {
                 showError(tr("ui.error.sourceMissingTitle"), tr("ui.error.sourceMissing", "files" to missing.joinToString()))
@@ -783,14 +785,14 @@ class AppController(
 
     override fun showSettings() {
         newGame.close()
-        _state.update { it.copy(settingsOpen = true, stats = null, search = null, taste = null) }
+        _state.update { it.withoutScreens().copy(settingsOpen = true) }
     }
 
     override fun showGames() {
         val s = state.value
-        val overlay = s.settingsOpen || s.stats != null || s.search != null || s.taste != null || s.newGame != null
+        val overlay = s.settingsOpen || s.stats != null || s.search != null || s.taste != null || s.videosOpen || s.newGame != null
         newGame.close()
-        _state.update { it.copy(settingsOpen = false, stats = null, search = null, taste = null) }
+        _state.update { it.withoutScreens() }
         if (!overlay && (s.session != null || s.sources.isNotEmpty())) libraryViews.showLibrary()
     }
     override fun nextMontageStep() = montages.flow.next()
@@ -837,6 +839,17 @@ class AppController(
 
     // ---------------------------------------------------------------- analyses enregistrées
 
+    override fun showVideos() = libraryViews.showVideos()
+    override fun selectVideo(file: Path) = libraryViews.selectVideo(file)
+    override fun redoVideo(file: Path) = libraryViews.redoVideo(file)
+    override fun wantPicture(key: String) = pictures.want(key)
+    override fun chooseLibraryItems(sessionFiles: List<Path>) = libraryViews.chooseLibraryItems(sessionFiles)
+    override fun makeFromSelection(kind: String) = libraryViews.makeFromSelection(kind)
+    override fun toggleAside() = libraryViews.toggleAside()
+    override fun askTidy() = libraryViews.askTidy()
+    override fun cancelTidy() = libraryViews.cancelTidy()
+    override fun confirmTidy() = libraryViews.confirmTidy()
+    override fun forgetMusicFeel(key: String) = tastes.forgetMusicFeel(key)
     override fun showLibrary() = libraryViews.showLibrary()
     override fun openLibraryItem(sessionFile: Path) = libraryViews.openLibraryItem(sessionFile)
     override fun toggleLibraryItem(sessionFile: Path) = libraryViews.toggleLibraryItem(sessionFile)
@@ -933,7 +946,7 @@ class AppController(
                         session = analyzed.copy(selectedId = analyzed.segments.firstOrNull()?.key),
                         lastExport = null,
                         settings = s.settings.withProfileDefaults(profile).copy(profileId = profile.id).choosePreset(s.settings.preset, s.presets),
-                    )
+                    ).withoutScreens()
                 }
                 loadThumbnails()
                 if (analyzed.highlights.isEmpty()) {
@@ -956,6 +969,11 @@ class AppController(
     override fun setEveningMinKills(count: Int) = watching.setEveningMinKills(count)
     override fun setEveningStyle(id: String?) = watching.setEveningStyle(id)
     override fun openLastEvening() = watching.openLastEvening()
+
+    override fun setTheme(id: String) {
+        Palette.theme = AppTheme.byId(id)
+        themePrefs.save(Palette.theme)
+    }
 
     override fun setLanguage(tag: String?) {
         languagePrefs.save(tag)
@@ -1141,6 +1159,10 @@ class AppController(
         val current = state.value.session ?: return
         thumbnailJob?.cancel()
         thumbnailJob = scope.launch {
+            if (current.streaks == null) {
+                val streaks = withContext(Dispatchers.IO) { runCatching { p.moments(current.entries.map { it.file to it.session }) }.onFailure { log.warn(it) { "Séries de kills impossibles" } }.getOrDefault(emptyList()) }
+                _state.update { s -> s.copy(session = s.session?.copy(streaks = streaks)) }
+            }
             for (segment in current.segments) {
                 val h = segment.highlight
                 val media = current.entries[segment.entry].session.media

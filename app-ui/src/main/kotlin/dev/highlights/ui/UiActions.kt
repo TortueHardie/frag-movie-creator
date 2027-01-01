@@ -274,6 +274,23 @@ interface UiActions {
     fun askResetTaste() {}
     fun cancelResetTaste() {}
     fun confirmResetTaste() {}
+    /** Oublie le rythme dit pour un morceau ([key] : sa clé, voir [dev.highlights.montage.FeelEntry]). */
+    fun forgetMusicFeel(key: String) {}
+    /** Écran « Vidéos » : l'ouvrir, montrer une vidéo en grand, refaire une vidéo (mêmes parties, même morceau). */
+    fun showVideos() {}
+    fun selectVideo(file: Path) {}
+    fun redoVideo(file: Path) {}
+    /** Image d'un mur à extraire ([PictureKeys], [SearchState.key]) ; elle arrive dans [UiState.pictures]. */
+    fun wantPicture(key: String) {}
+    /** Parties de la prochaine vidéo : remplace le choix par ces fichiers de session. */
+    fun chooseLibraryItems(sessionFiles: List<Path>) {}
+    /** Ouvre les parties choisies et le parcours [kind] : « KILLS », « REACTIONS » ou « MOMENTS ». */
+    fun makeFromSelection(kind: String) {}
+    /** Captures rangées à part : les montrer ou les cacher ; oublier celles dont la vidéo n'existe plus. */
+    fun toggleAside() {}
+    fun askTidy() {}
+    fun cancelTidy() {}
+    fun confirmTidy() {}
     fun setStatsGame(game: String)
     /** Réanalyse les parties analysées avec d'anciens réglages de détection, puis rouvre les statistiques. */
     fun refreshOutdated()
@@ -334,7 +351,7 @@ interface UiActions {
     fun previewWebcam() {}
     fun dismissWebcamPreview() {}
 
-    /** Paquets de sous-titres ([ModelsSection], [ModelsPromptDialog]). */
+    /** Paquets de sous-titres ([SettingsView], [ModelsPromptDialog]). */
     fun downloadModels(id: dev.highlights.pipeline.ModelPackId) {}
     fun toggleModelsPack(id: dev.highlights.pipeline.ModelPackId) {}
     fun setModelsDontAsk(value: Boolean) {}
@@ -351,6 +368,9 @@ interface UiActions {
 
     /** Langue de l'interface ([tag] d'un fichier de traduction, null = celle de Windows), retenue d'un lancement à l'autre. */
     fun setLanguage(tag: String?)
+
+    /** Couleurs de l'interface ([AppTheme.id]), retenues d'un lancement à l'autre. */
+    fun setTheme(id: String) {}
 
     // Signaler un problème : ZIP de diagnostic enregistré par l'utilisateur, puis ticket GitHub prérempli.
     fun openReport()

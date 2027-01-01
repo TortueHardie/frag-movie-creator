@@ -398,14 +398,16 @@ class Exporter(
     }
 
     /** Petite image JPEG à l'instant [at] (vignette de segment). Réutilisée si déjà générée. */
-    suspend fun thumbnail(media: MediaInfo, at: Duration, width: Int, output: Path): Path {
+    suspend fun thumbnail(media: MediaInfo, at: Duration, width: Int, output: Path): Path = thumbnail(media.path, at, width, output)
+
+    suspend fun thumbnail(file: Path, at: Duration, width: Int, output: Path): Path {
         if (output.exists()) return output
-        ensureNotSource(output, setOf(media.path))
+        ensureNotSource(output, setOf(file))
         output.parent?.createDirectories()
         ffmpeg.run(
             FfmpegCommand(
                 listOf(
-                    "-ss", Durations.ffmpegSeconds(at), "-i", media.path.toString(),
+                    "-ss", Durations.ffmpegSeconds(at), "-i", file.toString(),
                     "-frames:v", "1", "-vf", "scale=$width:-2", "-q:v", "4", "-update", "1", "-y", output.toString(),
                 ),
                 "vignette ${at.toTimecode()}",

@@ -26,10 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -121,7 +119,8 @@ internal class MontageFlowController(
         }
         update { it.copy(flowKills = kills) }
         scope.launch {
-            for (k in kills.take(MAX_THUMBS)) {
+            // Les premières du panneau, puis les premières de chaque partie : bornées au total, les parties suivantes restaient noires.
+            for (k in (kills.take(MAX_THUMBS) + kills.groupBy { it.media }.values.flatMap { it.take(GAME_THUMBS) }).distinct()) {
                 if (montage?.flowThumbs?.containsKey(k.key) == true) continue
                 val media = sessions.firstOrNull { it.media.path == k.media }?.media ?: continue
                 val image = runCatching { withContext(Dispatchers.IO) { p.thumbnail(media, k.at) } }.getOrNull() ?: continue
@@ -287,6 +286,8 @@ internal class MontageFlowController(
 
     companion object {
         const val MAX_THUMBS = 24
+        /** Vignettes d'une partie dans la liste « Tes parties ». */
+        const val GAME_THUMBS = 8
         const val MAX_REACTION_THUMBS = 60
         const val SONG_PEAKS = 3000
     }
@@ -294,7 +295,7 @@ internal class MontageFlowController(
 
 // =============================================================================================================== vues
 
-internal val CHANGES = Color(0xFFE8B84A)
+internal val CHANGES get() = if (Palette.light) Color(0xFF7A4E00) else Color(0xFFE8B84A)
 
 /** La fenêtre du parcours (remplace le dialogue de montage et la fenêtre de l'éditeur). */
 @Composable
@@ -643,12 +644,12 @@ private fun WhatStep(montage: MontageUiState, state: UiState, actions: UiActions
                         Text(source.fileName.toString().substringBeforeLast('.'), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(tr("ui.flow.games.kills", "count" to kills.size), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
                     }
-                    kills.take(8).forEach { k ->
-                        Box(Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(3.dp)).background(Color.Black)) {
+                    kills.take(MontageFlowController.GAME_THUMBS).forEach { k ->
+                        Box(Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(3.dp)).background(Palette.surfaceHigh)) {
                             rememberImage(montage.flowThumbs[k.key])?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                         }
                     }
-                    if (kills.size > 8) Text("+${kills.size - 8}", color = Palette.textMuted)
+                    if (kills.size > MontageFlowController.GAME_THUMBS) Text("+${kills.size - MontageFlowController.GAME_THUMBS}", color = Palette.textMuted)
                 }
             }
         }
@@ -669,7 +670,7 @@ private fun MusicStep(montage: MontageUiState, state: UiState, actions: UiAction
                 Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     Text("${I18n.fixed(it.bpm, 0)} BPM", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     Text(DropTime.format(it.duration).substringBefore('.'), style = MaterialTheme.typography.bodyMedium)
-                    it.drop?.let { d -> Text(tr("ui.flow.dropAt", "time" to DropTime.format(d)), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFFF7A7A)) }
+                    it.drop?.let { d -> Text(tr("ui.flow.dropAt", "time" to DropTime.format(d)), style = MaterialTheme.typography.bodyMedium, color = Palette.accent) }
                 }
             }
             FlowSwitch(tr("ui.flow.fromStart"), montage.musicFromStart, tr("ui.flow.fromStart.hint")) { v -> actions.updateMontage { it.copy(musicFromStart = v) } }
@@ -740,7 +741,7 @@ private fun FinishingStep(montage: MontageUiState, state: UiState, actions: UiAc
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("ui.montage.balanceMusic"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-                    Slider(montage.balance.toFloat(), { v -> actions.updateMontage { it.copy(balance = v.toDouble()) } }, valueRange = -1f..1f, modifier = Modifier.weight(1f))
+                    Slider(montage.balance.toFloat(), { v -> actions.updateMontage { it.copy(balance = v.toDouble()) } }, valueRange = -1f..1f, colors = sliderColors(), modifier = Modifier.weight(1f))
                     Text(tr("ui.montage.balanceGame"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
                 }
                 Text(balanceLabel(montage.balance), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)

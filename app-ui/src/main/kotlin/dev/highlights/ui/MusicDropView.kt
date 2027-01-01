@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -492,7 +490,7 @@ private fun Waveform(
     peaks, from, length, beats,
     listOf(
         WaveMark(if (d.target == null) d.detected else d.targetAt, Palette.textMuted, 2f), WaveMark(d.byHand?.takeIf { d.target == null }, Palette.accent, 3f),
-        WaveMark(d.playhead?.takeIf { d.playing }, Palette.cyan, 2f), WaveMark(d.cursor, Color.White, 2f),
+        WaveMark(d.playhead?.takeIf { d.playing }, Palette.cyan, 2f), WaveMark(d.cursor, Palette.text, 2f),
     ),
     onSeek, modifier,
 )

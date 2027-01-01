@@ -16,13 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -39,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.highlights.core.model.AudioTracks
@@ -77,26 +76,6 @@ fun ConfigLine(config: ConfigStatus, actions: UiActions) {
         is ConfigStatus.Failed -> Column {
             Text(config.message, style = MaterialTheme.typography.bodySmall, color = Palette.danger)
             TextButton(onClick = actions::reloadConfig) { Text(tr("ui.common.retry")) }
-        }
-    }
-}
-
-/**
- * Menu d'aide « ? » de l'en-tête : premiers pas (écran de premier lancement), signaler un problème, ouvrir le dossier des journaux. Un menu plutôt que des boutons
- * dans l'en-tête : en russe ou en allemand, deux boutons de plus y rognaient le chemin de la configuration.
- */
-@Composable
-internal fun HelpMenu(actions: UiActions) {
-    var expanded by remember { mutableStateOf(false) }
-    val help = tr("ui.header.help")
-    Box {
-        TextButton(onClick = { expanded = true }, modifier = Modifier.semantics { contentDescription = help }) {
-            Text("?", fontWeight = FontWeight.SemiBold)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text(tr("ui.header.setup")) }, onClick = { expanded = false; actions.showSetup() })
-            DropdownMenuItem(text = { Text(tr("ui.header.report")) }, onClick = { expanded = false; actions.openReport() })
-            DropdownMenuItem(text = { Text(tr("ui.header.logs")) }, onClick = { expanded = false; actions.openLogsFolder() })
         }
     }
 }
@@ -220,7 +199,7 @@ fun ProfilePicker(state: UiState, actions: UiActions, modifier: Modifier = Modif
                 ?: (detected?.let { tr("ui.settings.profileAutoDetected", "profile" to it) } ?: tr("ui.settings.profileAuto"))
             Box(Modifier.weight(1f)) {
                 OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), enabled = profiles.isNotEmpty()) {
-                    Text(label, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(label, modifier = Modifier.weight(1f), textAlign = TextAlign.Start, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("▾")
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -317,6 +296,7 @@ fun MomentTargetSettings(state: UiState, actions: UiActions) {
                 onValueChange = { actions.setThreshold(it.toDouble()) },
                 valueRange = 0.2f..0.95f,
                 enabled = settings.momentMode != MomentMode.KILLS,
+                colors = sliderColors(),
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(10.dp))
@@ -327,24 +307,6 @@ fun MomentTargetSettings(state: UiState, actions: UiActions) {
             style = MaterialTheme.typography.bodySmall,
             color = Palette.textMuted,
         )
-    }
-}
-
-/** Dossier où les vidéos sont écrites. */
-@Composable
-fun OutputDirSettings(state: UiState, actions: UiActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            state.settings.outputDir?.toString() ?: "—",
-            style = MaterialTheme.typography.bodySmall,
-            color = Palette.textMuted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = actions::chooseOutputDir) { Text(tr("ui.common.changeEllipsis")) }
-            TextButton(onClick = actions::openOutputDir) { Text(tr("ui.common.open")) }
-        }
     }
 }
 
@@ -360,7 +322,7 @@ internal fun PlatformPicker(platforms: List<PlatformInfo>, selected: String?, on
         Box(Modifier.fillMaxWidth()) {
             var expanded by remember { mutableStateOf(false) }
             OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                Text(chosen?.let { tr("ui.platform.selected", "platform" to it.name) } ?: tr("ui.platform.none"), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(chosen?.let { tr("ui.platform.selected", "platform" to it.name) } ?: tr("ui.platform.none"), modifier = Modifier.weight(1f), textAlign = TextAlign.Start, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("▾")
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

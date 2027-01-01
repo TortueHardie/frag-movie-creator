@@ -84,7 +84,7 @@ puis `killMontage` avec `MontageOptions.pick` (`VariantPick`) rend la variante n
 ### 3d. UI
 `app-ui/Main.kt main()` → `Installation.setup()` (FFmpeg livré → prop `highlights.ffmpeg.dir` ; recopie config livrée vers
 `%APPDATA%\Highlights\config` via manifeste SHA-256 sans écraser les fichiers modifiés) → `AppController` (implémente
-`UiActions`, expose `StateFlow<UiState>` ; montage, bibliothèque, goûts, publication, surveillance et rapport dans leurs `*Controller`) → composables purs (`App`, `HomeView` (menu, partie, réglages), `SidePanel` (morceaux de réglages), `SessionViews`, `LibraryView`, `MomentsFlow`, `ReactionFlow`, `MontageFlow`, `Dialogs`).
+`UiActions`, expose `StateFlow<UiState>` ; montage, bibliothèque, goûts, publication, surveillance et rapport dans leurs `*Controller`) → composables purs (`App`, `HomeView` (menu, partie ouverte), `GamesView` (mur des parties), `SearchView` (moments), `VideosView`, `StatsView`, `TasteView`, `SettingsView`, `Controls` (boutons et puces maison : ne pas importer ceux de Material), `SidePanel`, `SessionViews`, `MomentsFlow`, `ReactionFlow`, `MontageFlow`, `Dialogs`).
 Traitements lourds (analyse, export, montage, aperçus, dossier surveillé, soirée) dans une file (`JobQueue`, un à la fois) ; `runTask` ne garde que les tâches immédiates (lecture, ouverture, envoi YouTube). Sauvegarde session différée (`scheduleSave`). Dossier surveillé :
 `FolderWatcher.poll` toutes les 5 s, fichier stable 15 s → `analyzeInBackground`.
 

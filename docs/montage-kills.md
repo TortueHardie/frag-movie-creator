@@ -426,7 +426,7 @@ le bouton « Oublier les longueurs apprises » l'oublient).
 (montage.learnTaste) : le retard d'une source par profil (8 calages au moins, écart à la médiane ≤ 40 ms, médiane ≥ 10 ms,
 bornée à ±200 ms) appliqué aux kills de cette source ; et le décalage des temps d'un morceau (3 calages concordants à
 30 ms près, borné à ±120 ms) appliqué à tous ses plans. Un kill calé à la main n'est jamais déplacé par ce qui est appris.
-Vue « Goûts appris » : carte « Calage des kills » et « Oublier les calages appris » ; `app gouts` les liste,
+Écran « Ton style » (« Voir le détail ») : carte « Calage des kills » et « Oublier les calages appris » ; `app gouts` les liste,
 `app gouts --reset-timing` les oublie (fichier mis de côté, pas effacé).
 
 **Montage sur la musique.** L'étape 3 du parcours du montage (la même fenêtre). Le premier calcul regarde chaque kill :
@@ -521,7 +521,7 @@ Elle remplace la drop détectée à tous les montages suivants sur ce morceau, �
 devient « DROP (posée à la main) ». L'instant devient un temps : le temps détecté le plus proche y est amené et ses
 voisins suivent en s'atténuant sur 8 temps (la grille est recalée là, pas ailleurs), puis une section commence sur lui :
 le kill de la drop et les coupes autour restent ensemble sur ce qu'on entend. **Revenir à la détection** l'oublie.
-Vue « Goûts appris » : carte « Drops posées à la main », une ligne par morceau avec **Oublier**. En ligne de commande :
+Écran « Ton style » (« Voir le détail ») : carte « Drops posées à la main », une ligne par morceau avec **Oublier**. En ligne de commande :
 `--drop-at 0:30.523` (retenue comme dans l'application ; `--drop-at auto` l'oublie), `app gouts` les liste,
 `app gouts --reset-drops` les oublie toutes (fichier mis de côté).
 
@@ -540,7 +540,7 @@ pour les morceaux dont vous n'avez jamais posé la drop :
   « une de côté » (appris sans le morceau, testé dessus), plus de vos drops que la règle actuelle.
 
 Une drop posée à la main n'est jamais remplacée par ce qui est appris ; une drop apprise est marquée « DROP (apprise) »
-dans la frise. Vue « Goûts appris » : nombre de drops posées, écart moyen, état des deux apprentissages et
+dans la frise. Écran « Ton style » (« Voir le détail ») : nombre de drops posées, écart moyen, état des deux apprentissages et
 **Oublier ce qui est appris des drops** (fichier mis de côté, les drops posées restent) ; `app gouts` les montre,
 `app gouts --reset-drop-learning` les oublie.
 
@@ -1031,6 +1031,6 @@ groupe, nul sous 0,2 kill (bruit : une sorte neutre sort entre −0,18 et +0,12 
 plus. Comptage simple, déterministe ; la distance du kill n'en fait pas partie (pas mesurée). `app gouts` les liste ;
 les corrections d'avant cette version (sans les groupes) restent gardées mais ne sont pas apprises.
 
-**Dans l'application** : bouton « Goûts appris » dans la liste des analyses. Une barre par critère (écart à son poids
+**Dans l'application** : écran « Ton style » du menu, « Voir le détail ». Une barre par critère (écart à son poids
 d'origine) et par sorte de kill (préférée, évitée, pas de préférence, trop peu de corrections), grisées tant que
 l'apprentissage n'a pas assez de choix, et « Oublier ce qui a été appris » (après confirmation, comme `--reset`).

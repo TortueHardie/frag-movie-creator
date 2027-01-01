@@ -59,7 +59,7 @@ data class UiState(
     val introCustom: Boolean = false,
     /** Fenêtre de réglage des cartes (null = fermée). */
     val introDialog: IntroUiState? = null,
-    /** Paquets de sous-titres téléchargeables ([ModelsSection]) et question posée avant un export ([ModelsPromptDialog]). */
+    /** Paquets de sous-titres téléchargeables ([SettingsView]) et question posée avant un export ([ModelsPromptDialog]). */
     val models: List<ModelPackUi> = emptyList(),
     val modelsPrompt: ModelsPrompt? = null,
     /** Fenêtre de publication sur YouTube (null = fermée). */
@@ -105,6 +105,18 @@ data class UiState(
     val variants: VariantsUiState? = null,
     /** Lecteur intégré ouvert (null = fermé). */
     val player: dev.highlights.ui.player.PlayerUiState? = null,
+    /** Écran « Vidéos » ouvert, vidéos du dossier de sortie (la plus récente d'abord) et celle montrée en grand (null : la dernière). */
+    val videosOpen: Boolean = false,
+    val madeVideos: List<dev.highlights.pipeline.MadeVideo> = emptyList(),
+    val shownVideo: Path? = null,
+    /** Séries de kills de toutes les parties dont la vidéo est là : images du mur des parties, écran des moments. */
+    val streaks: List<dev.highlights.pipeline.FoundMoment> = emptyList(),
+    /** Images des murs déjà extraites (voir [PicturesController]). */
+    val pictures: Map<String, Path> = emptyMap(),
+    /** Captures rangées à part (sans kill, ou sans vidéo) dépliées sous le mur des parties. */
+    val asideOpen: Boolean = false,
+    /** « Faire le ménage » : nombre d'analyses sans vidéo à oublier, en attente de confirmation (null = pas de question). */
+    val tidy: Int? = null,
     /** Écran de premier lancement (FirstRunView), à la place de tout l'écran ; null : fermé. */
     val setup: SetupUiState? = null,
     /** Écran « Réglages » du menu de gauche, à la place du contenu ([SettingsView]). */
@@ -114,6 +126,9 @@ data class UiState(
 ) {
     /** Première capture : celle qui décide du profil détecté et du ratio d'origine. */
     val source: SourceInfo? get() = sources.firstOrNull()
+
+    /** Écrans du menu fermés : revient au contenu (parties, ou partie ouverte). */
+    fun withoutScreens(): UiState = copy(settingsOpen = false, stats = null, search = null, taste = null, videosOpen = false, newGame = null)
 
     val canAnalyze: Boolean get() = config is ConfigStatus.Ready && sources.isNotEmpty() && job == null
     val canExport: Boolean get() = session != null && job == null && session.enabledCount > 0 && (settings.formats.isNotEmpty() || settings.platform != null)
@@ -174,7 +189,10 @@ data class LibraryItem(
     val sourceExists: Boolean,
     /** Un clip plutôt qu'une partie ([dev.highlights.core.model.MediaInfo.isClip]) : rangé avec ceux de sa séance. */
     val clip: Boolean = false,
-)
+) {
+    val kills: Int get() = events["kill"] ?: 0
+    val playedAt: Instant get() = recordedAt ?: analyzedAt
+}
 
 /** Dossier où l'enregistreur dépose les parties : chaque nouvelle capture y est analysée en fond. */
 data class WatchState(
@@ -274,6 +292,8 @@ data class SessionState(
     val thumbnails: Map<String, Path> = emptyMap(),
     /** Le profil choisi a changé depuis l'analyse. */
     val profileChanged: Boolean = false,
+    /** Séries de kills de ces parties ; null tant qu'elles ne sont pas formées. */
+    val streaks: List<dev.highlights.pipeline.FoundMoment>? = null,
 ) {
     constructor(session: Session, file: Path, selectedId: String? = null) : this(listOf(SessionEntry(session, file)), selectedId)
 
@@ -349,10 +369,13 @@ fun formatBytes(bytes: Long): String = when {
     else -> tr("unit.kb", "value" to bytes / 1024)
 }
 
-/** « 2 kills · 1 assist » : types connus traduits (`event.<type>`, au pluriel), les autres par leur nom brut. */
+/**
+ * « 2 kills · 1 assist » : types connus traduits (`event.<type>`, au pluriel). Les autres sont des repères internes des
+ * détecteurs (« enemy-death », « ally-run-it-back », « round-start »), qui ne disent rien au joueur : pas affichés.
+ */
 fun eventsLabel(events: Map<String, Int>): String = events.entries
     .sortedBy { listOf("kill", "headshot", "assist", "revive", "death", "downed", "laughter", "shout", "feed-kill", "hud-shot", "shot").indexOf(it.key).let { i -> if (i < 0) 99 else i } }
-    .joinToString(" · ") { (kind, n) -> I18n.textOrNull("event.$kind", mapOf("count" to n)) ?: "${I18n.decimal(n.toDouble(), 0)} $kind" }
+    .mapNotNull { (kind, n) -> I18n.textOrNull("event.$kind", mapOf("count" to n)) }.joinToString(" · ")
 
 data class MontageUiState(
     val music: Path? = null,

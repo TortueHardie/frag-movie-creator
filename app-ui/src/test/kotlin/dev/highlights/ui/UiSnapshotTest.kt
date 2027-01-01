@@ -22,6 +22,8 @@ import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.jetbrains.skia.EncodedImageFormat
 import java.nio.file.Path
+import dev.highlights.pipeline.MadeKind
+import dev.highlights.pipeline.MadeVideo
 import java.time.Instant
 import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
@@ -350,7 +352,7 @@ class UiSnapshotTest : FunSpec({
     test("statistiques par soirée") {
         fun game(at: String, name: String, kills: Int, deaths: Int?, hs: Int?, best: Int?, multi: Map<Int, Int> = emptyMap(), clutches: Int = 0) =
             dev.highlights.pipeline.GameStats(
-                Path("D:/Highlights/sessions/${at.take(10)}-$kills.session.json"), Path("partie.mp4"), name.lowercase(), name,
+                Path("D:/Highlights/sessions/${at.take(10)}-$kills.session.json"), Path("partie_${at.take(16).replace(":", "-")}.mp4"), name.lowercase(), name,
                 Instant.parse(at), 40.minutes, kills, deaths, hs, multi, 0, clutches, best, best?.let { 24 },
             )
         val games = listOf(
@@ -368,6 +370,9 @@ class UiSnapshotTest : FunSpec({
         )
         val state = UiState(config = ready, stats = StatsState(loading = false, games = games))
         render("14_statistiques", state).fileSize() shouldBeGreaterThan 0L
+        // Plus de parties que le graphique n'en montre : il défile, ouvert sur les dernières.
+        val many = (1..30).map { d -> game("2026-10-%02dT20:00:00Z".format(d), "VALORANT", 8 + d % 9, 10, 3, 2) }
+        render("14_statistiques_longues", state.copy(stats = StatsState(loading = false, games = many))).fileSize() shouldBeGreaterThan 0L
     }
 
     test("goûts appris : poids des critères et sortes de kills préférées") {
@@ -399,15 +404,30 @@ class UiSnapshotTest : FunSpec({
             moment("2026-09-27T20:26:00Z", 2, 2, clutch = true), moment("2026-09-27T19:54:00Z", 2, 1), moment("2026-09-27T14:14:00Z", 1, 1),
             moment("2026-09-23T19:55:00Z", 1, 0, game = "Wardogs"),
         )
-        val search = SearchState(loading = false, moments = moments, minKills = 2)
-        search.results.size shouldBe 4
-        search.copy(unpicked = setOf(SearchState.key(moments[3]))).picked.size shouldBe 3
+        // Au chargement : doublés et plus montrés, triplés et plus choisis, les plus grosses séries devant.
+        val search = SearchState().loaded(moments)
+        search.results.map { it.kills.size } shouldBe listOf(3, 2, 2, 2)
+        search.picked shouldBe listOf(moments[0])
+        search.countFrom(1) shouldBe 6
+        // Relus, ou filtrés autrement : le choix de l'utilisateur reste.
+        val chosen = search.copy(picks = setOf(SearchState.key(moments[4])))
+        chosen.loaded(moments).picked shouldBe listOf(moments[4])
+        chosen.copy(minKills = 3).picked shouldBe listOf(moments[4])
         search.copy(clutch = true, headshots = true).results.size shouldBe 2
         render("15_recherche", UiState(config = ready, search = search)).fileSize() shouldBeGreaterThan 0L
         // Deux parties analysées par une ancienne version (trois moments, dont un d'une partie déjà comptée).
         val old = search.copy(moments = moments.map { it.copy(outdated = it.source.toString().contains("09-27") || it.source.toString().contains("09-25")) })
         old.outdated shouldBe 2
         render("15_recherche_ancienne", UiState(config = ready, search = old)).fileSize() shouldBeGreaterThan 0L
+    }
+
+    test("vidéos faites") {
+        fun made(name: String, kind: MadeKind, song: String?) = MadeVideo(
+            listOf(Path("D:/Highlights/$name.mp4")), kind, Instant.parse("2026-12-29T20:00:00Z"), song?.let { Path("D:/Musique/$it") }, 62.seconds, "valorant", listOf(media.path), emptyList(),
+        )
+        val videos = listOf(made("a", MadeKind.KILLS, "Linkin Park - Bleed It Out.mp3"), made("b", MadeKind.REACTIONS, null), made("c", MadeKind.CLIP, null))
+        render("18_videos", UiState(config = ready, videosOpen = true, madeVideos = videos)).fileSize() shouldBeGreaterThan 0L
+        render("18_videos_vide", UiState(config = ready, videosOpen = true)).fileSize() shouldBeGreaterThan 0L
     }
 
     test("plusieurs captures pour un seul montage") {

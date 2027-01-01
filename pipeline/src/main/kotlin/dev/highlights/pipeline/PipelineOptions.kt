@@ -224,6 +224,11 @@ data class TasteState(
     val pins: LearnedPins = LearnedPins.NONE,
     /** Où l'utilisateur pose ses kills à l'étape 1 (écart au temps, accents, densité). */
     val layout: LearnedLayout = LearnedLayout.NONE,
+    /** Kills ajoutés et retirés à la main dans ces montages, en tout. */
+    val killsAdded: Int = 0,
+    val killsRemoved: Int = 0,
+    /** Rythme de chaque morceau, dit par l'utilisateur après un montage. */
+    val feels: List<FeelEntry> = emptyList(),
 )
 
 /** Son de la capture autour d'un kill : [pcm] commence à [start] dans la capture. */

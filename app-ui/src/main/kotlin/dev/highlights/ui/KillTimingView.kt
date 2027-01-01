@@ -19,10 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -508,7 +506,7 @@ private fun KillListening(t: KillTimingUi, actions: UiActions, constraints: dev.
             marks = listOf(
                 WaveMark(t.detected, Palette.textMuted, 2f), WaveMark(cut?.start, Palette.accent, 3f), WaveMark(cut?.end, Palette.accent, 3f),
                 WaveMark(t.sectionStart, Palette.cyan.copy(alpha = 0.7f), 2f),
-                WaveMark(t.playhead?.takeIf { t.playing }, Palette.cyan, 2f), WaveMark(t.chosen, Color.White, 2f),
+                WaveMark(t.playhead?.takeIf { t.playing }, Palette.cyan, 2f), WaveMark(t.chosen, Palette.text, 2f),
             ),
             onSeek = actions::seekKillTiming, modifier = Modifier.fillMaxWidth().height(110.dp), allowed = t.allowed,
             zones = ranges.map { r -> WaveZone(r.range.start..r.range.end, if (r.kind == dev.highlights.montage.RangeKind.SKIP) Palette.danger.copy(alpha = 0.3f) else Color(0x5543A047)) },
