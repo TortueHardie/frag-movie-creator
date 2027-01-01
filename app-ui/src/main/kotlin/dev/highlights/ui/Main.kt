@@ -36,6 +36,7 @@ fun main() {
     }
     // La langue avant toute fenêtre : celle choisie dans l'application, sinon celle de Windows.
     dev.highlights.core.i18n.I18n.setLanguage(LanguagePrefsStore(LanguagePrefsStore.DEFAULT_FILE).load())
+    Palette.theme = ThemePrefsStore(ThemePrefsStore.DEFAULT_FILE).load()
     Installation.setup()
     application {
         val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }

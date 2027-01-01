@@ -93,6 +93,9 @@ class MusicFeelStore(val file: Path) {
         return entry.takeIf { feel != MusicFeel.AUTO }
     }
 
+    /** Oublie le ressenti de la musique [key] (voir [keyOf]), même si son fichier n'est plus là. */
+    fun forget(key: String) = update { stored -> stored.copy(songs = stored.songs.filter { it.key != key }) }
+
     private fun update(change: (StoredFeels) -> StoredFeels) = synchronized(lock) {
         val next = change(load())
         runCatching {

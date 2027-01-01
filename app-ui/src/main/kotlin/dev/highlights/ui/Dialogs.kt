@@ -20,12 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -134,13 +132,13 @@ internal fun MontageStylePicker(montage: MontageUiState, actions: UiActions) {
     if (montage.styles.isEmpty()) return
     DialogGroup(tr("ui.montage.style")) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            androidx.compose.material3.FilterChip(
+            FilterChip(
                 selected = montage.style == null,
                 onClick = { actions.updateMontage { it.chooseStyle(null) } },
                 label = { Text(tr("ui.montage.styleNone"), maxLines = 1) },
             )
             montage.styles.forEach { style ->
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = montage.style == style.id,
                     onClick = { actions.updateMontage { it.chooseStyle(style.id) } },
                     label = { Text(style.name, maxLines = 1) },

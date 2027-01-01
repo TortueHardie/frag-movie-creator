@@ -74,10 +74,9 @@ fun App(state: UiState, actions: UiActions, jobsOpenAtStart: Boolean = false) {
         if (state.setup != null) FirstRunView(state.setup, state, actions) else
         Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize()) {
-            // Menu de gauche : parties, stats, recherche, goûts, réglages, et les traitements en cours (ouvrent la file).
+            // Menu de gauche : parties, moments, vidéos, stats, ton style, réglages, et les traitements en cours (ouvrent la file).
             NavRail(state, actions, jobsOpen, onJobs = { jobsOpen = !jobsOpen })
-            VerticalDivider(color = Palette.outline)
-            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 28.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 26.dp, top = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 state.update?.let { UpdateCard(it, busy = state.job != null, actions) }
                 // Traitement qui occupe l'écran (lecture d'une vidéo, analyse) : on attend avec lui.
                 state.job?.let { JobCard(it, actions) }
@@ -85,18 +84,19 @@ fun App(state: UiState, actions: UiActions, jobsOpenAtStart: Boolean = false) {
                 if (state.job == null) {
                     when {
                         state.settingsOpen -> SettingsView(state, actions, Modifier.weight(1f))
-                        state.search != null -> SearchView(state.search, actions, busy = state.job != null, modifier = Modifier.weight(1f))
+                        state.search != null -> MomentsWallView(state.search, state, actions, Modifier.weight(1f))
                         state.newGame != null -> NewGameView(state.newGame, actions, busy = state.job != null, modifier = Modifier.weight(1f))
-                        state.stats != null -> StatsView(state.stats, actions, Modifier.weight(1f))
-                        state.taste != null -> TasteView(state.taste, actions, Modifier.weight(1f))
+                        state.stats != null -> StatsView(state.stats, state, actions, Modifier.weight(1f))
+                        state.videosOpen -> VideosView(state, actions, Modifier.weight(1f))
+                        state.taste != null -> TasteView(state.taste, state, actions, Modifier.weight(1f))
                         session != null -> GameView(state, session, actions, Modifier.weight(1f))
                         state.sources.isNotEmpty() -> PendingGameView(state, actions, Modifier.weight(1f))
-                        else -> LibraryView(state, actions, Modifier.weight(1f))
+                        else -> GamesView(state, actions, Modifier.weight(1f))
                     }
                 }
             }
         }
-        if (jobsOpen) JobsDrawer(state.jobs, actions, onClose = { jobsOpen = false }, Modifier.align(Alignment.BottomStart).padding(start = 232.dp, bottom = 16.dp))
+        if (jobsOpen) JobsDrawer(state.jobs, actions, onClose = { jobsOpen = false }, Modifier.align(Alignment.BottomStart).padding(start = NAV_WIDTH + 12.dp, bottom = 16.dp))
         }
         if (dragging) {
             Box(
@@ -107,6 +107,7 @@ fun App(state: UiState, actions: UiActions, jobsOpenAtStart: Boolean = false) {
             }
         }
         }
+        state.forget?.let { ForgetDialog(it, actions) }
         state.introDialog?.let { IntroDialog(it, state.introCards, actions) }
         state.quitConfirm?.let { QuitDialog(it, actions) }
         state.modelsPrompt?.let { ModelsPromptDialog(it, state.models, actions) }

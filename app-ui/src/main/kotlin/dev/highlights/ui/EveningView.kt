@@ -24,7 +24,6 @@ import dev.highlights.core.i18n.tr
 import dev.highlights.pipeline.EveningPlanner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,23 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
 /**
- * Montage automatique des soirées, dans la carte du dossier surveillé : la case (désactivée par défaut), le délai qui
+ * Montage automatique des soirées, sous son interrupteur des réglages (éteint par défaut) : le délai qui
  * dit qu'une soirée est finie et le minimum de kills, le montage en cours et le dernier fait.
  */
 @Composable
 fun EveningAutoSection(watch: WatchState, actions: UiActions) {
     val auto = watch.evenings
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().clickable { actions.setEveningMontage(!auto.enabled) }, verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = auto.enabled, onCheckedChange = actions::setEveningMontage)
-            Column {
-                Text(tr("ui.evening.toggle"), style = MaterialTheme.typography.bodyMedium)
-                Text(tr("ui.evening.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-            }
-        }
         if (auto.enabled) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spacer(Modifier.width(40.dp))
                 Text(tr("ui.evening.delay"), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = watch.eveningDelayText,
@@ -102,7 +93,6 @@ private fun EveningStylePicker(watch: WatchState, actions: UiActions) {
     }
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Spacer(Modifier.width(40.dp))
         Text(tr("ui.evening.style"), style = MaterialTheme.typography.bodySmall)
         Box {
             OutlinedButton(onClick = { open = true }) { Text(label(choice), style = MaterialTheme.typography.bodySmall) }

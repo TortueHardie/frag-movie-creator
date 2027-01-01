@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -171,33 +169,24 @@ internal class ModelsController(
     }
 }
 
-/** Taille lisible d'un paquet, en Go (un chiffre après la virgule). */
-private fun gigabytes(bytes: Long): String = I18n.decimal(bytes / 1e9, 1)
-
-/** Téléchargements des réglages : les deux paquets des sous-titres, puis celui des morceaux, leur état et un bouton. */
-@Composable
-fun ModelsSection(state: UiState, actions: UiActions) {
-    if (state.models.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.models.title"), style = MaterialTheme.typography.labelLarge)
-        Text(tr("ui.models.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
-        state.models.filter { it.id != ModelPackId.SONGS }.forEach { ModelPackRow(it, state, actions) }
-        state.models.firstOrNull { it.id == ModelPackId.SONGS }?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(tr("ui.flow.songPins.title"), style = MaterialTheme.typography.labelLarge)
-            ModelPackRow(it, state, actions)
-        }
-    }
-}
+/** Taille lisible d'un paquet, en Go (un chiffre après la virgule, jamais « 0 Go » tant qu'il reste quelque chose). */
+private fun gigabytes(bytes: Long): String = I18n.decimal((bytes / 1e9).coerceAtLeast(0.1), 1)
 
 @Composable
 internal fun ModelPackRow(pack: ModelPackUi, state: UiState, actions: UiActions) {
-    val job = state.jobs.firstOrNull { it.id == pack.queueId && it.active }
     val key = ModelsController.nameKey(pack.id)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(tr(key), style = MaterialTheme.typography.bodyMedium)
         Text(tr("$key.hint"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
+        ModelPackState(pack, state, actions)
+    }
+}
+
+/** État d'un paquet : installé, en téléchargement, ou le bouton qui le télécharge. */
+@Composable
+internal fun ModelPackState(pack: ModelPackUi, state: UiState, actions: UiActions) {
+    val job = state.jobs.firstOrNull { it.id == pack.queueId && it.active }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when {
             pack.installed -> Text(tr("ui.models.ready"), style = MaterialTheme.typography.bodySmall, color = Palette.success)
             job != null -> {

@@ -280,6 +280,7 @@ internal class MontageMemory(
         val stored = history.load()
         val learned = TasteLearner.learn(stored.choices)
         val last = stored.choices.lastOrNull()
+        val layouts = layoutHistory.load()
         return TasteState(
             history.file, stored.choices.size, stored.edits.size, learned,
             enabledProfiles = profiles.all().filter { it.montage.learnTaste }.map { it.id },
@@ -293,7 +294,10 @@ internal class MontageMemory(
             learnedDrop = DropLearner.learn(dropExamples.load()),
             lengths = ClipLengthLearner.learn(cutHistory.load()),
             pins = PinLearner.learn(pinHistory.load()),
-            layout = LayoutTasteLearner.learn(layoutHistory.load()),
+            layout = LayoutTasteLearner.learn(layouts),
+            killsAdded = layouts.sumOf { it.added },
+            killsRemoved = layouts.sumOf { it.removed },
+            feels = musicFeelStore.load().songs,
         )
     }
 

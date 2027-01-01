@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -121,14 +122,16 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.microseconds
 
-private val SHOWCASE_COLOR = Color(0xFFB98CFF)
-private val WARN_COLOR = Color(0xFFE8B84A)
-private val CUT_COLOR = Color(0xFFE8EAF0)
-private val TRANSITION_COLOR = Color(0xFFFFD166)
-private val WAVE_LOW = Color(0xFF2B7F95)
-private val WAVE_HIGH = Color(0xFFA5ECF7)
-private val AUTO_FILL = Color(0xFF4A2C1C)
-private val AUTO_TEXT = Color(0xFFFFB58C)
+// Lues à chaque dessin : elles suivent le thème ([Palette]), plus sombres sur un thème clair.
+private val SHOWCASE_COLOR get() = if (Palette.light) Color(0xFF7440CC) else Color(0xFFB98CFF)
+private val WARN_COLOR get() = CHANGES
+private val CUT_COLOR get() = Palette.text
+private val TRANSITION_COLOR get() = if (Palette.light) Color(0xFFE0A100) else Color(0xFFFFD166)
+private val WAVE_LOW get() = if (Palette.light) Color(0xFF7DB3C2) else Color(0xFF2B7F95)
+private val WAVE_HIGH get() = if (Palette.light) Color(0xFF1B5F72) else Color(0xFFA5ECF7)
+private val AUTO_FILL get() = lerp(Palette.surface, Palette.accent, 0.28f)
+private val AUTO_TEXT get() = lerp(Palette.accent, Palette.text, 0.5f)
+/** Texte sur un aplat clair dans tous les thèmes (transition). */
 private val ON_LIGHT = Color(0xFF17110C)
 
 private fun Duration.s(): Double = inWholeMicroseconds / 1e6
@@ -400,7 +403,7 @@ private fun FlatButton(label: String, key: String? = null, enabled: Boolean = tr
             .padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (filled) FontWeight.Bold else FontWeight.Medium, color = if (filled) ON_LIGHT else color, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (filled) FontWeight.Bold else FontWeight.Medium, color = if (filled) Palette.onAccent else color, maxLines = 1)
         key?.let { KeyCap(it) }
     }
 }
@@ -574,9 +577,9 @@ private fun WholeSong(e: MusicEditorUi, v: PlanView, head: () -> Double, actions
         val span = e.span.s()
         val a = x((at - span * TimelineGeometry.HEAD).coerceAtLeast(0.0))
         val b = x((at + span * (1 - TimelineGeometry.HEAD)).coerceAtMost(total))
-        drawRect(Color.White.copy(alpha = 0.10f), Offset(a, 0f), Size(b - a, size.height))
-        drawRect(Color.White, Offset(a + d, d), Size((b - a - 2 * d).coerceAtLeast(2 * d), size.height - 2 * d), style = Stroke(1.5f * d))
-        drawRect(Color.White, Offset(x(at) - d, 0f), Size(2 * d, size.height))
+        drawRect(Palette.text.copy(alpha = 0.10f), Offset(a, 0f), Size(b - a, size.height))
+        drawRect(Palette.text, Offset(a + d, d), Size((b - a - 2 * d).coerceAtLeast(2 * d), size.height - 2 * d), style = Stroke(1.5f * d))
+        drawRect(Palette.text, Offset(x(at) - d, 0f), Size(2 * d, size.height))
     }
 }
 
@@ -788,8 +791,8 @@ private fun Timeline(
         else drawClips(g, e, v, constraints, live, if (live == null) hover else null, images, measurer, texts)
         // La tête de lecture, par-dessus tout.
         val x = size.width * TimelineGeometry.HEAD
-        drawRect(Color.White, Offset(x - density, 0f), Size(2 * density, size.height))
-        drawPath(Path().apply { moveTo(x - 7 * density, 0f); lineTo(x + 7 * density, 0f); lineTo(x, 10 * density); close() }, Color.White)
+        drawRect(Palette.text, Offset(x - density, 0f), Size(2 * density, size.height))
+        drawPath(Path().apply { moveTo(x - 7 * density, 0f); lineTo(x + 7 * density, 0f); lineTo(x, 10 * density); close() }, Palette.text)
     }
 }
 
@@ -829,7 +832,7 @@ private fun DrawScope.drawSong(g: TimelineGeometry, e: MusicEditorUi, live: Live
             val x = g.x(e.beats[i])
             if (x > size.width) break
             if (beatPx < 6 * d && i % 4 != 0) continue
-            drawRect(Color.White.copy(alpha = if (i % 4 == 0) 0.14f else 0.07f), Offset(x, g.top), Size(1f, size.height - g.top))
+            drawRect(Palette.text.copy(alpha = if (i % 4 == 0) 0.14f else 0.07f), Offset(x, g.top), Size(1f, size.height - g.top))
         }
     }
     val wave = g.bounds(Lane.WAVE)
@@ -845,7 +848,7 @@ private fun DrawScope.drawSong(g: TimelineGeometry, e: MusicEditorUi, live: Live
         val x = g.x(at)
         drawRect(Palette.accent, Offset(x - 1.5f * d, g.ruler), Size(3 * d, size.height - g.ruler))
         drawRect(Palette.accent, Offset(x, g.top), Size(TimelineGeometry.FLAG_W * d, TimelineGeometry.FLAG_H * d))
-        text(measurer, texts.sections.getValue(SectionKind.DROP).uppercase(), x + TimelineGeometry.FLAG_W * d / 2, g.top + TimelineGeometry.FLAG_H * d / 2, ON_LIGHT, STRONG, center = true)
+        text(measurer, texts.sections.getValue(SectionKind.DROP).uppercase(), x + TimelineGeometry.FLAG_W * d / 2, g.top + TimelineGeometry.FLAG_H * d / 2, Palette.onAccent, STRONG, center = true)
     }
 }
 
@@ -859,7 +862,7 @@ private fun DrawScope.drawMarks(
         ?.let { e.placed(m.kind, (it.at * 1e6).toLong().coerceAtLeast(0).microseconds, it.free) }
     for ((lane, name) in listOf(Lane.KILLS to texts.kills, Lane.CUTS to texts.cuts, Lane.SHOWCASE to texts.showcase)) {
         val b = g.bounds(lane)
-        drawRect(Color.White.copy(alpha = if (lane == Lane.CUTS) 0.045f else 0.02f), Offset(0f, b.start), Size(size.width, b.endInclusive - b.start))
+        drawRect(Palette.text.copy(alpha = if (lane == Lane.CUTS) 0.045f else 0.02f), Offset(0f, b.start), Size(size.width, b.endInclusive - b.start))
         text(measurer, name, 6 * d, b.start + 10 * d, Palette.textMuted)
     }
     // Plages sans kill, avec celle qu'on est en train de tracer ou de déplacer.
@@ -881,7 +884,7 @@ private fun DrawScope.drawMarks(
         drawRect(color, Offset(a, top), Size(4 * d, h))
         drawRect(color, Offset(a + w - 4 * d, top), Size(4 * d, h))
         clipRect(a, top, a + w, top + h) { text(measurer, if (lost) texts.tooClose else texts.noKill, a.coerceAtLeast(0f) + 12 * d, g.middle(Lane.SHOWCASE), color, STRONG) }
-        if (selected) drawRect(Color.White, Offset(a, top), Size(w, h), style = Stroke(2 * d))
+        if (selected) drawRect(Palette.text, Offset(a, top), Size(w, h), style = Stroke(2 * d))
     }
     intents.showcases.forEachIndexed { i, r ->
         val moving = live?.takeIf { it.key == "$i" && it.kind in setOf(EditorMove.SHOWCASE, EditorMove.SHOWCASE_START, EditorMove.SHOWCASE_END) }
@@ -908,7 +911,7 @@ private fun DrawScope.drawMarks(
         val box = Offset(x - w / 2, y - 11 * d)
         drawRoundRect(color, box, Size(w, 22 * d), CornerRadius(5 * d))
         if (c.marks.any { e.selected == MusicEditorController.markKey(it.id) }) drawRoundRect(Palette.cyan, box, Size(w, 22 * d), CornerRadius(5 * d), style = Stroke(3 * d))
-        drawText(layout, ON_LIGHT, Offset(x - layout.size.width / 2f, y - layout.size.height / 2f))
+        drawText(layout, if (c.transition) ON_LIGHT else Palette.background, Offset(x - layout.size.width / 2f, y - layout.size.height / 2f))
     }
     // Kills : pastilles numérotées, plus petites quand elles se serrent (vue éloignée).
     val wave = g.bounds(Lane.WAVE)
@@ -923,7 +926,7 @@ private fun DrawScope.drawMarks(
         val selected = e.selected == MusicEditorController.markKey(m.id)
         drawRect(Palette.accent.copy(alpha = 0.45f), Offset(x - 0.75f * d, wave.start), Size(1.5f * d, y - r - wave.start))
         pill(x, y, if (selected) r + 2 * d else r, m.byHand, selected)
-        if (r >= 9 * d) text(measurer, "${i + 1}", x, y, if (m.byHand) ON_LIGHT else AUTO_TEXT, if (r >= 13 * d) STRONG.copy(fontSize = 13.sp) else STRONG.copy(fontSize = 10.sp), center = true)
+        if (r >= 9 * d) text(measurer, "${i + 1}", x, y, if (m.byHand) Palette.onAccent else AUTO_TEXT, if (r >= 13 * d) STRONG.copy(fontSize = 13.sp) else STRONG.copy(fontSize = 10.sp), center = true)
         if (m.id in extras) drawCircle(WARN_COLOR, r + 4 * d, Offset(x, y), style = Stroke(1.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4 * d, 3 * d))))
         val notes = listOfNotNull(texts.multi.takeIf { m.kind == IntentKind.MULTI }, texts.slow.takeIf { m.id in slows })
         if (gap > 60 * d) notes.forEachIndexed { n, note -> text(measurer, note, x, y + r + (10 + 13 * n) * d, if (note == texts.slow) Palette.cyan else AUTO_TEXT, STRONG.copy(fontSize = 11.sp), center = true) }
@@ -936,7 +939,7 @@ private fun DrawScope.drawMarks(
     if (hover != null && g.hit(hover, e, null) == null) {
         val at = (g.time(hover.x) * 1e6).toLong().coerceAtLeast(0).microseconds
         when (g.lane(hover.y)) {
-            Lane.KILLS -> g.x(e.snapped(at, hoverFree)).let { x -> pill(x, y, 15 * d, byHand = true, selected = false, alpha = 0.45f); text(measurer, "+", x, y, ON_LIGHT, STRONG, center = true) }
+            Lane.KILLS -> g.x(e.snapped(at, hoverFree)).let { x -> pill(x, y, 15 * d, byHand = true, selected = false, alpha = 0.45f); text(measurer, "+", x, y, Palette.onAccent, STRONG, center = true) }
             Lane.CUTS -> g.x(e.loose(at, hoverFree)).let { x -> drawRect(CUT_COLOR.copy(alpha = 0.45f), Offset(x - d, cuts.start + 4 * d), Size(2 * d, cuts.endInclusive - cuts.start - 8 * d)) }
             else -> {}
         }
@@ -945,7 +948,7 @@ private fun DrawScope.drawMarks(
 
 private fun DrawScope.pill(x: Float, y: Float, r: Float, byHand: Boolean, selected: Boolean, alpha: Float = 1f) {
     drawCircle(if (byHand) Palette.accent else AUTO_FILL, r, Offset(x, y), alpha = alpha)
-    drawCircle(if (selected) Color.White else Palette.accent, r, Offset(x, y), alpha = alpha, style = Stroke((if (selected) 3f else 1.5f) * density))
+    drawCircle(if (selected) Palette.text else Palette.accent, r, Offset(x, y), alpha = alpha, style = Stroke((if (selected) 3f else 1.5f) * density))
 }
 
 /** Étiquette de l'instant visé par un glisser. */
@@ -953,7 +956,7 @@ private fun DrawScope.chip(measurer: TextMeasurer, text: String, x: Float, y: Fl
     val layout = measurer.measure(text, STRONG, maxLines = 1, softWrap = false)
     val left = x + 8 * density
     drawRoundRect(Palette.accent, Offset(left, y - 11 * density), Size(layout.size.width + 14 * density, 22 * density), CornerRadius(5 * density))
-    drawText(layout, ON_LIGHT, Offset(left + 7 * density, y - layout.size.height / 2f))
+    drawText(layout, Palette.onAccent, Offset(left + 7 * density, y - layout.size.height / 2f))
 }
 
 /** 3b : les plans sur toute la hauteur, leur image, l'instant de leurs kills ; « + » au survol d'une coupe. */
@@ -995,7 +998,7 @@ private fun DrawScope.drawClips(
         drawIntoCanvas { it.restore() }
         val border = when {
             target -> Palette.accent
-            selected -> Color.White
+            selected -> Palette.text
             group != null && group.refs.any { it.toString() in fixed } -> Palette.accent.copy(alpha = 0.6f)
             else -> null
         }
@@ -1004,7 +1007,7 @@ private fun DrawScope.drawClips(
     if (hover != null) g.plusAt(hover, v)?.let { at ->
         val p = Offset(g.x(at), lane.start + 15 * d)
         drawCircle(SHOWCASE_COLOR, 11 * d, p)
-        text(measurer, "+", p.x, p.y, ON_LIGHT, STRONG.copy(fontSize = 15.sp), center = true)
+        text(measurer, "+", p.x, p.y, Palette.background, STRONG.copy(fontSize = 15.sp), center = true)
     }
     live?.takeIf { it.kind == EditorMove.KILL }?.let { l ->
         if (l.over == null) {

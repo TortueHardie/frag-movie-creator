@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,10 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Image
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -73,21 +72,15 @@ data class WebcamPreviewState(
     val version: Long = System.nanoTime(),
 )
 
-/** Section « Webcam » du panneau des réglages. */
+/** Webcam, sous sa ligne des réglages : d'où elle vient, son décalage, et son aperçu. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WebcamSection(state: UiState, actions: UiActions) {
     val webcam = state.settings.webcam
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Spacer(Modifier.height(2.dp))
-        Text(tr("ui.webcam.title"), style = MaterialTheme.typography.labelLarge)
-        listOf(
-            WebcamMode.OFF to tr("ui.webcam.off"),
-            WebcamMode.AUTO to tr("ui.webcam.auto"),
-            WebcamMode.FILE to tr("ui.webcam.file"),
-        ).forEach { (mode, label) ->
-            Row(Modifier.fillMaxWidth().clickable { actions.setWebcamMode(mode) }, verticalAlignment = Alignment.CenterVertically) {
-                RadioButton(selected = webcam.mode == mode, onClick = { actions.setWebcamMode(mode) })
-                Text(label)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(WebcamMode.OFF to tr("ui.webcam.off"), WebcamMode.AUTO to tr("ui.webcam.auto"), WebcamMode.FILE to tr("ui.webcam.file")).forEach { (mode, label) ->
+                FilterChip(webcam.mode == mode, { actions.setWebcamMode(mode) }, { Text(label) })
             }
         }
         if (webcam.mode == WebcamMode.AUTO) {

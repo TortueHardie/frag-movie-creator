@@ -87,7 +87,6 @@ fun ClipsRow(row: LibraryRow.Clips, profileName: String, selection: Set<Path>, f
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = if (checked) Palette.surfaceHigh else Palette.surface,
-            border = BorderStroke(1.dp, if (checked) Palette.accent else Palette.outline),
             modifier = Modifier.fillMaxWidth().clickable(enabled = enabled) { actions.openLibraryItems(row.files) },
         ) {
             Row(Modifier.padding(start = 4.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -119,7 +118,7 @@ fun ClipsRow(row: LibraryRow.Clips, profileName: String, selection: Set<Path>, f
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (row.items.any { !it.sourceExists }) {
-                        Text(tr("ui.library.missingClips"), style = MaterialTheme.typography.bodySmall, color = Palette.danger)
+                        Text(tr("ui.library.missingClips"), style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
                     }
                 }
                 val lost = row.items.filter { !it.sourceExists }.map { it.sessionFile }

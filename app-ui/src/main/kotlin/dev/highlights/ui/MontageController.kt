@@ -88,11 +88,14 @@ internal class MontageController(private val app: AppController) {
     }
 
     fun chooseMusic() {
-        platform.chooseAudio(state.value.montage?.music?.parent ?: state.value.lastMusic?.parent)?.let { music ->
-            _state.update { it.copy(montage = it.montage?.copy(music = music, useLibrary = false, musicFromStart = musicPrefs.fromStart(music)), lastMusic = music) }
-            // Parcours : l'éditeur s'ouvrira à l'étape 3 ; une autre musique fait repartir ses repères de zéro.
-            flow.musicChanged()
-        }
+        platform.chooseAudio(state.value.montage?.music?.parent ?: state.value.lastMusic?.parent)?.let(::useMusic)
+    }
+
+    /** [music] pour le montage ouvert, comme choisie à la main. */
+    fun useMusic(music: Path) {
+        _state.update { it.copy(montage = it.montage?.copy(music = music, useLibrary = false, musicFromStart = musicPrefs.fromStart(music)), lastMusic = music) }
+        // Parcours : l'éditeur s'ouvrira à l'étape 3 ; une autre musique fait repartir ses repères de zéro.
+        flow.musicChanged()
     }
 
     fun chooseMusicLibrary() {

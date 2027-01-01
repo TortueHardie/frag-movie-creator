@@ -1,103 +1,149 @@
 package dev.highlights.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.highlights.core.i18n.I18n
 import dev.highlights.core.i18n.tr
-import dev.highlights.core.serialization.toTimecode
+import dev.highlights.pipeline.FoundMoment
+import java.time.ZoneId
 import kotlin.io.path.name
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * L'écran principal refait le 30/11 : un menu à gauche (parties, stats, recherche, goûts, réglages, traitements en
- * cours), et au centre la liste des parties ou la partie ouverte, avec ce qu'on peut en faire (montage kills, montage
- * des réactions, meilleurs moments). Les réglages de l'ancien panneau de gauche sont partis là où ils servent : ceux
- * des meilleurs moments dans leur parcours ([MomentsFlowWindow]), le reste dans [SettingsView].
+ * Menu de gauche, refait le 01/01/2027 avec ses six écrans : parties, moments, vidéos, stats, ton style, réglages. Les
+ * traitements en cours et le dossier surveillé en bas ; l'aide et la langue sont dans [SettingsView].
  */
-enum class NavItem { GAMES, STATS, SEARCH, TASTE, SETTINGS }
+enum class NavItem { GAMES, SEARCH, VIDEOS, STATS, TASTE, SETTINGS }
 
 internal fun UiState.navItem(): NavItem = when {
     settingsOpen -> NavItem.SETTINGS
     stats != null -> NavItem.STATS
     search != null -> NavItem.SEARCH
+    videosOpen -> NavItem.VIDEOS
     taste != null -> NavItem.TASTE
     else -> NavItem.GAMES
 }
 
+/** Largeur du menu, d'où part aussi la file des traitements ([JobsDrawer]). */
+internal val NAV_WIDTH = 184.dp
+
 @Composable
 fun NavRail(state: UiState, actions: UiActions, jobsOpen: Boolean, onJobs: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier.width(220.dp).fillMaxHeight().background(Palette.surface).padding(horizontal = 12.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(Modifier.padding(start = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).border(BorderStroke(5.dp, Palette.accent), RoundedCornerShape(50)))
-            Spacer(Modifier.width(10.dp))
-            Text("Highlights", style = MaterialTheme.typography.titleLarge)
-        }
+    Column(modifier.width(NAV_WIDTH).fillMaxHeight().padding(horizontal = 14.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("Highlights", style = display(31.sp), modifier = Modifier.padding(start = 10.dp, bottom = 16.dp))
         val current = state.navItem()
-        NavEntry(tr("ui.nav.games"), current == NavItem.GAMES) { actions.showGames() }
-        NavEntry(tr("ui.library.stats"), current == NavItem.STATS) { actions.showStats() }
-        NavEntry(tr("ui.library.search"), current == NavItem.SEARCH) { actions.showSearch() }
-        NavEntry(tr("ui.library.taste"), current == NavItem.TASTE) { actions.showTaste() }
-        NavEntry(tr("ui.settings.title"), current == NavItem.SETTINGS) { actions.showSettings() }
+        NavEntry(tr("ui.nav.games"), Icons.GAMES, current == NavItem.GAMES) { actions.showGames() }
+        NavEntry(tr("ui.nav.moments"), Icons.MOMENTS, current == NavItem.SEARCH) { actions.showSearch() }
+        NavEntry(tr("ui.nav.videos"), Icons.VIDEOS, current == NavItem.VIDEOS) { actions.showVideos() }
+        Spacer(Modifier.height(12.dp))
+        NavEntry(tr("ui.nav.stats"), Icons.STATS, current == NavItem.STATS) { actions.showStats() }
+        NavEntry(tr("ui.nav.taste"), Icons.TASTE, current == NavItem.TASTE) { actions.showTaste() }
+        Spacer(Modifier.height(12.dp))
+        NavEntry(tr("ui.settings.title"), Icons.SETTINGS, current == NavItem.SETTINGS) { actions.showSettings() }
         // Configuration illisible : dit tout de suite, où qu'on soit (sinon rien ne marche sans qu'on sache pourquoi).
         if (state.config !is ConfigStatus.Ready) Box(Modifier.padding(8.dp)) { ConfigLine(state.config, actions) }
         Spacer(Modifier.weight(1f))
         JobsSummary(state.jobs, jobsOpen, onJobs)
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            HelpMenu(actions)
-            Spacer(Modifier.weight(1f))
-            LanguagePicker(state.language, actions)
-        }
+        WatchStatus(state, actions)
     }
 }
 
+/** Dessins du menu, en chemins SVG sur une grille de 24. */
+private object Icons {
+    const val GAMES = "M3 4h8v7h-8zM14 4h7v7h-7zM3 14h8v6h-8zM14 14h7v6h-7z"
+    const val MOMENTS = "M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M12 2v5M12 17v5M2 12h5M17 12h5"
+    const val VIDEOS = "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM10 9l5 3l-5 3z"
+    const val STATS = "M5 20V11M12 20V4M19 20v-6"
+    const val TASTE = "M9 18V5l11 -2v12M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M14 15a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"
+    const val SETTINGS = "M4 7h9M19 7h1M4 17h1M11 17h9M13 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M5 17a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"
+}
+
 @Composable
-private fun NavEntry(text: String, on: Boolean, onClick: () -> Unit) {
+private fun NavEntry(text: String, icon: String, on: Boolean, onClick: () -> Unit) {
+    val color = if (on) Palette.onAccent else Palette.textMuted
+    val path = remember(icon) { PathParser().parsePathString(icon).toPath() }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (on) Palette.surfaceHigh else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).background(if (on) Palette.accent else Color.Transparent)
+            .selectable(on, role = Role.Tab, onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
-        Box(Modifier.size(width = 3.dp, height = 16.dp).background(if (on) Palette.accent else Color.Transparent))
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, color = if (on) Palette.text else Palette.textMuted)
+        Canvas(Modifier.size(19.dp)) {
+            scale(size.width / 24f, pivot = Offset.Zero) { drawPath(path, color, style = Stroke(2f, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Le dossier surveillé, en deux lignes : il se règle une fois, dans les réglages. */
+@Composable
+private fun WatchStatus(state: UiState, actions: UiActions) {
+    if (state.config !is ConfigStatus.Ready) return
+    val folder = state.watch.folder
+    val problem = state.watch.lastError ?: state.watch.eveningProblem
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp)).clickable(role = Role.Button, onClick = if (folder == null) actions::chooseWatchFolder else actions::showSettings).padding(10.dp),
+    ) {
+        Text(
+            if (folder == null) tr("ui.watch.choose") else tr("ui.nav.watching", "folder" to (folder.fileName ?: folder)),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Palette.cyan, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            problem ?: tr(if (folder == null) "ui.nav.watchNone" else "ui.nav.watchHint"),
+            style = MaterialTheme.typography.labelSmall, color = if (problem != null) Palette.danger else Palette.textMuted, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -110,7 +156,7 @@ private fun JobsSummary(jobs: List<QueuedJob>, open: Boolean, onClick: () -> Uni
     val failed = jobs.count { it.status == JobStatus.FAILED }
     Surface(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), shape = RoundedCornerShape(10.dp),
-        color = if (open) Palette.surfaceHigh else Palette.background, border = BorderStroke(1.dp, if (open) Palette.accent else Palette.outline),
+        color = if (open) Palette.surfaceHigh else Palette.surface,
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(tr("ui.jobs.title"), style = MaterialTheme.typography.labelMedium, color = Palette.textMuted)
@@ -134,7 +180,7 @@ private fun JobsSummary(jobs: List<QueuedJob>, open: Boolean, onClick: () -> Uni
 /** La file des traitements, ouverte au-dessus du contenu depuis le bas du menu. */
 @Composable
 fun JobsDrawer(jobs: List<QueuedJob>, actions: UiActions, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(modifier.width(520.dp), shape = RoundedCornerShape(12.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.accent), shadowElevation = 8.dp) {
+    Surface(modifier.width(520.dp), shape = RoundedCornerShape(12.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline), shadowElevation = 12.dp) {
         Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.End) {
             if (jobs.isEmpty()) Text(tr("ui.nav.jobs.empty"), color = Palette.textMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().padding(8.dp))
             else JobsCard(jobs, actions, Modifier.fillMaxWidth(), framed = false)
@@ -165,34 +211,31 @@ fun PendingGameView(state: UiState, actions: UiActions, modifier: Modifier = Mod
 @Composable
 private fun BackToGames(actions: UiActions) {
     Text(
-        tr("ui.game.back"), style = MaterialTheme.typography.labelLarge, color = Palette.textMuted,
+        tr("ui.game.back"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Palette.accent,
         modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = actions::showLibrary).padding(vertical = 4.dp, horizontal = 2.dp),
     )
 }
 
-/** La partie ouverte (ou les parties d'une soirée) : sa courbe, et ce qu'on peut en faire. */
+/** La partie ouverte (ou les parties d'une soirée) : ce qu'on peut en faire, ses kills sur une frise, ses séries en images. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GameView(state: UiState, session: SessionState, actions: UiActions, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                BackToGames(actions)
-                val first = session.entries.first().session.media
-                Text(
-                    if (session.multiple) tr("ui.game.titleMany", "count" to session.entries.size) else first.path.name.substringBeforeLast('.'),
-                    style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+    val free = state.job == null
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BackToGames(actions)
+        val kills = session.eventCounts["kill"] ?: 0
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).widthIn(min = 320.dp)) {
+                Text(gameTitle(session), style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val length = session.sessions.fold(Duration.ZERO) { acc, s -> acc + s.media.duration }
-                val counts = session.eventCounts
-                Text(
-                    listOfNotNull(length.toTimecode().substringBefore('.'), eventsLabel(counts).takeIf { counts.isNotEmpty() }).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+                val counts = session.eventCounts.filterKeys { it in TITLE_EVENTS }
+                Text(listOfNotNull(clock(length), eventsLabel(counts).ifEmpty { null }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = Palette.textMuted)
             }
-            Spacer(Modifier.width(12.dp))
-            OutlinedButton(onClick = actions::addSources, enabled = state.job == null) { Text(tr("ui.source.addVideos")) }
-            Spacer(Modifier.width(8.dp))
-            ProfilePicker(state, actions, Modifier.width(300.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = actions::openMontage, enabled = free && kills > 0) { Text(tr("ui.game.kills.title")) }
+                OutlinedButton(onClick = actions::openReactionMontage, enabled = free) { Text(tr("ui.game.reactions.title")) }
+                OutlinedButton(onClick = actions::openMoments, enabled = free) { Text(tr("ui.game.moments.title")) }
+            }
         }
         if (session.profileChanged) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -201,80 +244,92 @@ fun GameView(state: UiState, session: SessionState, actions: UiActions, modifier
             }
         }
         LostCaptureCard(state, actions)
-        TimelineCard(session, state.settings.threshold, actions, playhead = state.player?.takeIf { it.entry == session.shownEntry }?.position)
-        Text(tr("ui.game.make"), style = MaterialTheme.typography.titleLarge)
-        val kills = session.eventCounts["kill"] ?: 0
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            MakeCard(
-                tr("ui.game.kills.title"), tr("ui.game.kills.text"),
-                if (kills > 0) tr("ui.game.kills.ready", "count" to kills) else tr("ui.game.kills.none"), Palette.accent,
-                enabled = kills > 0 && state.job == null, Modifier.weight(1f).fillMaxHeight(), actions::openMontage,
-            )
-            MakeCard(
-                tr("ui.game.reactions.title"), tr("ui.flow.madeOf.reactions.hint"), tr("ui.game.reactions.detail"), Palette.cyan,
-                enabled = state.job == null, Modifier.weight(1f).fillMaxHeight(), actions::openReactionMontage,
-            )
-            MakeCard(
-                tr("ui.game.moments.title"), tr("ui.game.moments.text"),
-                if (session.highlights.isEmpty()) tr("ui.game.moments.none") else tr("ui.game.moments.found", "count" to session.highlights.size), Palette.success,
-                enabled = state.job == null, Modifier.weight(1f).fillMaxHeight(), actions::openMoments,
-            )
-        }
         ExportResultCard(state, actions)
-    }
-}
-
-@Composable
-private fun MakeCard(title: String, text: String, detail: String, color: Color, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Surface(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick), shape = RoundedCornerShape(12.dp),
-        color = Palette.surfaceHigh, border = BorderStroke(1.dp, Palette.outline),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(width = 28.dp, height = 4.dp).background(color, RoundedCornerShape(2.dp)))
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (enabled) Palette.text else Palette.textMuted)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = Palette.textMuted)
+        if (kills > 0) KillLine(session, actions)
+        val streaks = session.streaks
+        when {
+            streaks == null -> Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            streaks.isEmpty() -> Text(tr("ui.game.kills.none"), style = MaterialTheme.typography.bodyLarge, color = Palette.textMuted)
+            else -> Streaks(session, streaks, state, actions)
+        }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ProfilePicker(state, actions, Modifier.width(330.dp))
+            OutlinedButton(onClick = actions::addSources, enabled = free) { Text(tr("ui.source.addVideos")) }
             Spacer(Modifier.weight(1f))
-            Text(detail, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = if (enabled) color else Palette.textMuted)
+            session.entries.singleOrNull()?.let { e -> LinkText(tr("ui.library.forgetConfirm"), enabled = free) { actions.askForget(e.file) } }
         }
     }
 }
 
-// ================================================================================================== réglages
+/** Ce qui se compte dans le titre d'une partie : les tirs et les rires ne servent qu'à la détection. */
+private val TITLE_EVENTS = setOf("kill", "death", "assist", "headshot")
 
-/** Ce qui ne dépend pas d'une vidéo : jeux et configuration, dossier des vidéos, webcam, sous-titres, logo et pseudo. */
+private fun gameTitle(session: SessionState): String {
+    if (session.multiple) return tr("ui.game.titleMany", "count" to session.entries.size)
+    val media = session.entries.first().session.media
+    val at = media.recordedAt?.atZone(ZoneId.systemDefault()) ?: return media.path.name.substringBeforeLast('.')
+    return (I18n.date(at, "format.date.long") + tr("format.listComma") + I18n.date(at, "format.time")).replaceFirstChar { it.titlecase(I18n.locale) }
+}
+
+/** Un trait par kill, parties bout à bout ; cliquer lit la vidéo à cet endroit. */
 @Composable
-fun SettingsView(state: UiState, actions: UiActions, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(tr("ui.settings.title"), style = MaterialTheme.typography.headlineSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                SettingsCard(tr("ui.settingsView.games")) {
-                    ConfigLine(state.config, actions)
-                    OutlinedButton(onClick = actions::showNewGame) { Text(tr("ui.newgame.open")) }
+private fun KillLine(session: SessionState, actions: UiActions) {
+    Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        session.entries.forEachIndexed { entry, e ->
+            val length = e.session.media.duration
+            val kills = remember(e.session) { e.session.timeline.events.filter { it.kind == "kill" }.map { it.at } }
+            Canvas(
+                Modifier.weight(length.inWholeMilliseconds.coerceAtLeast(1).toFloat()).fillMaxHeight().pointerInput(e.file) {
+                    detectTapGestures { tap -> play(actions, entry, length * (tap.x / size.width).toDouble()) }
+                },
+            ) {
+                drawRoundRect(Palette.surfaceHigh, Offset(0f, size.height / 2 - 3.dp.toPx()), Size(size.width, 6.dp.toPx()), CornerRadius(3.dp.toPx()))
+                val w = 4.dp.toPx()
+                kills.forEach { at -> drawRoundRect(Palette.accent, Offset(((size.width - w) * (at / length)).toFloat(), 0f), Size(w, size.height), CornerRadius(w / 2)) }
+            }
+        }
+    }
+}
+
+private val LEAD = 3.seconds
+
+private fun play(actions: UiActions, entry: Int, at: Duration) {
+    actions.scrubSource(entry, at.coerceAtLeast(Duration.ZERO))
+    actions.scrubSourceEnd(play = true)
+}
+
+/** Les séries de la partie en images, les plus grosses d'abord ; cliquer la lit. Six d'abord, toutes sur demande. */
+@Composable
+private fun Streaks(session: SessionState, streaks: List<FoundMoment>, state: UiState, actions: UiActions) {
+    var all by remember(session.entries.first().file) { mutableStateOf(false) }
+    val sorted = remember(streaks) { streaks.sortedWith(compareByDescending<FoundMoment> { it.kills.size }.thenByDescending { it.rank }) }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        (if (all) sorted else sorted.take(FIRST_STREAKS)).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { m ->
+                    Box(
+                        Modifier.weight(1f).aspectRatio(16f / 9).clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) { play(actions, session.entries.indexOfFirst { it.file == m.sessionFile }.coerceAtLeast(0), m.kills.first() - LEAD) },
+                    ) {
+                        WallPicture(SearchState.key(m), state.pictures, actions, Modifier.fillMaxSize())
+                        Box(Modifier.fillMaxSize().background(PICTURE_SHADE))
+                        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
+                            BigCount(tr("ui.count.kills", "count" to m.kills.size), 35.sp, 17.sp, Modifier.weight(1f), Color.White)
+                            Text(
+                                listOfNotNull(tr("video.ace").takeIf { m.ace }, tr("video.clutch").takeIf { m.clutch }, clock(m.kills.first())).joinToString(" · "),
+                                style = MaterialTheme.typography.bodyMedium, color = Color.White,
+                            )
+                        }
+                    }
                 }
-                SettingsCard(tr("ui.settings.outputDir")) { OutputDirSettings(state, actions) }
-                SettingsCard(tr("ui.settingsView.cards")) { IntroSection(state, actions) }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Le dossier surveillé et le montage des soirées : aussi en tête de la liste des parties.
-                WatchCard(state, actions)
-                SettingsCard(null) { WebcamSection(state, actions) }
-                if (state.models.isNotEmpty()) SettingsCard(null) { ModelsSection(state, actions) }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+        if (sorted.size > FIRST_STREAKS) LinkText(if (all) tr("ui.game.streaksLess") else tr("ui.game.streaksAll", "count" to sorted.size)) { all = !all }
     }
 }
 
-@Composable
-private fun SettingsCard(title: String?, content: @Composable () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            title?.let { Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            content()
-        }
-    }
-}
+private const val FIRST_STREAKS = 6
 
 // ================================================================================================== vidéos faites
 
@@ -282,8 +337,8 @@ private fun SettingsCard(title: String?, content: @Composable () -> Unit) {
 @Composable
 fun ExportResultCard(state: UiState, actions: UiActions) {
     val result = state.lastExport ?: return
-    Surface(shape = RoundedCornerShape(12.dp), color = Palette.surface, border = BorderStroke(1.dp, Palette.outline)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Surface(shape = RoundedCornerShape(12.dp), color = Palette.surface) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tr("ui.game.lastVideo"), style = MaterialTheme.typography.titleMedium)
             Text(tr("ui.export.done", "duration" to result.duration, "encoder" to result.encoder), color = Palette.success, style = MaterialTheme.typography.labelLarge)
             result.music?.let { music ->

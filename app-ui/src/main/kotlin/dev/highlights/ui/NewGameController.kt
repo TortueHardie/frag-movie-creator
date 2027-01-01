@@ -48,7 +48,7 @@ internal class NewGameController(
 
     fun show() {
         scan = null
-        state.update { it.copy(newGame = NewGameState(), stats = null, search = null, settingsOpen = false) }
+        state.update { it.withoutScreens().copy(newGame = NewGameState()) }
     }
 
     fun close() = state.update { it.copy(newGame = null) }

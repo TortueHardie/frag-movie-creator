@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import dev.highlights.core.i18n.tr
 import dev.highlights.core.model.TimeRange
 import dev.highlights.core.serialization.toTimecode
 import dev.highlights.ui.HighlightsTheme
+import dev.highlights.ui.sliderColors
 import dev.highlights.ui.Palette
 import dev.highlights.ui.UiActions
 import java.nio.file.Path as FilePath
@@ -175,7 +175,7 @@ private fun Controls(player: PlayerUiState, view: PlayerView, actions: UiActions
                     dragging = false
                     actions.playerScrubEnd()
                 },
-                colors = SliderDefaults.colors(thumbColor = Palette.accent, activeTrackColor = Palette.accent),
+                colors = sliderColors(),
                 modifier = Modifier.semantics { contentDescription = tr("ui.player.seek") },
             )
             // Moment de la session ouvert depuis la frise : repère sous la barre.

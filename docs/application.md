@@ -30,15 +30,23 @@
   recalculée. Elle est refaite d'office si le fichier change ou si les détecteurs, fenêtres ou pistes audio de son
   profil changent (retoucher la sélection ou le montage du profil ne la refait pas). Forcer : « Réanalyser » sur une
   analyse ouverte, ou `--reanalyze`. L'index est `sessions/library.json` dans le dossier de sortie de `app.yaml`.
-- **Écran principal** (refait le 30/11) : un menu à gauche (Parties, Statistiques, Rechercher, Goûts appris, Réglages,
-  et en bas le traitement en cours, qui ouvre la file). « Parties » liste les analyses déjà faites ; un clic en rouvre
-  une, plusieurs cochées s'ouvrent ensemble pour un seul montage (toute une soirée). Une partie ouverte montre sa courbe
-  et trois choix : **Montage kills**, **Montage réactions**, **Meilleurs moments**, chacun dans sa fenêtre à étapes ; la
-  dernière vidéo faite reste dessous (lire, YouTube, ouvrir). Des vidéos pas encore analysées : le jeu (détecté ou
-  choisi) puis « Analyser ». Les réglages qui ne dépendent pas d'une vidéo (jeux, dossier de sortie, logo et pseudo,
-  dossier surveillé, webcam, sous-titres téléchargeables) sont dans « Réglages » ; ceux des meilleurs moments (formats,
-  style, quels moments, longueur, seuil) dans leur parcours : Quoi, Les moments (la liste à cocher et retoucher),
-  Finitions, Aperçu.
+- **Menu et écrans** (refaits le 01/01/2027, six thèmes au choix dans Réglages : Pétrole, d'office, Prune, Minuit, Carbone, Clair, Sable) :
+  - **Parties** : un mur d'images des parties à kills dont la vidéo est là, la dernière en grand. Un clic met la partie
+    dans « Ta vidéo », à droite, d'où partent **Montage kills**, **Montage réactions** et **Meilleurs moments**, chacun
+    dans sa fenêtre à étapes. Raccourcis : la dernière, les 3 dernières, le mois, toutes. Au lancement sont choisies les
+    parties du dernier montage kills et celles jouées depuis. Les captures sans kill ou sans vidéo sont rangées à part,
+    sur une ligne en bas (« Les voir », et « Faire le ménage » qui oublie, après confirmation, les analyses dont la vidéo
+    n'existe plus). Une séance de clips tient en une carte, à déplier
+    (« Voir les clips ») pour choisir ou ouvrir un clip seul. « Ouvrir » montre la partie : ses kills sur une frise et ses séries en images, à cliquer pour les lire.
+  - **Moments** : voir « Les moments » plus bas.
+  - **Vidéos** : les vidéos du dossier de sortie, nommées d'après leur morceau ; les lire, les publier, les montrer dans
+    le dossier, ou les refaire (mêmes parties, même morceau).
+  - **Stats** : voir « Statistiques ». **Ton style** : ce que l'application a appris, en phrases, et les morceaux les
+    plus montés ; les mesures exactes sont sous « Voir le détail ».
+  - **Réglages** : ce qui ne dépend pas d'une vidéo, en une liste (dossier surveillé, montage automatique, jeux, dossier
+    de sortie, logo et pseudo, webcam, téléchargements, thème, langue, aide). Ceux des meilleurs moments sont dans leur parcours.
+  - En bas du menu : le traitement en cours (ouvre la file) et le dossier surveillé.
+  Des vidéos pas encore analysées : le jeu (détecté ou choisi) puis « Analyser ».
 - **File des traitements** : un export, un montage ou des aperçus se lancent pendant qu'un autre tourne ; ils attendent
   leur tour dans la carte « Traitements » (un seul traitement lourd à la fois : FFmpeg et la mémoire ne supportent pas
   mieux). On y annule un traitement en attente ou en cours, on change l'ordre de ceux qui attendent, on ouvre le
@@ -75,7 +83,7 @@
 Via « Recharger », ou « Régénérer » dans l'aperçu 9:16.
 
 **Premier lancement.** Un nouveau joueur (ni dossier surveillé, ni analyse) voit d'abord un assistant en quatre étapes
-(enregistreur → jeux → langue → premier montage, « Passer » à chaque étape), rouvrable depuis le menu « ? » →
+(enregistreur → jeux → langue → premier montage, « Passer » à chaque étape), rouvrable depuis Réglages → Aide →
 « Premiers pas ». Il cherche les enregistreurs installés et lit leurs réglages, sans jamais rien y
 changer : Outplayed (dossier des captures d'Overwolf, `Settings/SettingsPageGeneral.xml`, + `Outplayed`), OBS Studio
 (profil de `user.ini`/`global.ini`, dossier d'enregistrement du mode Simple ou Avancé, pistes de `RecTracks`), NVIDIA
@@ -227,9 +235,10 @@ Highlights les traite comme une soirée de jeu :
 
 ## Statistiques par soirée
 
-Bouton **Statistiques** au-dessus des analyses enregistrées (ou `app stats`) : les parties analysées, un jeu à la
-fois, soirée par soirée — kills par partie, K/D, part de tirs à la tête, meilleur round, doublés / triplés / aces /
-clutchs, et un graphique des kills par partie d'une soirée à l'autre. Chaque partie se rouvre d'un clic.
+Écran **Stats** du menu : un jeu à la fois, le record, les totaux (kills, kills par partie, K/D, part de tirs à la tête,
+meilleur round), et une barre par partie, kills en haut et morts en bas (16 à la fois, les plus anciennes en défilant). Cliquer une barre montre la
+partie (doublés / triplés / aces / clutchs compris), à rouvrir, et le récap de sa soirée. `app stats` donne le détail
+soirée par soirée.
 
 Une même partie enregistrée deux fois (Outplayed et OBS en même temps, ou la même capture analysée deux fois) ne
 compte qu'une fois. Deux captures qui se chevauchent ne sont fusionnées que si leurs horaires viennent de
@@ -255,12 +264,12 @@ téléchargées n'ont que la date du fichier, et deux parties copiées à une mi
   K/D ni rounds, et une partie dont les kills viennent du killfeed de secours (qui ne voit pas les tirs à la tête) est
   laissée hors du taux de headshots au lieu d'y compter pour 0 %.
 
-## Rechercher des moments
+## Les moments
 
-Bouton **Rechercher** au-dessus des analyses enregistrées (ou `app search`) : tous les moments (groupes de kills,
+Écran **Moments** du menu (ou `app search`) : un mur d'images de tous les moments (groupes de kills,
 comme le montage kills les forme) des parties analysées, filtrés par jeu, période (7 jours, 30 jours, tout), taille
-(doublés et plus, triplés et plus), aces, clutchs, « tout en headshot » ou « one taps ». On coche ceux qu'on veut, puis **Montage
-kills de N moment(s)** ouvre leurs parties et le dialogue du montage, limité à ces moments.
+(2, 3, 4 kills et plus), aces, clutchs, « tout en headshot » ou « one taps ». Les triplés et plus sont choisis d'avance ; on clique ceux qu'on veut, puis **Montage
+kills** ouvre leurs parties et le dialogue du montage, limité à ces moments.
 
 ```powershell
 & $app search --clutch                                  # tous les clutchs, du plus fort au moins fort

@@ -49,6 +49,9 @@ import kotlinx.coroutines.CancellationException
 import java.nio.file.Path
 import java.time.Instant
 import java.util.Collections
+import kotlin.io.path.copyTo
+import kotlin.io.path.exists
+import kotlin.io.path.fileSize
 import kotlin.io.path.extension
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.nameWithoutExtension
@@ -404,6 +407,43 @@ class HighlightPipeline(
     /** Vignette JPEG d'un instant, mise en cache dans le dossier de travail. */
     suspend fun thumbnail(media: MediaInfo, at: Duration, width: Int = 320): Path =
         exporter.thumbnail(media, at, width, cacheDir(media).resolve("thumb_${at.inWholeMilliseconds}_$width.jpg"))
+
+    /**
+     * L'image la plus lisible de [file] parmi celles des instants [at] (voir [Pictures.readability]), mise en cache. Un
+     * instant illisible (après la fin) est passé ; null si aucun ne donne d'image.
+     */
+    suspend fun picture(file: Path, at: List<Duration>, width: Int = 480): Path? {
+        if (at.isEmpty()) return null
+        val dir = config.workDir.resolve("cache").resolve("${file.nameWithoutExtension}_${file.fileSize()}")
+        val chosen = dir.resolve("image_${at.joinToString("_") { it.inWholeMilliseconds.toString() }}_$width.jpg")
+        if (chosen.exists()) return chosen
+        val best = at.distinct().mapNotNull { t ->
+            val frame = try {
+                exporter.thumbnail(file, t, width, dir.resolve("thumb_${t.inWholeMilliseconds}_$width.jpg"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.debug { "Pas d'image à $t dans $file : ${e.message}" }
+                return@mapNotNull null
+            }
+            runCatching { javax.imageio.ImageIO.read(frame.toFile()) }.getOrNull()?.let { frame to Pictures.readability(it) }
+        }.maxByOrNull { it.second }?.first ?: return null
+        return best.copyTo(chosen, overwrite = true)
+    }
+
+    /** Image d'une série de kills : juste avant l'un d'eux. */
+    suspend fun picture(moment: FoundMoment, width: Int = 480): Path? = picture(moment.source, Pictures.instants(moment.kills), width)
+
+    /** Séries de kills de ces analyses, comme le montage les forme, dans l'ordre de la partie ; rien pour un profil sans kills. */
+    fun moments(sessions: List<Pair<Path, Session>>): List<FoundMoment> = sessions.flatMap { (file, session) ->
+        val profile = runCatching { profiles.byId(session.profileId) }.getOrNull()
+        dev.highlights.montage.KillGrouping.groups(listOf(session), profile?.montage ?: dev.highlights.core.model.MontageSettings())
+            .map { FoundMoment.of(file, profile?.displayName ?: session.profileId, session.profileId, session.media.recordedAt, it) }
+            .sortedBy { it.kills.first() }
+    }
+
+    /** Vidéos déjà faites dans [dir] (le dossier de sortie). */
+    fun videos(dir: Path = defaultOutputDir): List<MadeVideo> = VideoShelf.list(dir)
 
     /** Extrait basse résolution d'un segment (son du montage), mis en cache. */
     suspend fun clipPreview(session: Session, highlight: Highlight): Path {
