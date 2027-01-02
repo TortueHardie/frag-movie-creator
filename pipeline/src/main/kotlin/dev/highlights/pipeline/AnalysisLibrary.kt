@@ -92,6 +92,15 @@ class AnalysisLibrary(val file: Path) {
         }
     }
 
+    /**
+     * Dernière analyse de [source] avec ce profil, même faite avec d'anciens réglages. La date du fichier ne compte pas
+     * (une copie la change), sa taille si : les temps d'une autre vidéo ne voudraient plus rien dire.
+     */
+    fun previous(source: Path, profileId: String): LibraryEntry? = synchronized(lock) {
+        val (size, _) = stamp(source) ?: return null
+        load().firstOrNull { it.source == key(source) && it.profileId == profileId && it.sizeBytes == size && AtomicFiles.exists(it.sessionFile) }
+    }
+
     /** [source] a déjà été analysé dans son état actuel (quel que soit le profil). */
     fun contains(source: Path): Boolean = synchronized(lock) {
         val (size, modified) = stamp(source) ?: return false

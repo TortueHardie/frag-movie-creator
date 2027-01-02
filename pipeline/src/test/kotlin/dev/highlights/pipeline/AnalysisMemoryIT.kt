@@ -3,8 +3,13 @@ package dev.highlights.pipeline
 import dev.highlights.core.config.AppConfig
 import dev.highlights.core.config.FfmpegSettings
 import dev.highlights.core.config.LoadedConfig
+import dev.highlights.core.model.Highlight
+import dev.highlights.core.model.MomentOrigin
 import dev.highlights.core.model.SelectionTarget
+import dev.highlights.core.model.TimeRange
+import dev.highlights.core.model.TimelineEvent
 import dev.highlights.core.progress.ProgressReporter
+import dev.highlights.core.session.Session
 import dev.highlights.core.session.SessionStore
 import dev.highlights.testing.TestMedia
 import io.kotest.core.spec.style.FunSpec
@@ -58,6 +63,36 @@ class AnalysisMemoryIT : FunSpec({
         val back = pipeline.analyze(video, all, ProgressReporter.NONE)
         back.reused shouldBe true
         back.session.highlights.map { it.enabled } shouldBe listOf(false, true)
+
+        // Analyse périmée (détection changée depuis) : refaite, les moments décochés, retouchés et ajoutés gardés.
+        fun outdate(session: Session) {
+            // Un kill, pour que la partie compte dans les statistiques : la mise à jour part de là.
+            val kill = TimelineEvent(11.seconds, "kill", 1.0, "essai")
+            SessionStore.save(session.copy(timeline = session.timeline.copy(events = listOf(kill))), first.sessionFile)
+            pipeline.library.record(pipeline.library.entries().single().copy(fingerprint = "ancienne"))
+        }
+        val (unticked, second) = back.session.highlights
+        val length = second.range.end - second.range.start
+        val adjusted = second.copy(id = "m001", range = TimeRange(second.range.start, second.range.start + length * 0.75), origin = MomentOrigin.ADJUSTED)
+        val added = second.copy(id = "m002", range = TimeRange(0.5.seconds, 2.5.seconds), peak = 1.seconds, origin = MomentOrigin.ADDED)
+        val edits = back.session.copy(highlights = listOf(added, unticked, adjusted))
+        fun List<Highlight>.choices() = map { Triple(it.range, it.enabled, it.origin) }
+
+        outdate(edits)
+        pipeline.refreshOutdated(ProgressReporter.NONE) shouldBe 1
+        val updated = SessionStore.load(first.sessionFile)
+        updated.timeline.events shouldBe first.session.timeline.events // vraiment refaite
+        updated.highlights.choices() shouldBe edits.highlights.choices()
+        pipeline.library.entries().single().fingerprint shouldBe AnalysisLibrary.fingerprint(first.profile)
+
+        // Rechoisir la capture la met à jour aussi, sans rien perdre.
+        outdate(edits)
+        val reopened = pipeline.analyze(video, all, ProgressReporter.NONE)
+        reopened.reused shouldBe false
+        reopened.session.highlights.choices() shouldBe edits.highlights.choices()
+
+        // Forcé : tout repart de zéro.
+        pipeline.analyze(video, all.copy(reuse = false), ProgressReporter.NONE).session.highlights.choices() shouldBe first.session.highlights.choices()
 
         // Forcé, autre profil ou capture modifiée : nouvelle analyse.
         pipeline.analyze(video, all.copy(reuse = false), ProgressReporter.NONE).reused shouldBe false

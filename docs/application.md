@@ -28,7 +28,8 @@
 - **Mémoire des analyses** : une capture déjà analysée n'est pas réanalysée. La rechoisir (application ou ligne de
   commande) reprend son analyse instantanément, moments décochés compris ; seule la sélection (seuil, cible) est
   recalculée. Elle est refaite d'office si le fichier change ou si les détecteurs, fenêtres ou pistes audio de son
-  profil changent (retoucher la sélection ou le montage du profil ne la refait pas). Forcer : « Réanalyser » sur une
+  profil changent (retoucher la sélection ou le montage du profil ne la refait pas) ; les moments décochés, retouchés ou
+  ajoutés sont gardés quand la vidéo est la même. Forcer, en repartant de zéro : « Réanalyser » sur une
   analyse ouverte, ou `--reanalyze`. L'index est `sessions/library.json` dans le dossier de sortie de `app.yaml`.
 - **Menu et écrans** (refaits le 01/01/2027, six thèmes au choix dans Réglages : Pétrole, d'office, Prune, Minuit, Carbone, Clair, Sable) :
   - **Parties** : un mur d'images des parties à kills dont la vidéo est là, la dernière en grand. Un clic met la partie
