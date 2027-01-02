@@ -43,6 +43,7 @@ import dev.highlights.montage.MontageCheck
 import dev.highlights.montage.ShownKill
 import dev.highlights.montage.ThumbnailStyle
 import dev.highlights.montage.MusicAnalysis
+import dev.highlights.scoring.MomentEdits
 import dev.highlights.scoring.ScoringEngine
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.CancellationException
@@ -218,13 +219,13 @@ class HighlightPipeline(
 
     /**
      * Réanalyse les captures dont l'analyse date d'anciens réglages de détection (voir [GameStats.outdated]), pour que
-     * leurs statistiques soient à jour. Leur session est remplacée (les moments décochés redeviennent cochés). Renvoie
+     * leurs statistiques soient à jour. Leur session est remplacée, les moments décochés, retouchés ou ajoutés gardés. Renvoie
      * le nombre de captures réanalysées ; celles qui n'existent plus sont passées.
      */
     suspend fun refreshOutdated(progress: ProgressReporter): Int {
         val outdated = statistics().filter { it.outdated && it.source.isRegularFile() }
         outdated.forEachIndexed { i, g ->
-            analyze(g.source, AnalyzeOptions(profileId = g.profileId, reuse = false), progress.child("${g.source.fileName} (${i + 1}/${outdated.size})", 1.0 / outdated.size))
+            analyze(g.source, AnalyzeOptions(profileId = g.profileId, reuse = false, keepEdits = true), progress.child("${g.source.fileName} (${i + 1}/${outdated.size})", 1.0 / outdated.size))
         }
         return outdated.size
     }
@@ -327,7 +328,10 @@ class HighlightPipeline(
 
         val scoreStep = progress.child(tr("progress.scoring"), 0.05)
         val timeline = scoring.score(tracks, grid)
-        val highlights = scoring.select(timeline, selection, media.path)
+        val selected = scoring.select(timeline, selection, media.path)
+        // Relue seulement ici : un moment décoché pendant l'analyse compte aussi.
+        val previous = if (options.reuse || options.keepEdits) previousSession(file, profile) else null
+        val highlights = previous?.let { MomentEdits.preserveManual(it.highlights, selected) } ?: selected
         scoreStep.complete()
 
         if (highlights.isEmpty()) {
@@ -351,6 +355,21 @@ class HighlightPipeline(
         return outcome
     }
 
+    /** Dernière session de cette capture avec ce profil, même périmée ; null s'il n'y en a pas ou si elle n'est plus lisible. */
+    private fun previousSession(file: Path, profile: GameProfile): Session? {
+        val entry = library.previous(file, profile.id) ?: return null
+        return try {
+            SessionStore.load(entry.sessionFile).takeIf { it.isOf(entry) }
+        } catch (e: HighlightsException) {
+            log.warn { "Analyse précédente illisible, choix des moments perdus : ${e.message}" }
+            null
+        }
+    }
+
+    /** Deux captures du même nom dans des dossiers différents écrivent la même session : celle-ci a pu être remplacée. */
+    private fun Session.isOf(entry: LibraryEntry): Boolean =
+        media.path.toAbsolutePath().normalize() == entry.source && profileId == entry.profileId
+
     /**
      * Reprend une analyse de la mémoire : la timeline est gardée, seule la sélection est recalculée avec les réglages
      * demandés (les moments décochés le restent). null si la session n'est plus lisible : on réanalyse alors.
@@ -362,8 +381,7 @@ class HighlightPipeline(
             log.warn { "Analyse enregistrée illisible, nouvelle analyse : ${e.message}" }
             return null
         }
-        // Deux captures du même nom dans des dossiers différents écrivent la même session : celle-ci a pu être remplacée.
-        if (stored.media.path.toAbsolutePath().normalize() != entry.source || stored.profileId != entry.profileId) return null
+        if (!stored.isOf(entry)) return null
         val session = core.reselect(stored, options.threshold, options.target, options.requiredEvent)
         SessionStore.save(session, entry.sessionFile)
         progress.child(tr("progress.reused"), 1.0).complete()

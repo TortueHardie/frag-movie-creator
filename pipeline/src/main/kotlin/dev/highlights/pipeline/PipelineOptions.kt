@@ -55,6 +55,11 @@ data class AnalyzeOptions(
     val outputDir: Path? = null,
     /** Reprendre l'analyse déjà faite d'une capture inchangée (voir [AnalysisLibrary]) ; false = tout recalculer. */
     val reuse: Boolean = true,
+    /**
+     * Si l'analyse est refaite : garder les choix faits sur la précédente (moments décochés, retouchés, ajoutés). D'office
+     * avec [reuse], quand elle est seulement périmée ; une réanalyse demandée ([reuse] = false) repart de zéro.
+     */
+    val keepEdits: Boolean = false,
 )
 
 data class ExportOptions(
