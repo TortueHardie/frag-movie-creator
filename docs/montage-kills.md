@@ -10,8 +10,8 @@ détecte les kills). Une fenêtre s'ouvre sur le **parcours du montage**, en cin
 1. **Quoi** : « C'est pour où ? » (TikTok, YouTube Shorts, Vidéo complète ou « À ma façon »), « Avec quoi ? » (vos
    kills, vos réactions au micro, que des one taps), les formats (une plateforme impose le sien), le style, et vos
    parties avec leurs kills en vignettes.
-2. **Musique** : un morceau ou un dossier où l'application choisit ; le morceau avec sa forme d'onde, sa drop (« Écouter
-   la drop » ouvre l'outil de la drop ici même) et la partie prise dans le montage ; « Commencer au début du morceau » ;
+2. **Musique** : un morceau ou un dossier où l'application choisit ; le morceau avec sa forme d'onde, son drop (« Écouter
+   le drop » ouvre l'outil du drop ici même) et la partie prise dans le montage ; « Commencer au début du morceau » ;
    la durée (« Selon mes kills », ou 30 s, 1 min, 3 min, ou une durée tapée).
 3. **Sur la musique** : l'éditeur, dans la même fenêtre (voir « Montage sur la musique » plus bas) : **3a** les repères,
    **3b** les plans. En 3b, glisser un kill sur un autre les échange ; le lâcher loin de tout repère y déplace son plan
@@ -24,7 +24,7 @@ détecte les kills). Une fenêtre s'ouvre sur le **parcours du montage**, en cin
    les effets (densité, zoom, flash, couleurs, flou) et « Plus de réglages ». Ce qui change le montage est marqué ⟳ :
    le plan est refait, repères gardés.
 5. **Aperçu** : « Regarder l'aperçu » (360p, en quelques secondes) ou « 3 idées de l'appli » (variantes, qui remplacent
-   vos repères), ce que vous allez avoir (durée, plans, kills dans l'ordre, celui de la drop en rouge), la **miniature**
+   vos repères), ce que vous allez avoir (durée, plans, kills dans l'ordre, celui du drop en rouge), la **miniature**
    et **Créer le montage**. Rien n'est rendu avant.
 
 « Tout en auto ⏭ » (étapes 1 et 2) saute les étapes 3 et 4 : placement automatique, droit à l'aperçu.
@@ -47,7 +47,7 @@ En ligne de commande :
   (puces « Aucun », « Edit TikTok », « Propre », « One taps », « Cinématique ») ou par `--style <id>` ; les cases
   détaillées sont repliées sous « Réglages avancés ». Livrés : `tiktok` (rythme rapide, couleurs boostées, flou, zoom
   d'approche), `propre` (effets sobres, raccords sur la pose et whip pans, ni flash, ni zoom, ni texte), `onetaps`,
-  `cinematique` (ouverture vitrine, ralentis et rampes, montée jusqu'à la drop). Un style ne dit que ce qu'il change,
+  `cinematique` (ouverture vitrine, ralentis et rampes, montée jusqu'au drop). Un style ne dit que ce qu'il change,
   le reste vient du profil ; une case modifiée à la main (ou une option de la ligne de commande) passe devant lui et
   reste en place quand on change de style, jusqu'à « Revenir au style ». `default:` dans le fichier choisit le style
   pris sans rien demander (`--style none` : profil seul). On peut modifier, retirer ou ajouter des styles ; un style
@@ -81,19 +81,19 @@ En ligne de commande :
   ralenti d'un flick, elle s'allonge jusqu'à les retrouver. `--fill` (ou la case « Durée adaptée au nombre de kills »
   décochée) rend l'ancien comportement : occuper toute la durée maximale.
 - **Musique** : analysée entièrement (`app music son.mp3` pour voir le résultat) : tempo et temps (suivi à ~12 ms, sans
-  dérive), mesures, **sections** (délimitées par timbre et volume, alignées sur les mesures) avec leur intensité, et la
+  dérive), mesures, **sections** (délimitées par timbre et volume, alignées sur les mesures) avec leur intensité, et le
   **drop** (plus gros saut d'intensité). Chaque section reçoit aussi un **rôle** — intro, montée, drop, breakdown, corps
-  de morceau, outro — qui dit ce qu'elle *fait* et pas seulement à quel point elle joue fort. La section qui mène à la
+  de morceau, outro — qui dit ce qu'elle *fait* et pas seulement à quel point elle joue fort. La section qui mène au
   drop en est la montée par construction : un riser perd souvent ses basses en gagnant ses aigus, si bien que son volume
   peut même baisser. Ailleurs, il faut l'entendre monter (+2,5 dB entre son premier et son dernier tiers).
 - **Coupes qui accélèrent dans une montée** (`cuts.accelerateBuildUp`) : les plans partent du double de leur longueur
   nominale et sont divisés par deux à mi-parcours, puis aux trois quarts — toujours en puissances de deux, donc toujours
-  sur les mesures. Le montage préfère aussi s'ouvrir sur une intro ou une montée, pour avoir la rampe qui mène à la drop.
+  sur les mesures. Le montage préfère aussi s'ouvrir sur une intro ou une montée, pour avoir la rampe qui mène au drop.
 - **Coupes dictées par la musique** : la longueur des plans dépend de la section (courts dans les parties intenses, longs
   dans les calmes, toujours des mesures entières), les frontières de sections sont des coupes, et le montage est placé
   sur la fenêtre de la musique la plus intéressante (montée puis drop vers 40 %), quitte à commencer au milieu du
-  morceau. La drop garde une vraie montée avant elle (`cuts.dropLead`, 6 s, au plus 40 % du montage) : un passage qui
-  s'ouvre presque sur la drop n'est pris qu'à défaut, même si l'intro calme qui y mène fait baisser l'intensité moyenne.
+  morceau. Le drop garde une vraie montée avant lui (`cuts.dropLead`, 6 s, au plus 40 % du montage) : un passage qui
+  s'ouvre presque sur le drop n'est pris qu'à défaut, même si l'intro calme qui y mène fait baisser l'intensité moyenne.
   Chaque coupe tombe une image avant son temps (`cuts.preBeatFrames`) — l'œil met quelques images à enregistrer un
   nouveau plan — sans déplacer le kill.
 - **Choix et ordre des clips** : deux plans voisins ne viennent pas du même moment de la même partie (`varietyGap`), et
@@ -104,8 +104,8 @@ En ligne de commande :
   rapport JSON (`notices`) et sous le résultat dans l'application. Le plus souvent, c'est la détection des kills qui a
   manqué (une partie VALORANT de 44 kills en donnait un). Pas d'avertissement pour des moments choisis dans la recherche.
 - **Clips taillés pour la musique** : chaque clip est étendu ou coupé pour remplir exactement son plan ; le dernier kill
-  tombe sur le temps le plus accentué du plan, le meilleur groupe (multi-kill, ace) exactement sur la drop — en ordre
-  chronologique aussi : le passage de la musique est alors choisi pour que la drop tombe sur lui (ou sur un groupe qui
+  tombe sur le temps le plus accentué du plan, le meilleur groupe (multi-kill, ace) exactement sur le drop — en ordre
+  chronologique aussi : le passage de la musique est alors choisi pour que le drop tombe sur lui (ou sur un groupe qui
   le vaut) sans changer l'ordre ni perdre de groupe ; les multi-kills
   et, avec `--reactions`, les réactions (voix, rires) fusionnent des plans voisins ; l'image est gelée si la vidéo manque. Quand il y a peu de
   kills, les plans s'allongent plutôt que de laisser de la musique inutilisée.
@@ -121,7 +121,7 @@ En ligne de commande :
 - **Kills spectaculaires** (`killStyle`) : tir à la tête (événement `headshot` d'Outplayed), **flick** (la vue balaie
   l'écran puis s'arrête sur la cible, mesuré sur une demi-seconde d'image autour du kill) et kills enchaînés à moins
   d'une seconde ajoutent un bonus au rang d'un groupe : un one-tap en flick passe devant un double kill ordinaire et
-  décroche la drop. Un flick est aussi un plan fort : il reçoit le ralenti, sinon il passe trop vite pour être vu.
+  décroche le drop. Un flick est aussi un plan fort : il reçoit le ralenti, sinon il passe trop vite pour être vu.
 - **Whip pan dans le sens du flick** (`whip`) : la mesure du flick donne aussi son sens (gauche, droite, haut, bas).
   Une coupe qui suit un plan fini sur un flick, ou qui précède un plan qui s'ouvre sur un flick, devient un whip pan :
   le plan sortant file dans le sens où la vue tournait, flouté par la vitesse, et le suivant arrive en continuant le
@@ -173,7 +173,7 @@ En ligne de commande :
 - **Ennemi visible au kill** (`picture`, activé pour VALORANT) : le contour rouge de l'ennemi autour du réticule, juste
   avant et juste après le kill (`PictureInspector`). Un kill bien visible gagne jusqu'à 0,4 kill de rang
   (`killStyle.pictureBonus`), un kill dans une fumée ou derrière un mur en perd autant : il n'ouvre plus le montage et ne
-  tombe plus sur la drop. Un kill où l'ennemi ne se voit pas du tout, ou dont le rouge n'apparaît que dans une ou deux images
+  tombe plus sur le drop. Un kill où l'ennemi ne se voit pas du tout, ou dont le rouge n'apparaît que dans une ou deux images
   sur cinq (une flamme, une fumée), est écarté tant qu'il en reste 10 autres
   (`dropHiddenAbove`) ; il reste dans la liste de l'éditeur, et un kill gardé, épinglé ou posé à la main n'est jamais
   écarté. Le rouge compte selon sa distance au réticule (la flamme de l'arme, un viseur rouge ou un mur orangé remplissaient
@@ -259,9 +259,9 @@ En ligne de commande :
   montage parti de la recherche les écarte aussi ; un kill forcé ou épinglé dans la frise est monté quand même. Un multi-kill garde son
   importance et ses autres kills. Case « Écarter les kills à la capacité » de la fenêtre de montage (profils qui lisent
   le compteur), `--ability-kills` pour les garder, `--skip-ability-kills` pour les écarter.
-- **Variantes** (`variants`) : une douzaine de plans sont calculés (échelle de la grille, place de la drop) et seul le
+- **Variantes** (`variants`) : une douzaine de plans sont calculés (échelle de la grille, place du drop) et seul le
   mieux noté est rendu, à condition de garder presque tous les clips du plan de base et de le battre nettement.
-- **Drop et accroche** : le plus beau groupe tombe sur la drop, le deuxième ouvre le montage (`--no-hook` pour s'en
+- **Drop et accroche** : le plus beau groupe tombe sur le drop, le deuxième ouvre le montage (`--no-hook` pour s'en
   passer), là où le spectateur décide de rester. L'ordre est celui du joueur (`KeyShots`) : plusieurs one taps à la tête
   d'affilée, plusieurs tirs à la tête propres (3 balles au plus), un one tap à la tête, un tir à la tête propre, plusieurs
   tirs à la tête moins propres, un autre tir à la tête, un double kill sans tir à la tête, le reste. Un flick franc fait gagner un niveau. L'ace, le clutch et
@@ -269,17 +269,17 @@ En ligne de commande :
   de balles : le plan ne les montre pas. Un ennemi mal visible
   (sous 0,8 sur 1, `picture`) ou une mort du joueur aussitôt après passe derrière tout le reste ; un tir à la tête
   lointain, derrière ceux qu'on voit bien. Dans un jeu où ni les tirs à la tête ni les balles ne sont connus, le rang
-  décide comme avant. Le plan le plus long d'avant la drop, quand il dépasse nettement les autres (1,5 fois), prend le plus
-  beau kill suivant : on le regarde autant que la drop. En ordre chronologique, le passage de la musique est choisi pour
-  qu'un des trois plus beaux kills tombe sur la drop, sinon un tir à la tête bien visible, sinon le mieux classé, sans
+  décide comme avant. Le plan le plus long d'avant le drop, quand il dépasse nettement les autres (1,5 fois), prend le plus
+  beau kill suivant : on le regarde autant que le drop. En ordre chronologique, le passage de la musique est choisi pour
+  qu'un des trois plus beaux kills tombe sur le drop, sinon un tir à la tête bien visible, sinon le mieux classé, sans
   perdre de groupe ; l'ouverture, elle, reste le premier kill de la partie.
 - **Musique depuis le début** (`cuts.fromStart`, `--from-start`, case de la fenêtre de montage retenue pour chaque
   musique dans `~/.highlights/music.json`) : le montage part du premier temps de la musique au lieu du passage le plus
-  intense autour de la drop. Pour les musiques qu'on reconnaît à leur intro. Une musique peut avoir plusieurs drops
-  (Spitfire : 0:23 et 4:15) : la drop retenue est alors la plus forte de celles qui tombent dans le montage.
+  intense autour du drop. Pour les musiques qu'on reconnaît à leur intro. Une musique peut avoir plusieurs drops
+  (Spitfire : 0:23 et 4:15) : le drop retenu est alors le plus fort de ceux qui tombent dans le montage.
 - **Une emphase par plan** (`effectDensity`, `--effects sober|balanced|heavy`) : au rythme normal, un plan reçoit un
   ralenti *ou* un zoom, jamais les deux. Le ralenti va aux plans forts — drop, multi-kill visible à l'écran, accroche —
-  et les autres prennent le zoom. `sober` ne garde que le ralenti de la drop, `heavy` remet tout partout.
+  et les autres prennent le zoom. `sober` ne garde que le ralenti du drop, `heavy` remet tout partout.
 - **Compteur de kills** (désactivé par défaut ; « Compteur de kills à l'écran » du dialogue, `--kill-counter clip|montage`,
   `text.killCounter` d'un profil) : « 1… 2… 3… » à chaque kill, tenu jusqu'au suivant, puis ACE (doré, sous le nombre)
   sur le dernier kill d'un groupe qui finit un ace. `clip` : compté dans chaque plan (un multi-kill fait 1, 2, 3) ;
@@ -310,7 +310,7 @@ En ligne de commande :
 - **Effets** (désactivables : `--no-zoom`, `--no-flash`, `--no-slowmo`, `--no-text`) : zoom punch, ralenti ×0,5 sur le
   kill (seulement s'il tient dans le plan), textes « DOUBLÉ / TRIPLÉ », fondu au noir final. Le ralenti s'installe par
   paliers avant le kill et le plein régime revient exactement sur un temps, au lieu d'un changement de vitesse net ;
-  sur le kill de la drop seulement (`slowMotion.interpolateDrop`), de vraies images intermédiaires sont calculées au lieu
+  sur le kill du drop seulement (`slowMotion.interpolateDrop`), de vraies images intermédiaires sont calculées au lieu
   de répéter celles de la source : à demi-vitesse, une capture à 60 img/s n'en a que 30 différentes par seconde. Environ
   30 s de rendu en plus par format, rien en aperçu ni pour une capture à 120 img/s ; `slowMotion.interpolate` le fait
   sur tous les ralentis (bien plus lent). Le flash blanc ne tombe qu'aux coupes fortes — nouvelle section, drop, multi-kill
@@ -357,14 +357,14 @@ En ligne de commande :
 
 ### Corriger le plan : écarter, forcer, épingler un kill
 
-Quand le planificateur se trompe sur un kill (un faux kill, le mauvais sur la drop, un beau kill écarté), on corrige le
+Quand le planificateur se trompe sur un kill (un faux kill, le mauvais sur le drop, un beau kill écarté), on corrige le
 plan au lieu de tout relancer à l'aveugle.
 
 - **Dans l'application** : depuis le 20/11, l'étape 3b du parcours (voir plus haut) ; la frise décrite ici n'existe plus.
   Elle montrait la musique (volume de
   chaque temps, sections, drop) et les plans placés dessus, une vignette par groupe de kills, chaque kill en trait ; les
   groupes que le plan écarte sont listés dessous. Clic sur un plan : l'écarter ; clic sur un trait : ouvrir le
-  **calage du kill à l'image** (voir plus bas, et de là l'écarter seul) ; clic sur un groupe écarté : le forcer dans le montage ; glisser un groupe sur la drop : l'y épingler ; un
+  **calage du kill à l'image** (voir plus bas, et de là l'écarter seul) ; clic sur un groupe écarté : le forcer dans le montage ; glisser un groupe sur le drop : l'y épingler ; un
   nouveau clic annule. Glisser un groupe (placé ou écarté) sur **n'importe quel temps** de la frise l'y épingle : un
   trait blanc et l'instant montrent le temps visé pendant le glisser, le plan est recalculé au lâcher et le kill tombe
   sur ce temps (la tête ronde marque l'épingle). Chaque épingle est rappelée sous la frise ; un clic dessus la retire et
@@ -392,7 +392,7 @@ longueur. Le plan est recalculé aussitôt ; un kill calé à la main a un trait
 appris un trait blanc. En ligne de commande : `--anchor capture@instant=3:12.483` et `--beat-shift capture@instant=+17ms`
 (répétables ; la désignation reste l'instant détecté, celui que `--plan` affiche).
 
-**Kill ici, à l'écoute.** Le même panneau a aussi l'ergonomie de l'outil de la drop : le son du jeu ±2 s autour de la
+**Kill ici, à l'écoute.** Le même panneau a aussi l'ergonomie de l'outil du drop : le son du jeu ±2 s autour de la
 détection (forme d'onde, images de la bande en repères, détection en gris, hors de ±1 s assombri), un curseur qu'on place
 d'un clic ou d'un glisser, par image (← →) ou par 10 ms (Maj+← →), ou en tapant l'instant (`m:ss.mmm`).
 **Écouter** (Espace) et **Depuis 1 s avant** (R, arrêt 1 s après le curseur) jouent l'image et le son de la capture dans
@@ -469,7 +469,7 @@ groupes de plans puis assemblée sans perte : la mémoire prise ne dépend plus 
    (à ±15 % de vitesse près : chaque kill tombe alors exactement sur son repère), puis sur les repères rapprochés
    (à un temps ou moins ; une longue rafale s'ouvre sur
    un multi-kill, qui prend un repère par kill et montre tous ses kills, puis continue en kills seuls ; sans assez de
-   place avant elle, elle n'a que des kills seuls), les meilleurs kills sur la drop et
+   place avant elle, elle n'a que des kills seuls), les meilleurs kills sur le drop et
    les repères qui frappent le plus. Puis il construit les plans autour (`KillLayout`) : chaque kill exactement sur son
    repère, un début de plan à chaque coupe, la vitrine sur sa plage et sur les repères en trop, des ralentis et des
    transitions **seulement** là où sont leurs repères. Deux kills à moins d'un temps : un plan court pour le second
@@ -486,18 +486,18 @@ Le réarrangement des plans à la main (bornes, ordre, longueur) est la prochain
 **Apprendre d'où vous posez vos kills.** Chaque **Placer les plans** enregistre la proposition automatique et vos
 repères finaux (`<sortie>/sessions/kill-layout.json`) : repères « kill » déplacés (d'où vers où), ajoutés, retirés,
 coupes, ralentis, transitions et vitrine, et le contexte musical de chaque instant (temps le plus proche et écart en ms, contretemps, attaque de note, force du temps,
-section, avant ou après la drop, kills dans la mesure). Après au moins 3 montages qui concordent (chaque goût vérifié
+section, avant ou après le drop, kills dans la mesure). Après au moins 3 montages qui concordent (chaque goût vérifié
 « une de côté » : appris sans un montage, prédit-il ce montage ?), la proposition automatique de l'étape 1 suit :
 l'écart préféré au temps (entre 10 et 120 ms, dispersion ≤ 30 ms), la préférence pour les temps qui frappent, et la
 densité (plus serré ou plus espacé, ×0,7 à ×1,5 sur la durée visée par kill). Jamais par-dessus un kill posé à la
 main. Les kills retirés et ajoutés nourrissent les goûts par sorte de kill (multi-kill, tête, one tap…). Contretemps
-et kills après la drop sont montrés, pas encore appliqués. **Goûts appris** le dit en clair (« Vous posez vos kills
+et kills après le drop sont montrés, pas encore appliqués. **Goûts appris** le dit en clair (« Vous posez vos kills
 ~25 ms après le temps : appliqué ») ; **Oublier…** (ou `app gouts --reset-layout`) met le fichier de côté. Démo à goût
 caché (`LayoutTasteTest`) : un goût net ou flou (le temps fort 6 fois sur 10, ±15 ms) est appliqué dès le 3e montage ;
 sans goût ou au hasard, rien ne s'applique.
 
 **Kill sur ce moment de la musique.** Pour réarranger les kills sur la musique : clic sur le trait d'un kill dans la
-frise, puis **Sur la musique…** : l'outil d'écoute du morceau (le même que pour la drop : forme d'onde, son, curseur
+frise, puis **Sur la musique…** : l'outil d'écoute du morceau (le même que pour le drop : forme d'onde, son, curseur
 qu'on glisse en écoutant, `m:ss.mmm`, ±10 ms, ±1 temps, « Depuis 2 s avant »), le curseur là où le kill tombe
 aujourd'hui. **Poser le kill ici** (Entrée) l'épingle à cet instant du morceau : il y tombe **exactement**, même entre
 deux temps (le temps le plus proche porte son plan, le kill est décalé de l'écart, les coupes restent sur les temps) ;
@@ -510,42 +510,42 @@ appliqué aux morceaux sans écart à eux, et une **préférence pour les temps 
 automatique. « Goûts appris » (carte « Calage des kills ») et `app gouts` les montrent ; `app gouts --reset-pins` les
 oublie.
 
-**Poser la drop à l'oreille.** La drop détectée peut tomber à côté de celle qu'on entend (« Rome Is Burning » : détectée
+**Poser le drop à l'oreille.** Le drop détecté peut tomber à côté de celui qu'on entend (« Rome Is Burning » : détecté
 à 0:31.474, alors que la basse entre après un silence à 0:30.523, deux temps plus tôt). Clic sur la marque **DROP** de la
-frise : la forme d'onde du morceau entier et celle des 6 s autour du curseur (temps détectés en repères, drop détectée en
+frise : la forme d'onde du morceau entier et celle des 6 s autour du curseur (temps détectés en repères, drop détecté en
 gris), le son du morceau, un curseur qu'on place d'un clic ou d'un glisser, au clavier (← → 10 ms, Maj+← → un temps) ou
 en tapant l'instant (`m:ss.mmm`). **Écouter** (Espace) joue depuis le curseur, **Depuis 2 s avant** (R) rejoue la montée
-et la drop, **Marquer ici** (M) pose le curseur sur ce qu'on entend pendant l'écoute, **La drop est ici** (Entrée) la
+et le drop, **Marquer ici** (M) pose le curseur sur ce qu'on entend pendant l'écoute, **Le drop est ici** (Entrée) le
 retient pour ce morceau (`<sortie>\sessions\music-drops.json`, clé nom + taille comme le ressenti) et recalcule le plan.
-Elle remplace la drop détectée à tous les montages suivants sur ce morceau, « depuis le début » compris ; la marque
-devient « DROP (posée à la main) ». L'instant devient un temps : le temps détecté le plus proche y est amené et ses
+Il remplace le drop détecté à tous les montages suivants sur ce morceau, « depuis le début » compris ; la marque
+devient « DROP (posé à la main) ». L'instant devient un temps : le temps détecté le plus proche y est amené et ses
 voisins suivent en s'atténuant sur 8 temps (la grille est recalée là, pas ailleurs), puis une section commence sur lui :
-le kill de la drop et les coupes autour restent ensemble sur ce qu'on entend. **Revenir à la détection** l'oublie.
-Écran « Ton style » (« Voir le détail ») : carte « Drops posées à la main », une ligne par morceau avec **Oublier**. En ligne de commande :
-`--drop-at 0:30.523` (retenue comme dans l'application ; `--drop-at auto` l'oublie), `app gouts` les liste,
-`app gouts --reset-drops` les oublie toutes (fichier mis de côté).
+le kill du drop et les coupes autour restent ensemble sur ce qu'on entend. **Revenir à la détection** l'oublie.
+Écran « Ton style » (« Voir le détail ») : carte « Drops posés à la main », une ligne par morceau avec **Oublier**. En ligne de commande :
+`--drop-at 0:30.523` (retenu comme dans l'application ; `--drop-at auto` l'oublie), `app gouts` les liste,
+`app gouts --reset-drops` les oublie tous (fichier mis de côté).
 
   ```powershell
   & $app montage partie.session.json --music "Rome Is Burning.mp3" --drop-at 0:30.523
   ```
 
-**Drops apprises.** Chaque drop posée garde où la détection la mettait, où vous l'avez posée et les mesures de chaque
+**Drops appris.** Chaque drop posé garde où la détection le mettait, où vous l'avez posé et les mesures de chaque
 temps du morceau (`<sortie>\sessions\drop-learning.json`, une par morceau). Deux choses s'apprennent (montage.learnTaste),
-pour les morceaux dont vous n'avez jamais posé la drop :
+pour les morceaux dont vous n'avez jamais posé le drop :
 - un **écart régulier** de la détection (par exemple toujours deux temps trop tard) : appliqué à partir de 5 morceaux
   dont 80 % ont exactement le même écart en temps, le reste en ms à 30 ms près (borné à 4 mesures et ±120 ms) ;
-- un **choix de la drop réappris** : une note par temps (montée du volume, creux juste avant, attaque, saillance, début
+- un **choix du drop réappris** : une note par temps (montée du volume, creux juste avant, attaque, saillance, début
   de section et son intensité, premier temps de mesure, drop de la règle actuelle), dont les poids sont réappris pour
   rendre vos drops les plus probables. Il ne sert qu'à partir de 6 morceaux, et seulement s'il retrouve, en validation
   « une de côté » (appris sans le morceau, testé dessus), plus de vos drops que la règle actuelle.
 
-Une drop posée à la main n'est jamais remplacée par ce qui est appris ; une drop apprise est marquée « DROP (apprise) »
-dans la frise. Écran « Ton style » (« Voir le détail ») : nombre de drops posées, écart moyen, état des deux apprentissages et
-**Oublier ce qui est appris des drops** (fichier mis de côté, les drops posées restent) ; `app gouts` les montre,
+Un drop posé à la main n'est jamais remplacé par ce qui est appris ; un drop appris est marqué « DROP (appris) »
+dans la frise. Écran « Ton style » (« Voir le détail ») : nombre de drops posés, écart moyen, état des deux apprentissages et
+**Oublier ce qui est appris des drops** (fichier mis de côté, les drops posés restent) ; `app gouts` les montre,
 `app gouts --reset-drop-learning` les oublie.
 
 - Un kill exclu sort de son groupe (un triplé devient un doublé) ; un groupe forcé prend la place du moins bon groupe
-  que rien n'impose ; épinglé sur la drop, il y tombe (en ordre chronologique, les moins bons groupes joués avant lui
+  que rien n'impose ; épinglé sur le drop, il y tombe (en ordre chronologique, les moins bons groupes joués avant lui
   cèdent leur place). Une correction impossible (kill introuvable, plus de place, pas de drop dans le passage retenu,
   temps hors du montage) arrête le plan avec un message qui nomme le kill : jamais un montage qui l'ignore en silence.
 
@@ -557,12 +557,12 @@ au temps 0, un fa au temps 6, jusqu'à +33 dB), au milieu de petites notes régu
 quel morceau, sans réglage par musique :
 
 - Saillance de chaque temps (`MusicAnalysis.salience`) : la montée du volume à l'attaque comparée à celle des temps
-  voisins (8 de part et d'autre), et le niveau du temps face au plus fort alentour. Sur une drop à grosse caisse
+  voisins (8 de part et d'autre), et le niveau du temps face au plus fort alentour. Sur un drop à grosse caisse
   régulière, aucun temps ne ressort (0 % sur deux morceaux) ; sur « Rome Is Burning », toute la phrase du piano.
   Le journal l'affiche (« Moments qui ressortent (notes + changements de son) : intro 5+2/18 … »).
 - Changements de son : un temps dont le spectre s'écarte de celui d'avant au moins trois fois plus que d'habitude
   alentour, durablement (pas un bruit d'un seul temps, ni le retour à la normale après lui). Un instrument qui entre, une
-  voix, une coupure avant la drop. 9 à 50 par morceau sur six morceaux, presque tous à l'intérieur des sections. Ils
+  voix, une coupure avant le drop. 9 à 50 par morceau sur six morceaux, presque tous à l'intérieur des sections. Ils
   comptent comme les notes : coupe calée juste avant, kill dessus.
 - Le rapport du montage dit pour chaque plan si son kill tombe sur un de ces moments (`onMusicMoment`). Au rythme rapide,
   sur une minute : 9 moments sur 10 reçoivent un kill (« Fortunate Son »), 16 sur 19 (« Rome Is Burning »), 25 sur 38
@@ -576,12 +576,12 @@ quel morceau, sans réglage par musique :
 - Plans longs coupés dans l'attente (`cuts.jumpCuts`, activé par défaut) : un plan d'au moins 8 temps (`jumpMinBeats`)
   est coupé sur le temps le plus marqué de son attente, à deux temps au moins du kill et des bords. Attente avant le
   kill : la première partie est la même partie 4 s plus tôt (`jumpBack`) ; après le kill : la fin est 4 s plus tard (le
-  joueur qui repart). Kills, coupes et longueurs ne bougent pas. Jamais sur la drop, un raccord, un plan ralenti ou
+  joueur qui repart). Kills, coupes et longueurs ne bougent pas. Jamais sur le drop, un raccord, un plan ralenti ou
   d'un temps, ni si le saut ferait voir un autre kill ou la mort du joueur (passage calme autour du groupe, morts
   connues seulement). Le rapport le dit pour chaque plan (`jumpCut`).
 - Contretemps syncopés (`cuts.offbeatKills`, activé par défaut) : un contretemps qui frappe au moins 1,2 fois plus fort
   que les deux temps qui l'entourent peut recevoir le kill du plan, s'il est mieux noté que le temps retenu (sans le
-  bonus du premier temps de mesure) ; les coupes restent sur les temps, et la drop sur le sien. Sur 17 musiques, de tels
+  bonus du premier temps de mesure) ; les coupes restent sur les temps, et le drop sur le sien. Sur 17 musiques, de tels
   contretemps font 0 à 5 % des temps, 11 % sur « Big Dawgs » (hip-hop à 90 BPM) : 9 kills sur 19 y passent au
   contretemps (accent 0,45 → 0,58), 2 sur 30 sur « Spitfire », aucun sur « Rome Is Burning ». Le rapport le dit pour
   chaque plan (`offbeat`).
@@ -589,13 +589,13 @@ quel morceau, sans réglage par musique :
   `cuts.high` pour la plus intense ; au rythme rapide, de `fast.calm` 1,6 s à `fast.cut` 0,4 s). Les notes ne font que
   placer les coupes : chaque coupe se cale juste avant la note la plus marquante à une demi-longueur de plan, et le kill
   tombe dessus ; sans note à portée, la coupe régulière.
-- Un plan ne s'allonge que pour montrer ses kills : le ralenti n'a de place réservée que sur le plan de la drop, et n'est
+- Un plan ne s'allonge que pour montrer ses kills : le ralenti n'a de place réservée que sur le plan du drop, et n'est
   gardé ailleurs que s'il tient. Les multi-kills étalés (deux kills à plus de 1,5 s, `montage.splitGap`) deviennent
   plusieurs plans, chacun sur la musique ; le groupe reste entier pour le classement, les aces et les clutchs.
 - Le temps du kill d'ancrage préfère les notes qui ressortent, et les rampes qui recalent les autres kills aussi.
 - Mesuré sur « Rome Is Burning » (17 parties, une minute depuis le début) : au rythme rapide, un kill tous les 2 temps
-  dans l'intro (sur le piano), un par temps dans la drop, contre un toutes les 3,8 s dans la drop avant ; au rythme
-  normal, la drop passe d'un kill toutes les 2,9 s à un toutes les 1,6 s.
+  dans l'intro (sur le piano), un par temps dans le drop, contre un toutes les 3,8 s dans le drop avant ; au rythme
+  normal, le drop passe d'un kill toutes les 2,9 s à un toutes les 1,6 s.
 
 ## Kills posés sur ce qu'on entend : morceaux séparés en pistes
 
@@ -614,13 +614,13 @@ d'ouverture du plan habituel, mais ses kills tombent sur ces repères ; « Sur l
 
 - chaque partie du morceau a le son qui la mène : batterie, claps, voix ou mélodie (sans paroles lues, une voix
   bien plus forte que la mélodie mène aussi : ses attaques portent les kills) ;
-- une drop tombe sur la grosse frappe, pas sur le petit coup d'élan qui la précède ; une brève coupure dans les 15 s qui
-  suivent une drop n'en est pas une autre, mais une coupure de deux temps en est une si tout repart nettement plus fort ;
-- une drop est l'endroit où la basse revient avec la batterie, près de leur plus fort ; il peut y en avoir plusieurs, et une
-  drop posée à la main en est toujours une ;
-- les 15 secondes après une drop, un kill toutes les 0,42 s au moins ; ailleurs 0,7 s, et 1,6 s dans une partie calme, arrondis
+- un drop tombe sur la grosse frappe, pas sur le petit coup d'élan qui la précède ; une brève coupure dans les 15 s qui
+  suivent un drop n'en est pas un autre, mais une coupure de deux temps en est un si tout repart nettement plus fort ;
+- un drop est l'endroit où la basse revient avec la batterie, près de leur plus fort ; il peut y en avoir plusieurs, et un
+  drop posé à la main en est toujours un ;
+- les 15 secondes après un drop, un kill toutes les 0,42 s au moins ; ailleurs 0,7 s, et 1,6 s dans une partie calme, arrondis
   à 1, 2, 4 ou 8 temps ;
-- un morceau sans paroles n'a presque rien avant sa première drop ;
+- un morceau sans paroles n'a presque rien avant son premier drop ;
 - aucun kill proposé là où rien ne s'entend.
 
 Ces kills viennent en vagues plutôt qu'au même débit partout, comme dans les montages refaits à la main (« DRIP », 31/12) :
@@ -629,7 +629,7 @@ Ces kills viennent en vagues plutôt qu'au même débit partout, comme dans les 
   10 s sans batterie reste vide aussi ; une longue garde ses kills. Seulement si le calme fait moins d'un cinquième du
   montage : dans un court, on ne verrait que lui ;
 - **rafale** : un kill par demi-temps pendant les quatre mesures qui montent vers un calme, puis pendant les deux premières
-  mesures de la drop. Elle ne prend que les kills en trop, une fois tous les autres repères servis : avec peu de kills, rien
+  mesures du drop. Elle ne prend que les kills en trop, une fois tous les autres repères servis : avec peu de kills, rien
   ne change. Au-dessus de 150 BPM, un kill par temps.
 
 Sur « DRIP » avec les mêmes parties, 0:30 à 0:40,5 passe de 10 à 21 kills (29 dans le montage fait à la main) et le calme de
@@ -647,22 +647,22 @@ ou coupé à la main.
 ## Rythme rapide : un kill par temps
 
 **Par défaut, seulement sur les parties rapides de la musique** (`montage.fastParts`, case « Rythme rapide sur les
-parties rapides » de « Réglages avancés », `--no-fast-parts` pour l'éviter) : la drop et ce qui suit, si cette partie est
-intense (`minIntensity` 0,7 ; « Rome Is Burning » : 0,95 après la drop), quel que soit le tempo. Avant, l'intro et la
+parties rapides » de « Réglages avancés », `--no-fast-parts` pour l'éviter) : le drop et ce qui suit, si cette partie est
+intense (`minIntensity` 0,7 ; « Rome Is Burning » : 0,95 après le drop), quel que soit le tempo. Avant, l'intro et la
 montée gardent le rythme du style (Cinématique : plans longs, ralentis) ; après, un kill par temps (deux à 160 BPM et
-plus), sans ralenti ni rampe, zoom d'approche vers le réticule. Le rythme rapide part de la drop elle-même (choix de
+plus), sans ralenti ni rampe, zoom d'approche vers le réticule. Le rythme rapide part du drop lui-même (choix de
 l'utilisateur du 18/11) : le meilleur groupe y tombe, en plan rapide, sans ralenti (un multi-kill s'étend juste avant
-la drop pour y finir). Si une musique passe au rythme rapide sans que vous le vouliez, `--no-fast-parts` ou la case
+le drop pour y finir). Si une musique passe au rythme rapide sans que vous le vouliez, `--no-fast-parts` ou la case
 l'évitent.
 
-**Le rythme suit la musique après la drop** : chaque partie calme qui suit (breakdown, couplet plus doux, outro) revient
+**Le rythme suit la musique après le drop** : chaque partie calme qui suit (breakdown, couplet plus doux, outro) revient
 au rythme du style, et le rythme rapide reprend quand la musique redevient intense. Les sections de l'analyse font au
 moins quatre mesures ; une coupure plus courte au milieu d'une partie intense (la basse de « Big Dawgs » qui s'arrête
 deux mesures à 0:20) est repérée à part : une suite d'au moins `calmBars` (2) mesures dont le volume est à `calmDb`
 (7 dB) ou plus sous le niveau fort du morceau devient une section calme, au rythme du style. Mesuré sur les 19 musiques
 de test : seule cette coupure de « Big Dawgs » descend aussi bas (9,2 dB) ; ailleurs, deux mesures d'une partie intense
 ne descendent jamais à plus de 5,8 dB. Avec beaucoup de kills, le montage peut finir avant le retour au calme : 45 kills
-d'un plan d'un temps tiennent en 25 s après la drop, et la première partie calme de « Rome Is Burning » arrive 61 s
+d'un plan d'un temps tiennent en 25 s après le drop, et la première partie calme de « Rome Is Burning » arrive 61 s
 après la sienne.
 
 **Un kill seul n'est pas tenu plus de 8 s** (`cuts.maxShot`) : dans un passage calme avec peu de kills, un plan montait à
@@ -689,7 +689,7 @@ MUSIQUE fast|calm|auto` (`auto` efface), et `app musique-ressenti` seul liste le
 appris. La fin d'un `app montage` rappelle la commande.
 
 - **calm** : jamais de rythme rapide sur cette musique.
-- **fast** : rapide dès la drop, aussi dans les parties moyennes qui suivent (intensité à partir de
+- **fast** : rapide dès le drop, aussi dans les parties moyennes qui suivent (intensité à partir de
   `montage.fastParts.fastIntensity`, 0,45 au lieu de 0,7).
 - **auto** : la règle par défaut.
 - « Bien » confirme ce que le montage a fait : rapide s'il avait des plans rapides, calme sinon.
@@ -701,7 +701,7 @@ appris (régression logistique) qui devine le ressenti des musiques sans répons
 dont 3 de chaque sorte, et seulement s'il classe bien au moins 80 % des musiques qu'il n'a pas vues (validation croisée
 « une de côté »). Sinon, la règle par défaut, avec un penchant dès la première réponse : chaque « pas assez rapide » de
 plus que de « trop rapide » baisse le seuil des parties rapides de 0,03 sur les musiques jamais notées, et l'inverse
-(0,12 au plus, `MusicFeels.lean`). Le jeu de départ connu le 18/11 (rapides : « Rome Is Burning » après la
+(0,12 au plus, `MusicFeels.lean`). Le jeu de départ connu le 18/11 (rapides : « Rome Is Burning » après le
 drop, « R2D2 », « Spitfire », « Doom Eternal », « Big Dawgs » ; calme : « Lose Yourself ») n'est pas versé dans vos
 réponses. Il sert de données de test : avec 6 musiques dont une seule calme, le modèle en classe 4 sur 6 en validation
 croisée et reste inactif.
@@ -733,7 +733,7 @@ En 21:9, l'ennemi n'est souvent que quelques pixels au fond d'un couloir : il gr
   - moins de 0,6 s après (`skipDeathWithin`), le kill est écarté du montage, sauf si vous l'avez choisi, forcé, épinglé ou
     placé à la main ; il reste dans les statistiques et la recherche ;
   - plus tard, le kill tombe plus loin dans son plan et ce qui reste avant la mort est ralenti au besoin (×0,3 au plus) pour
-    finir sur la coupe. Un kill payé trop vite pour remplir le plan de la drop laisse la drop au suivant, sauf si vous l'y
+    finir sur la coupe. Un kill payé trop vite pour remplir le plan du drop laisse le drop au suivant, sauf si vous l'y
     épinglez. Une fin de plan posée à la main l'emporte.
 - Un plan d'un temps ne montre qu'un kill où l'ennemi se voit bien (jeux où la lisibilité se mesure, `montage.picture` : VALORANT).
   Une cible minuscule, dans la fumée ou dans le noir va sur un plan plus long, ou sur deux temps réunis ; faute de place, le
@@ -747,7 +747,7 @@ En 21:9, l'ennemi n'est souvent que quelques pixels au fond d'un couloir : il gr
 
 Le tempo est lu par autocorrélation des attaques, avec une préférence pour 120 BPM. Une musique lente aux croches
 très régulières peut alors se lire sur ses croches : « Lose Yourself » sortait à 171 BPM pour 86, et passait au rythme
-rapide après sa drop. Au-dessus de 140 BPM lus, l'analyse ramène le tempo à la noire quand deux choses se voient à la
+rapide après son drop. Au-dessus de 140 BPM lus, l'analyse ramène le tempo à la noire quand deux choses se voient à la
 fois (`MusicAnalyzer.halvesTempo`) :
 - **rien ne bat entre deux temps lus**, dans aucune bande (basses < 220 Hz, médiums < 2,2 kHz, aigus) :
   l'autocorrélation de chaque bande au demi-temps lu reste ≤ −0,1. Une vraie musique rapide a quelque chose entre ses
@@ -766,7 +766,7 @@ Son », « R2D2 »), donc elle ne sert pas de référence.
 | Two Door Cinema Club - Undercover Martyn | 159,9 | 159,9 | 161 | audiokeychain (une seule source) | 0,32 / 0,78 |
 | R2D2 | 161,4 | 161,4 | rapide | dit par l'utilisateur ; aucun BPM publié trouvé | 0,02 / 0,73 |
 | GO2 - Spitfire | 157,0 | 157,0 | rapide | dit par l'utilisateur ; eurobeat (genre à 150-160) ; aucun BPM publié trouvé | 0,45 / 0,87 |
-| Apashe - Rome Is Burning | 126,1 | 126,1 | rapide après la drop | dit par l'utilisateur ; aucun BPM publié trouvé | — |
+| Apashe - Rome Is Burning | 126,1 | 126,1 | rapide après le drop | dit par l'utilisateur ; aucun BPM publié trouvé | — |
 | Apashe - Menace | 155,0 | 155,0 | non établi | aucun BPM publié trouvé ; rap sur trap, peut-être 77 (à écouter) | 0,12 / 1,12 |
 | life kinda sucks | 187,6 | 187,6 | non établi | aucun BPM publié trouvé ; peut-être 94 (à écouter) | 0,24 / 0,72 |
 | Meg & Dia - Monster (DotEXE Dubstep Remix) | 140,0 | 140,0 | non établi | dubstep, d'habitude publié à 140 et ressenti à 70 | — (139,7 à la grille de l'autocorrélation, sous 140) |
@@ -827,7 +827,7 @@ joueur au lieu de ses kills, sur la musique, avec le même moteur : un plan par 
 
 - Chaque plan montre les 3 secondes qui précèdent la mort, une image figée (0,7 s, son du jeu coupé, la musique
   continue) et un petit texte. Le ralenti qui finit sur la mort est réservé aux plus fortes, une sur trois (au moins
-  une) : d'abord les échanges (le joueur venait de tuer), puis la mort sur la drop, puis les morts en plein combat
+  une) : d'abord les échanges (le joueur venait de tuer), puis la mort sur le drop, puis les morts en plein combat
   (intensité du moment), puis le plan d'ouverture (`montage.fails.slowShare`, 1 = toutes) : OUPS, RIP, AÏE, GAME OVER, BIEN ESSAYÉ, RATÉ (`video.fail.*`,
   dans la langue de l'interface, ou `montage.fails.labels` du profil). Le texte d'une mort est tiré d'une empreinte de
   la mort (capture et instant) : le même montage garde les mêmes textes, et deux morts voisines n'ont jamais le même.
@@ -926,7 +926,7 @@ la coupe le précède de 0,25 s, prises sur la fin du plan précédent : on voit
 temps, l'ennemi a 0,3 s pour tomber. Au-delà de 109 BPM, un temps ne laisse plus assez de contexte : deux temps par plan.
 Le kill est calé sur la balle vue au compteur de munitions quand la partie en a (Outplayed l'annonce jusqu'à 0,6 s
 en retard : la balle tombait parfois sur la coupe).
-La drop garde son plan d'élan, le premier plan en fait deux. Fichiers `…_onetaps.mp4`.
+Le drop garde son plan d'élan, le premier plan en fait deux. Fichiers `…_onetaps.mp4`.
 
 - Musique : dans un dossier, celles qui gardent des plans courts passent devant (`oneTaps.musicPace` : longueur
   médiane des plans de 0,55 s ou moins, +0,1 à la valeur de la musique ; rien à partir d'une seconde). Le journal
@@ -938,7 +938,7 @@ La drop garde son plan d'élan, le premier plan en fait deux. Fichiers `…_onet
   proposer une réanalyse ; « aucun one tap » donne le nombre de kills trouvés.
 - Sans tirs à la tête connus (ni Outplayed, ni icône du killfeed), tout kill d'une balle compte, et le journal le dit ;
   `montage.oneTaps.allowWithoutHeadshots: false` refuse plutôt.
-- Peu de one taps : le montage dure ce que durent ses one taps (plus l'élan de la drop), sans durée minimale qui étire
+- Peu de one taps : le montage dure ce que durent ses one taps (plus l'élan du drop), sans durée minimale qui étire
   les plans (`oneTaps.min`, 1 s ; à 6 s, deux one taps à 130 BPM faisaient un second plan de 4 temps au lieu de 2).
   Sous `oneTaps.few` (3) one taps, le montage se fait et prévient qu'il sera très court.
 
@@ -979,8 +979,8 @@ ensuite (copies déjà faites, détail dans `output\revue\apercu-sans-flou\`) : 
 VALORANT « 44 kills » 52,1 s → 28,4 s. La version choisie se rend toujours : l'empreinte ne voit pas les effets.
 
 - **Les versions** : la version 1 est celle qu'un montage sans aperçu aurait rendue. Puis deux partis pris
-  (`VariantTakes`) : un **contraste** (un autre kill sur la drop, un autre ordre, une autre densité d'effets) et une
-  **autre drop** du morceau quand une autre partie est aussi forte. Ni l'un ni l'autre si vous avez posé la drop, forcé,
+  (`VariantTakes`) : un **contraste** (un autre kill sur le drop, un autre ordre, une autre densité d'effets) et une
+  **autre drop** du morceau quand une autre partie est aussi forte. Ni l'un ni l'autre si vous avez posé le drop, forcé,
   épinglé ou marqué des kills. Puis les autres réglages de la grille de coupes. Toutes doivent s'écarter d'au moins 0,25 de toutes les précédentes : un quart des plans changent de clip ou de
   place, ou un quart des coupes tombent ailleurs (à un temps près), ou la musique part d'un quart de montage plus loin.
   Moins de trois versions quand les autres se ressemblent trop.

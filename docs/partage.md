@@ -164,7 +164,7 @@ pour une vidéo verticale. La fenêtre de publication la montre, avec « Copier 
 part), ou « Créer la miniature » pour une vidéo exportée avant.
 
 - **Le moment** : le plus fort de la vidéo d'après son rapport JSON (kills du groupe, +3 pour un ace, +2 pour un clutch,
-  +0,3 par tir à la tête, +0,5 pour le kill posé sur la drop), comme l'accroche du titre.
+  +0,3 par tir à la tête, +0,5 pour le kill posé sur le drop), comme l'accroche du titre.
 - **L'instant** : 10 images par seconde de 0,4 s avant à 1,2 s après le kill, au centre de l'écran, notées par leur
   netteté (variance du laplacien : une image filée par un flick tombe), un peu plus après le kill (la notification de
   kill est à l'écran) et moins dans le noir (luminosité moyenne ramenée à 80 ; écran noir écarté). Entre moments de

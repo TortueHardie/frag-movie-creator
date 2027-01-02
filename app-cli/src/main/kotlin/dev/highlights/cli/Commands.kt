@@ -257,7 +257,7 @@ class MontageCommand : PipelineCommand("montage") {
     private val effects by option("--effects", help = "Quantité d'effets : sober, balanced (défaut) ou heavy")
         .choice("sober" to EffectDensity.SOBER, "balanced" to EffectDensity.BALANCED, "heavy" to EffectDensity.HEAVY)
     private val noHook by option("--no-hook", help = "Sans accroche : le meilleur groupe restant n'ouvre pas le montage").flag()
-    private val fromStart by option("--from-start", help = "Musique depuis son début, au lieu du passage le plus intense autour de la drop").flag()
+    private val fromStart by option("--from-start", help = "Musique depuis son début, au lieu du passage le plus intense autour du drop").flag()
     private val noZoom by option("--no-zoom", help = "Sans zoom sur les kills").flag()
     private val noFlash by option("--no-flash", help = "Sans flash aux coupes").flag()
     private val flashEveryCut by option("--flash-every-cut", help = "Flash à chaque coupe, pas seulement aux coupes fortes").flag()
@@ -318,7 +318,7 @@ class MontageCommand : PipelineCommand("montage") {
         .convert { killRef(it) }.multiple()
     private val force by option("--force", help = "Groupe à garder même si le plan l'écarte, désigné par un de ses kills (« capture@instant ») ; répétable")
         .convert { killRef(it) }.multiple()
-    private val drop by option("--drop", help = "Groupe à poser sur la drop, désigné par un de ses kills (« capture@instant »)").convert { killRef(it) }
+    private val drop by option("--drop", help = "Groupe à poser sur le drop, désigné par un de ses kills (« capture@instant »)").convert { killRef(it) }
     private val pin by option("--pin", help = "Groupe dont le dernier kill tombe sur un instant du morceau : « capture@instant=0:42 » ; répétable")
         .convert { text ->
             val (kill, at) = text.substringBeforeLast('=') to text.substringAfterLast('=', "")
@@ -342,7 +342,7 @@ class MontageCommand : PipelineCommand("montage") {
     }.multiple()
     private val dropAt by option(
         "--drop-at",
-        help = "Instant de la drop dans la musique, posé à la main (« 0:30.523 ») : il remplace la drop détectée et reste retenu pour ce morceau " +
+        help = "Instant du drop dans la musique, posé à la main (« 0:30.523 ») : il remplace le drop détecté et reste retenu pour ce morceau " +
             "aux montages suivants ; « auto » l'oublie (la détection reprend la main)",
     ).convert { text ->
         if (text.trim().equals("auto", ignoreCase = true)) DropAtChoice(null)
@@ -372,7 +372,7 @@ class MontageCommand : PipelineCommand("montage") {
     private val mark by option(
         "--mark",
         help = "Montage sur la musique, étape 1 : un repère sur un instant du morceau, « kill@0:31.200 », multi@…, cut@…, slow@…, transition@… ; répétable. " +
-            "Ne dit pas quel kill : l'étape 2 met les meilleurs sur la drop et les repères forts, un multi-kill sur des repères rapprochés",
+            "Ne dit pas quel kill : l'étape 2 met les meilleurs sur le drop et les repères forts, un multi-kill sur des repères rapprochés",
     ).convert { text ->
         val kind = IntentKind.entries.firstOrNull { it.name.equals(text.substringBefore('@').trim(), ignoreCase = true) }
             ?: throw BadParameterValue("sorte de repère inconnue dans '$text' (kill, multi, cut, slow, transition)")
@@ -629,7 +629,7 @@ class MontageCommand : PipelineCommand("montage") {
     }
 }
 
-/** Valeur de `--drop-at` : un instant, ou null pour « auto » (oublier la drop posée). */
+/** Valeur de `--drop-at` : un instant, ou null pour « auto » (oublier le drop posé). */
 data class DropAtChoice(val at: kotlin.time.Duration?)
 
 class MusicCommand : PipelineCommand("music") {

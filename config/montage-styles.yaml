@@ -49,7 +49,7 @@ styles:
     flash: true
     showcase: false
 
-  # Le meilleur kill attendu sur la drop : ouverture sans kill, ralentis et rampes, montée en puissance.
+  # Le meilleur kill attendu sur le drop : ouverture sans kill, ralentis et rampes, montée en puissance.
   - id: cinematique
     displayName: Cinematic
     description: Calm showcase intro, slow-mo and speed ramps, building up to the best kill on the drop.

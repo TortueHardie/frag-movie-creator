@@ -23,8 +23,8 @@ import java.nio.file.Path
 class TasteCommand : PipelineCommand("gouts") {
     private val reset by option("--reset", help = "Oublier ce qui a été appris : l'historique est mis de côté (taste-history.reset-<date>.json), pas effacé").flag()
     private val resetTiming by option("--reset-timing", help = "Oublier les calages appris (kill-timing.json mis de côté, pas effacé)").flag()
-    private val resetDrops by option("--reset-drops", help = "Oublier les drops posées à la main (music-drops.json mis de côté, pas effacé)").flag()
-    private val resetDropLearning by option("--reset-drop-learning", help = "Oublier ce qui a été appris des drops posées (drop-learning.json mis de côté ; les drops posées restent)").flag()
+    private val resetDrops by option("--reset-drops", help = "Oublier les drops posés à la main (music-drops.json mis de côté, pas effacé)").flag()
+    private val resetDropLearning by option("--reset-drop-learning", help = "Oublier ce qui a été appris des drops posés (drop-learning.json mis de côté ; les drops posés restent)").flag()
     private val resetCuts by option("--reset-cuts", help = "Oublier les longueurs de plan apprises des coupes (kill-cuts.json mis de côté, pas effacé)").flag()
     private val resetPins by option("--reset-pins", help = "Oublier ce qui a été appris des kills posés sur la musique (kill-pins.json mis de côté, pas effacé)").flag()
     private val resetLayout by option("--reset-layout", help = "Oublier ce qui a été appris des kills posés à l'étape 1 de « Montage sur la musique » (kill-layout.json mis de côté)").flag()
@@ -59,7 +59,7 @@ class TasteCommand : PipelineCommand("gouts") {
         }
         if (resetDrops) {
             val aside = pipeline.musicDropStore.reset()
-            echo(if (aside == null) "Rien à oublier : ${pipeline.musicDropStore.file} n'existe pas." else "Drops oubliées. Fichier mis de côté : $aside.")
+            echo(if (aside == null) "Rien à oublier : ${pipeline.musicDropStore.file} n'existe pas." else "Drops oubliés. Fichier mis de côté : $aside.")
             if (!reset && !resetTiming) return
         }
         if (resetTiming) {
@@ -149,19 +149,19 @@ class TasteCommand : PipelineCommand("gouts") {
             echo("  pour les oublier : app gouts --reset-cuts")
         }
         echo("")
-        echo("Drops posées à la main (${state.drops.size}) :")
-        if (state.drops.isEmpty()) echo("  aucune (outil de la drop dans la frise, ou montage --drop-at 1:23.456)")
+        echo("Drops posés à la main (${state.drops.size}) :")
+        if (state.drops.isEmpty()) echo("  aucun (outil du drop dans la frise, ou montage --drop-at 1:23.456)")
         state.drops.forEach { d -> echo("  %-50s %s".format(d.name.take(50), DropTime.format(d.at))) }
-        if (state.drops.isNotEmpty()) echo("  pour les oublier : app gouts --reset-drops (une seule : montage --drop-at auto)")
+        if (state.drops.isNotEmpty()) echo("  pour les oublier : app gouts --reset-drops (un seul : montage --drop-at auto)")
         val dropsLearned = state.learnedDrop
         if (dropsLearned.songs > 0) {
             echo(
-                "  appris de ${dropsLearned.songs} drop(s) posée(s) : écart moyen ${dropsLearned.meanOffsetMs} ms, le plus souvent ${dropsLearned.beatOffset} temps " +
+                "  appris de ${dropsLearned.songs} drop(s) posé(s) : écart moyen ${dropsLearned.meanOffsetMs} ms, le plus souvent ${dropsLearned.beatOffset} temps " +
                     "(accord ${"%.0f".format((dropsLearned.beatAgreement ?: 0.0) * 100)} %), reste ${dropsLearned.residual?.inWholeMilliseconds} ms",
             )
             echo("  écart régulier : ${if (dropsLearned.biasActive) "appliqué aux morceaux jamais posés" else "pas encore (${DropLearner.MIN_SONGS} morceaux concordants)"}")
             echo(
-                "  choix appris : ${dropsLearned.modelHits ?: "-"}/${dropsLearned.songs} retrouvées (une de côté), règle ${dropsLearned.ruleHits ?: "-"}/${dropsLearned.songs} : " +
+                "  choix appris : ${dropsLearned.modelHits ?: "-"}/${dropsLearned.songs} retrouvés (un de côté), règle ${dropsLearned.ruleHits ?: "-"}/${dropsLearned.songs} : " +
                     if (dropsLearned.modelActive) "actif" else "pas encore (${DropLearner.MIN_MODEL_SONGS} morceaux et mieux que la règle)",
             )
             echo("  pour l'oublier : app gouts --reset-drop-learning")

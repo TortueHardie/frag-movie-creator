@@ -14,7 +14,7 @@ Priorité : un moteur de montage kills irréprochable, capable de sortir des mon
 - [ ] Ouverture vitrine : inspection d'arme non repérée, un ennemi lointain peut se voir.
 - [ ] Montage des réactions : seuil `rise`, gain du micro, longueur des plans.
 - [ ] Webcam : hauteur du bandeau (30 %), liseré, coins arrondis, coin du 16:9.
-- [ ] Onetaps : élan de la drop, ralenti rejoué du one tap, ajout des meilleurs autres headshots.
+- [ ] Onetaps : élan du drop, ralenti rejoué du one tap, ajout des meilleurs autres headshots.
 
 ## À valider sur de vraies données
 

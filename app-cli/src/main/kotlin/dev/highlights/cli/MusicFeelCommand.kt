@@ -16,11 +16,11 @@ import dev.highlights.pipeline.Pipelines
  */
 class MusicFeelCommand : PipelineCommand("musique-ressenti") {
     private val music by argument("MUSIQUE", help = "Fichier de la musique").path(mustExist = true, canBeDir = false).optional()
-    private val feel by argument("RESSENTI", help = "fast : rapide après la drop ; calm : jamais rapide ; auto : la règle par défaut")
+    private val feel by argument("RESSENTI", help = "fast : rapide après le drop ; calm : jamais rapide ; auto : la règle par défaut")
         .choice("fast" to MusicFeel.FAST, "calm" to MusicFeel.CALM, "auto" to MusicFeel.AUTO).optional()
 
     override fun help(context: Context) =
-        "Ressenti d'une musique pour le rythme rapide des montages kills : fast (rapide dès la drop), calm (jamais rapide), " +
+        "Ressenti d'une musique pour le rythme rapide des montages kills : fast (rapide dès le drop), calm (jamais rapide), " +
             "auto (la règle par défaut). Sans argument : les ressentis gardés et le modèle appris de leurs mesures " +
             "(actif à partir de ${MusicFeelLearner.MIN_SONGS} musiques, ${MusicFeelLearner.MIN_PER_KIND} de chaque sorte, " +
             "et ${(MusicFeelLearner.MIN_ACCURACY * 100).toInt()} % de bonnes prédictions en validation croisée)."
